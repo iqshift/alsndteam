@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
+import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 
 class OrderFormScreen extends StatefulWidget {
   const OrderFormScreen({super.key});
@@ -279,6 +282,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                     key: const ValueKey('value_field'),
                                     controller: _valueController,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      ThousandsSeparatorInputFormatter(),
+                                    ],
                                     style: const TextStyle(fontWeight: FontWeight.w600),
                                     decoration: const InputDecoration(
                                       labelText: 'قيمة الطلب الكلية (د.ع)',
@@ -288,7 +295,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                       if (value == null || value.trim().isEmpty) {
                                         return 'يرجى إدخال قيمة الطلب';
                                       }
-                                      if (double.tryParse(value) == null) {
+                                      final cleanValue = value.replaceAll(',', '').trim();
+                                      if (double.tryParse(cleanValue) == null || double.parse(cleanValue) <= 0) {
                                         return 'يرجى إدخال رقم صحيح';
                                       }
                                       return null;
@@ -405,7 +413,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                                               ),
                                                               const SizedBox(height: 2),
                                                               Text(
-                                                                '${deliveryPrice.toInt()} د.ع',
+                                                                PriceFormatter.formatWithCurrency(deliveryPrice),
                                                                 style: TextStyle(
                                                                   fontSize: 11,
                                                                   color: isSelected ? Theme.of(context).primaryColor : const Color(0xFF64748B),
@@ -534,6 +542,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                   onPressed: isSubmitting
                                       ? null
                                       : () {
+                                          final authState = context.read<AuthBloc>().state;
+                                          final isPending = authState is AuthAuthenticated && authState.user['status'] == 'pending';
+                                          
+                                          if (isPending) {
+                                            _showPendingAlert(context);
+                                            return;
+                                          }
+
                                           if (_selectedZoneId == null) {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(
@@ -559,7 +575,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                                           ? _landmarkController.text.trim()
                                                           : null,
                                                   orderValue:
-                                                      double.parse(_valueController.text.trim()),
+                                                      PriceFormatter.parse(_valueController.text),
                                                   zoneId: _selectedZoneId!,
                                                 ));
                                           }
@@ -639,6 +655,79 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             ],
             ...children,
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showPendingAlert(BuildContext context) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFFF3E0),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.hourglass_empty_rounded,
+                  size: 40,
+                  color: Color(0xFFFF8F00),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'الحساب قيد المراجعة',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1E293B),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'عذراً، لا يمكنك إرسال طلبات جديدة حالياً لأن حسابك لا يزال قيد التدقيق والمراجعة من قبل الإدارة.\n\nسيتم التواصل معك وتفعيل الحساب في أقرب وقت ممكن لتتمكن من استخدام كافة ميزات التوصيل.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.7,
+                  color: Color(0xFF64748B),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: Theme.of(context).primaryColor,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text(
+                    'حسناً، سأنتظر',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Cairo',
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

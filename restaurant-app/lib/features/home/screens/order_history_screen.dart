@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:intl/intl.dart';
 
@@ -276,7 +277,7 @@ class OrderHistoryScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${order['deliveryPrice']} د.ع',
+                  PriceFormatter.formatWithCurrency(order['deliveryPrice']),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,

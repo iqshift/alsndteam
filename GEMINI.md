@@ -112,13 +112,6 @@ k2/
 
 ### ك. السكربت الآلي للنشر والتحديث على السيرفر المباشر (Automated Live Deployment)
 * **سكربت النشر الآلي (`deploy.js`):** تطوير وتفعيل سكربت النشر الآلي برمجياً بربط SFTP & SSH مع السيرفر الرئيسي (`169.58.32.137` / `teamsanad.com`).
-* **التحديث بدون توقف أو فقدان بيانات:** يقومات السكربت بضغط ملفات البناء المحضرة للوحة التحكم والمشروع الخلفي، رفعها لـ `/var/www/alsnd-admin` و `/var/www/alsnd-backend`، تنفيذ `npx prisma db push` للحفاظ التام على بيانات السيرفر الحية دون حذف، وإعادة تشغيل خدمة PM2 (`alsnd-backend`) تلقائياً.
-
----
-
-## 4. كيفية التشغيل والاختبار (How to Run)
-
-### تشغيل السيرفر الخلفي:
 ```bash
 cd backend
 npm run start:dev
@@ -136,6 +129,56 @@ npm run dev
 cd restaurant-app
 flutter analyze
 ```
+
+### ل. نظام شاشات الترحيب والتعريف القابلة للتخصيص (Onboarding Screens Customization)
+* **ثلاث شاشات ترحيبية ديناميكية:** تم تطوير 3 شاشات ترحيبية تظهر للمطعم عند فتح التطبيق لأول مرة لتوجيهه وشرح مميزات المنصة.
+* **التحكم والتبديل (Onboarding Switches/Toggles):** تم توفير مفتاح Switch Toggle لكل شاشة في لوحة الإعدادات لتفعيلها أو إطفائها بشكل مستقل. في حال كانت كل الشاشات مغلقة (مطفأة)، يتجاوز التطبيق شاشة الـ Onboarding فورياً ويتوجه لـ `LoginScreen` مباشرة.
+* **رفع الصور وتخصيص الخلفيات:**
+  - تم إتاحة خيارين لخلفية كل شاشة: إما لون مخصص (Color) مع إدخال كود اللون (أو منتقي الألوان)، أو صورة كاملة في الخلفية (Image).
+  - تم إضافة مسار رفع خاص بالصور بالـ backend (`/settings/upload`) لحفظ الصور المرفوعة بمجلد `uploads` وعرض روابطها المباشرة.
+  - تطبيق المطعم يعتمد ديناميكياً على نوع الخلفية ولونها، مع تكييف تلقائي لألوان النصوص (تصبح بيضاء إذا كان لون الخلفية غامقاً بناءً على إضاءة اللون `computeLuminance() < 0.5` لحماية وضوح الكلمات، أو وضع تدرج ظل داكن إذا كانت الخلفية صورة).
+
+---
+*هذا الدليل معتمد وموثق ويمثل المرجع الأساسي للمطورين والذكاء الاصطناعي لاستكمال العمل بكفاءة.*
+
+### م. نظام إشعارات FCM المكتمل (Firebase Cloud Messaging)
+
+#### البنية المعمارية للنظام:
+* **الباكيند:** `firebase-admin@12.7.0` (مقيّد بـ v12 بسبب Node.js v20 على السيرفر - لا ترقّي لـ v14+).
+* **ملف المفتاح:** `firebase-service-account.json` في مجلد `backend/` (لا يُرفع للـ Git).
+* **مشروع Firebase:** `teamsanad-7b5a5` (project number: `36766502100`).
+* **package_name تطبيق السائق:** `com.teamsanad.driver` | **package_name تطبيق المطعم:** `com.teamsanad.restaurant`.
+
+#### الملفات الحيوية المُعدَّلة:
+* **[notifications.service.ts](file:///c:/Users/cyber/Desktop/k2/backend/src/notifications/notifications.service.ts):** المركز الرئيسي لكل إشعارات FCM + القوالب التلقائية + `clearInvalidToken()` لحذف التوكنات المنتهية تلقائياً.
+* **[dispatch.service.ts](file:///c:/Users/cyber/Desktop/k2/backend/src/dispatch/dispatch.service.ts):** يستدعي `notifyDriverNewOrder()` عبر FCM عند كل بث لطلب جديد + `notifyRestaurantOrderStatus()` عند `no_drivers_available`.
+* **[orders.service.ts](file:///c:/Users/cyber/Desktop/k2/backend/src/orders/orders.service.ts):** يستدعي إشعارات FCM عند `acceptOrder`، `updateOrderStatus`، `manuallyAssign`.
+* **[dispatch.module.ts](file:///c:/Users/cyber/Desktop/k2/backend/src/dispatch/dispatch.module.ts):** يستورد `NotificationsModule` لحقن الخدمة في `DispatchService`.
+* **[notification_service.dart](file:///c:/Users/cyber/Desktop\k2/driver-app/lib/core/services/notification_service.dart)** (السائق) و **[notification_service.dart](file:///c:/Users/cyber/Desktop/k2/restaurant-app/lib/core/services/notification_service.dart)** (المطعم):
+  - تقبل `userId` مباشرة في `init({String? userId})` لتجاوز `getCachedUser()`.
+  - تستدعي `deleteToken()` ثم `getToken()` جديد عند كل تشغيل لضمان توكن صالح.
+  - القناة الموحدة: `alsnd_channel` (مطابقة لما يُرسله الباكيند).
+
+#### قوالب الإشعارات التلقائية (9 قوالب ديناميكية قابلة للتعديل):
+* **لوحة التحكم:** يمكن للمشرفين الآن تعديل عنوان ومضمون كل قالب من الـ 9 قوالب مباشرة عبر مسار `/notifications` (تبويب قوالب الإشعارات).
+* **المتغيرات الديناميكية (Interpolation):** يدعم النظام استخدام أقواس المتغيرات الديناميكية مثل `{{orderNumber}}` و`{{driverName}}` و`{{address}}` و`{{price}}` و`{{balance}}` و`{{amount}}` و`{{newBalance}}`.
+* **المعاينة الحية (Live Preview):** تعرض لوحة التحكم محاكاة حية وفورية على الهاتف لشكل الإشعار بالبيانات الوهمية لتسهيل معاينة النصوص قبل الحفظ.
+* **إعادة التعيين للافتراضي:** يمكن استعادة النص الافتراضي لأي قالب في أي وقت عبر النقر على زر "🔄 استعادة الافتراضي".
+
+#### قواعد مهمة للذكاء الاصطناعي عند التعديل:
+1. **لا ترقّي `firebase-admin` فوق v12** - السيرفر يعمل بـ Node.js v20.
+2. **التوكنات المنتهية** تُحذف تلقائياً من DB عند رفضها بـ `NotRegistered` - لا تتدخل في هذا السلوك.
+3. **عند إضافة trigger جديد للإشعارات** → استدعِ دوال `NotificationsService` من الـ service المعني وتأكد من استيراد `NotificationsModule` في المودل المقابل.
+4. **اسم القناة** في كل التطبيقات والباكيند: `alsnd_channel` - لا تغيّره.
+5. **تسجيل التوكن** يتم عبر `home_screen.dart` بتمرير `profile['id']` مباشرة لـ `notificationService.init(userId: ...)`.
+6. **إدارة القوالب:** تُخزَّن القوالب المخصصة داخل حقل `settings.notificationTemplates` in `AdminSettings` table.
+
+### ن. حل مشكلة تسجيل الخروج التلقائي العشوائي (Session & Token Refresh Synchronization)
+* **المشكلة:** كانت التطبيقات الثلاثة (**السائق، المطعم، والـ POS**) تسجل الخروج فجأة دون إذن المستخدم بسبب إرسال طلبين متوازيين متزامنين عند انتهاء Access Token، مما يؤدي لإرسال طلبين لتحديث التوكن (`/auth/refresh`) بنفس التوكن القديم، فيقوم الخادم برفض أحدهما (بسبب ميزة Refresh Token Rotation) ويعيد 401، مما يمسح بيانات الاعتماد تلقائياً.
+* **الحل البرمجي (القفل المتزامن):**
+  - تم إعادة هيكلة `ApiService` في التطبيقات الثلاثة لتضمين قفل تزامن داخلي `_isRefreshing` وطابور انتظار `_refreshQueue`.
+  - عند حدوث أول خطأ 401، يتم إيقاف بقية الطلبات وإضافتها للطابور، بينما يتم إرسال طلب تجديد واحد فقط باستخدام كائن `_refreshDio` مستقل ومعزول.
+  - بمجرد نجاح التجديد، تُستأنف جميع الطلبات المنتظرة دفعة واحدة بالتوكن الجديد، مما يمنع حدوث أي تعارض ويضمن استقرار الجلسات بنسبة 100%.
 
 ---
 *هذا الدليل معتمد وموثق ويمثل المرجع الأساسي للمطورين والذكاء الاصطناعي لاستكمال العمل بكفاءة.*

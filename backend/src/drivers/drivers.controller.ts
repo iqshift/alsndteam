@@ -10,10 +10,15 @@ import { UuidParam } from '../common/decorators/uuid.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import * as fs from 'fs';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 @Controller('drivers')
 @UseGuards(RolesGuard)
 export class DriversController {
-  constructor(private driversService: DriversService) {}
+  constructor(
+    private driversService: DriversService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   @Get('profile')
   @Roles('driver')
@@ -86,8 +91,55 @@ export class DriversController {
   @Patch('admin/:id/status')
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'update' })
-  updateStatus(@UuidParam('id') id: string, @Body() body: { status: string }) {
-    return this.driversService.updateStatus(id, body.status);
+  async updateStatus(@UuidParam('id') id: string, @Body() body: { status: string }) {
+    const result = await this.driversService.updateStatus(id, body.status);
+    if (body.status === 'active') {
+      try {
+        await this.notificationsService.notifyDriverApproved(id);
+      } catch (err: any) {
+        console.warn(`FCM notifyDriverApproved failed: ${err.message}`);
+      }
+    }
+    return result;
+  }
+
+  @Patch('admin/:id')
+  @Roles('admin')
+  @Permissions({ resource: 'drivers', action: 'update' })
+  updateDriverByAdmin(
+    @UuidParam('id') id: string,
+    @Body() body: { name?: string; phone?: string; password?: string; photo?: string },
+  ) {
+    return this.driversService.updateDriverByAdmin(id, body);
+  }
+
+  @Patch('admin/:id/photo')
+  @Roles('admin')
+  @Permissions({ resource: 'drivers', action: 'update' })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (req, file, callback) => {
+          const dir = './uploads/avatars';
+          if (!fs.existsSync(dir)){
+            fs.mkdirSync(dir, { recursive: true });
+          }
+          callback(null, dir);
+        },
+        filename: (req, file, callback) => {
+          const driverId = req.params.id;
+          const ext = extname(file.originalname);
+          callback(null, `driver-${driverId}-${Date.now()}${ext}`);
+        },
+      }),
+    }),
+  )
+  uploadPhotoByAdmin(
+    @UuidParam('id') id: string,
+    @UploadedFile() file: any,
+  ) {
+    const photoUrl = `/uploads/avatars/${file.filename}`;
+    return this.driversService.updatePhoto(id, photoUrl);
   }
 
   @Get('admin/:id/details')

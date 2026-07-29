@@ -1,0 +1,205 @@
+[TAILING] Tailing last 100 lines for [alsnd-backend] process (change the value with --lines option)
+/root/.pm2/logs/alsnd-backend-out.log last 100 lines:
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/reports/drivers, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/reports/restaurants, GET} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/reports/zones, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/reports/platform-revenue, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAuditController {/api/audit}:[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/audit, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSettingsController {/api/settings}:[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/settings, GET} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/settings, PUT} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/settings/upload, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/settings/public, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mEmployeesController {/api/employees}:[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin/reports/summary, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin/:id, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin/:id/report, GET} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/admin/:id/status, PATCH} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/profile, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/codes, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/employees/my-codes, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSupportController {/api/support}:[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/messages, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/messages, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/admin/chats, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/admin/chats/:driverId/messages, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/admin/chats/:driverId/messages, POST} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/admin/chats/:driverId, DELETE} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/support/upload, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAppVersionController {/api/app-version}:[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/:appType, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/download/:appType, GET} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/:appType, PUT} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/upload/:appType, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/files/:appType, GET} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/app-version/files/:appType/:filename, DELETE} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mNotificationsController {/api/notifications}:[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/notifications/send, POST} route[39m[38;5;3m +1ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/notifications/register-token, POST} route[39m[38;5;3m +0ms[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[DispatchService] [39m[32mDispatchService initialized with BullMQ Redis connection.[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase Admin SDK initialized successfully.[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +5ms[39m
+0|alsnd-ba | Server running on port 3000
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: EhwJxQvpx2mYifOSAAAE[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: qSG0xfoEk4s0awC7AAAF[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: zctXy7FEadboY1cbAAAG[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:35:37 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: vwGbHSKhPuB0GUaeAAAH[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:02 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: qSG0xfoEk4s0awC7AAAF[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:02 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: EhwJxQvpx2mYifOSAAAE[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:02 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: vwGbHSKhPuB0GUaeAAAH[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:02 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: zctXy7FEadboY1cbAAAG[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: HIVXg9kJwb2Vuv_wAAAL[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: Sk6W7JNrh_mHQ6arAAAM[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: KZQKN7Fm8J7tH1ZnAAAN[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: lyOn_IWSiZtxj-LnAAAP[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:12 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=بببببببب[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:12 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:13 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 0, failure: 1[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:24 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: 5w1g5KE4oM2MpckKAAAR[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:24 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient 5w1g5KE4oM2MpckKAAAR joined restaurant:207432dc-cb91-46f3-99aa-3a0c720fa87a and restaurants_global[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:28 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=ثثث[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:28 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:28 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 0, failure: 1[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:49 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: 5w1g5KE4oM2MpckKAAAR[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=rrrrrr[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: CJLNTej5qhV8NkfeAAAT[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 0, failure: 1[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient CJLNTej5qhV8NkfeAAAT joined restaurant:207432dc-cb91-46f3-99aa-3a0c720fa87a and restaurants_global[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mRegistered FCM token for restaurant 207432dc-cb91-46f3-99aa-3a0c720fa87a[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:37:09 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=ttttttt[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:37:09 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:37:09 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 1, failure: 0[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:39:30 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mRegistered FCM token for restaurant 87b71698-9126-413b-9747-89557b32e986[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:39:53 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: CJLNTej5qhV8NkfeAAAT[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: CLMaAiCgH6kGXjl7AAAV[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:03 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient CLMaAiCgH6kGXjl7AAAV joined restaurant:87b71698-9126-413b-9747-89557b32e986 and restaurants_global[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:19 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=d[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:19 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:19 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 1, failure: 0[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:40:27 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: CLMaAiCgH6kGXjl7AAAV[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:08 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: YStfSi6MIOeAbOF1AAAX[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:08 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient YStfSi6MIOeAbOF1AAAX joined restaurant:207432dc-cb91-46f3-99aa-3a0c720fa87a and restaurants_global[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:18 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: HIVXg9kJwb2Vuv_wAAAL[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:18 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: KZQKN7Fm8J7tH1ZnAAAN[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:18 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: Sk6W7JNrh_mHQ6arAAAM[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:18 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: lyOn_IWSiZtxj-LnAAAP[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:19 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: NLf-HAgAIHO7U5v_AAAb[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:19 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: 4wwbtuuRxNCvjdZOAAAc[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:19 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: e-mHzt7tUK98bg8fAAAd[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:21 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: DHPgE7BjVUH4FguGAAAf[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:29 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=eee[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:29 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:48:29 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 0, failure: 1[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:50:06 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient disconnected: YStfSi6MIOeAbOF1AAAX[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:52:14 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient connected: e1DaE2KuyDO7Lgh7AAAh[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:52:15 AM [32m    LOG[39m [38;5;3m[EventsGateway] [39m[32mClient e1DaE2KuyDO7Lgh7AAAh joined restaurant:207432dc-cb91-46f3-99aa-3a0c720fa87a and restaurants_global[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:52:25 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending custom notification: target=restaurants, title=قققققق[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:52:25 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mSending Firebase multicast to 1 tokens...[39m
+0|alsnd-ba | [32m[Nest] 275917  - [39m07/26/2026, 2:52:26 AM [32m    LOG[39m [38;5;3m[NotificationsService] [39m[32mFirebase multicast success: 0, failure: 1[39m
+
+/root/.pm2/logs/alsnd-backend-error.log last 100 lines:
+0|alsnd-ba |     at RouterResponseController.apply (/var/www/alsnd-backend/node_modules/@nestjs/core/router/router-response-controller.js:15:36)
+0|alsnd-ba |     at /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:176:48
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:47:13
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-proxy.js:9:17
+0|alsnd-ba | [31m[Nest] 167450  - [39m07/22/2026, 6:31:14 AM [31m  ERROR[39m [38;5;3m[ExceptionsHandler] [39m[31mDo not know how to serialize a BigInt[39m
+0|alsnd-ba | TypeError: Do not know how to serialize a BigInt
+0|alsnd-ba |     at JSON.stringify (<anonymous>)
+0|alsnd-ba |     at stringify (/var/www/alsnd-backend/node_modules/express/lib/response.js:1160:12)
+0|alsnd-ba |     at ServerResponse.json (/var/www/alsnd-backend/node_modules/express/lib/response.js:271:14)
+0|alsnd-ba |     at ExpressAdapter.reply (/var/www/alsnd-backend/node_modules/@nestjs/platform-express/adapters/express-adapter.js:62:62)
+0|alsnd-ba |     at RouterResponseController.apply (/var/www/alsnd-backend/node_modules/@nestjs/core/router/router-response-controller.js:15:36)
+0|alsnd-ba |     at /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:176:48
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:47:13
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-proxy.js:9:17
+0|alsnd-ba | [31m[Nest] 167450  - [39m07/22/2026, 6:31:14 AM [31m  ERROR[39m [38;5;3m[ExceptionsHandler] [39m[31mDo not know how to serialize a BigInt[39m
+0|alsnd-ba | TypeError: Do not know how to serialize a BigInt
+0|alsnd-ba |     at JSON.stringify (<anonymous>)
+0|alsnd-ba |     at stringify (/var/www/alsnd-backend/node_modules/express/lib/response.js:1160:12)
+0|alsnd-ba |     at ServerResponse.json (/var/www/alsnd-backend/node_modules/express/lib/response.js:271:14)
+0|alsnd-ba |     at ExpressAdapter.reply (/var/www/alsnd-backend/node_modules/@nestjs/platform-express/adapters/express-adapter.js:62:62)
+0|alsnd-ba |     at RouterResponseController.apply (/var/www/alsnd-backend/node_modules/@nestjs/core/router/router-response-controller.js:15:36)
+0|alsnd-ba |     at /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:176:48
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:47:13
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-proxy.js:9:17
+0|alsnd-ba | [31m[Nest] 167450  - [39m07/22/2026, 6:31:14 AM [31m  ERROR[39m [38;5;3m[ExceptionsHandler] [39m[31mDo not know how to serialize a BigInt[39m
+0|alsnd-ba | TypeError: Do not know how to serialize a BigInt
+0|alsnd-ba |     at JSON.stringify (<anonymous>)
+0|alsnd-ba |     at stringify (/var/www/alsnd-backend/node_modules/express/lib/response.js:1160:12)
+0|alsnd-ba |     at ServerResponse.json (/var/www/alsnd-backend/node_modules/express/lib/response.js:271:14)
+0|alsnd-ba |     at ExpressAdapter.reply (/var/www/alsnd-backend/node_modules/@nestjs/platform-express/adapters/express-adapter.js:62:62)
+0|alsnd-ba |     at RouterResponseController.apply (/var/www/alsnd-backend/node_modules/@nestjs/core/router/router-response-controller.js:15:36)
+0|alsnd-ba |     at /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:176:48
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:47:13
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-proxy.js:9:17
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | [31m[Nest] 179499  - [39m07/22/2026, 11:03:09 PM [31m  ERROR[39m [38;5;3m[ExceptionsHandler] [39m[31m
+0|alsnd-ba | Invalid `this.prisma.restaurant.create()` invocation in
+0|alsnd-ba | /var/www/alsnd-backend/src/restaurants/restaurants.service.ts:47:53
+0|alsnd-ba | 
+0|alsnd-ba |   44 
+0|alsnd-ba |   45 const passwordHash = await bcrypt.hash(data.password, 12);
+0|alsnd-ba |   46 
+0|alsnd-ba | → 47 const restaurant = await this.prisma.restaurant.create(
+0|alsnd-ba | Unique constraint failed on the fields: (`phone`)[39m
+0|alsnd-ba | PrismaClientKnownRequestError: 
+0|alsnd-ba | Invalid `this.prisma.restaurant.create()` invocation in
+0|alsnd-ba | /var/www/alsnd-backend/src/restaurants/restaurants.service.ts:47:53
+0|alsnd-ba | 
+0|alsnd-ba |   44 
+0|alsnd-ba |   45 const passwordHash = await bcrypt.hash(data.password, 12);
+0|alsnd-ba |   46 
+0|alsnd-ba | → 47 const restaurant = await this.prisma.restaurant.create(
+0|alsnd-ba | Unique constraint failed on the fields: (`phone`)
+0|alsnd-ba |     at $n.handleRequestError (/var/www/alsnd-backend/node_modules/@prisma/client/runtime/library.js:121:7315)
+0|alsnd-ba |     at $n.handleAndLogRequestError (/var/www/alsnd-backend/node_modules/@prisma/client/runtime/library.js:121:6623)
+0|alsnd-ba |     at $n.request (/var/www/alsnd-backend/node_modules/@prisma/client/runtime/library.js:121:6307)
+0|alsnd-ba |     at async l (/var/www/alsnd-backend/node_modules/@prisma/client/runtime/library.js:130:9633)
+0|alsnd-ba |     at async RestaurantsService.create (/var/www/alsnd-backend/src/restaurants/restaurants.service.ts:47:24)
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-execution-context.js:46:28
+0|alsnd-ba |     at async /var/www/alsnd-backend/node_modules/@nestjs/core/router/router-proxy.js:9:17
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | [31m[Nest] 274740  - [39m07/26/2026, 2:24:17 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mFailed to initialize Firebase Admin SDK:[39m
+0|alsnd-ba | [31m[Nest] 274740  - [39m07/26/2026, 2:24:17 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mTypeError: Cannot read properties of undefined (reading 'length')[39m
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | [31m[Nest] 275000  - [39m07/26/2026, 2:25:46 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mFailed to initialize Firebase Admin SDK:[39m
+0|alsnd-ba | [31m[Nest] 275000  - [39m07/26/2026, 2:25:46 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mTypeError: Cannot read properties of undefined (reading 'length')[39m
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | BullMQ: WARNING! Your redis options maxRetriesPerRequest must be null and will be overridden by BullMQ.
+0|alsnd-ba | [31m[Nest] 275917  - [39m07/26/2026, 2:36:13 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mToken failed: cvpDVBIsRkOYd2zGZOEXg5:APA91bFc6asVVAcjvkfzfpJSpG1RT-pr5LnReMrPK9FeweXLJ_Ya5j2wQRLtWInR3LwM61qHvrT_pTAZexh5Pc9L9SUGjDGlCJZkF_t223-vQq_NprkrT_w - Error: NotRegistered[39m
+0|alsnd-ba | [31m[Nest] 275917  - [39m07/26/2026, 2:36:28 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mToken failed: cvpDVBIsRkOYd2zGZOEXg5:APA91bFc6asVVAcjvkfzfpJSpG1RT-pr5LnReMrPK9FeweXLJ_Ya5j2wQRLtWInR3LwM61qHvrT_pTAZexh5Pc9L9SUGjDGlCJZkF_t223-vQq_NprkrT_w - Error: NotRegistered[39m
+0|alsnd-ba | [31m[Nest] 275917  - [39m07/26/2026, 2:36:59 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mToken failed: cvpDVBIsRkOYd2zGZOEXg5:APA91bFc6asVVAcjvkfzfpJSpG1RT-pr5LnReMrPK9FeweXLJ_Ya5j2wQRLtWInR3LwM61qHvrT_pTAZexh5Pc9L9SUGjDGlCJZkF_t223-vQq_NprkrT_w - Error: NotRegistered[39m
+0|alsnd-ba | [31m[Nest] 275917  - [39m07/26/2026, 2:48:29 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mToken failed: cGm5dC0HTrCHP5imj5xLcG:APA91bGzVwJjGgnUdOFGRUGbi9aJvAURigiDPjGRkiAGVDASXfM7AYLTAXIaeDOpqO1UUTaD32lfDRN_PY3kxAPGZeCsjHBmIeIjI7XPG5ky6CGSMkhsyRQ - Error: NotRegistered[39m
+0|alsnd-ba | [31m[Nest] 275917  - [39m07/26/2026, 2:52:26 AM [31m  ERROR[39m [38;5;3m[NotificationsService] [39m[31mToken failed: cGm5dC0HTrCHP5imj5xLcG:APA91bGzVwJjGgnUdOFGRUGbi9aJvAURigiDPjGRkiAGVDASXfM7AYLTAXIaeDOpqO1UUTaD32lfDRN_PY3kxAPGZeCsjHBmIeIjI7XPG5ky6CGSMkhsyRQ - Error: NotRegistered[39m
+

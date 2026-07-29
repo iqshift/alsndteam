@@ -4,6 +4,7 @@ import { restaurantsAPI, restaurantZonesAPI } from '../services/api';
 import { StoreIcon, CheckCircleIcon, EditIcon, TrashIcon, EyeIcon, EyeOffIcon, MapPinIcon } from '../components/common/Icons';
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
+import { getMediaUrl } from '../utils/formatters';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -42,6 +43,7 @@ export default function RestaurantsPage() {
     imageUrl: '',
     billingMode: 'commission',
     subscriptionExpiresAt: '',
+    subscriptionFee: '50000',
     restaurantZoneId: '',
   });
   const [editingRestaurant, setEditingRestaurant] = useState<any | null>(null);
@@ -209,6 +211,7 @@ export default function RestaurantsPage() {
       imageUrl: '',
       billingMode: 'commission',
       subscriptionExpiresAt: '',
+      subscriptionFee: '50000',
       restaurantZoneId: '',
     });
     setLogoFile(null);
@@ -230,6 +233,7 @@ export default function RestaurantsPage() {
       imageUrl: r.imageUrl || '',
       billingMode: r.billingMode || 'commission',
       subscriptionExpiresAt: r.subscriptionExpiresAt ? r.subscriptionExpiresAt.substring(0, 10) : '',
+      subscriptionFee: '50000',
       restaurantZoneId: r.restaurantZoneId || '',
     });
     setLogoPreview(r.imageUrl || '');
@@ -288,6 +292,7 @@ export default function RestaurantsPage() {
           imageUrl,
           billingMode: formData.billingMode,
           subscriptionExpiresAt: formData.billingMode === 'subscription' && formData.subscriptionExpiresAt ? formData.subscriptionExpiresAt : null,
+          subscriptionFee: formData.billingMode === 'subscription' && formData.subscriptionFee ? Number(formData.subscriptionFee) : undefined,
           restaurantZoneId: formData.restaurantZoneId || null,
         });
       } else {
@@ -300,6 +305,7 @@ export default function RestaurantsPage() {
           imageUrl,
           billingMode: formData.billingMode,
           subscriptionExpiresAt: formData.billingMode === 'subscription' && formData.subscriptionExpiresAt ? formData.subscriptionExpiresAt : null,
+          subscriptionFee: formData.billingMode === 'subscription' && formData.subscriptionFee ? Number(formData.subscriptionFee) : undefined,
           restaurantZoneId: formData.restaurantZoneId || null,
         });
       }
@@ -311,12 +317,13 @@ export default function RestaurantsPage() {
       alert(err.response?.data?.message || 'فشل حفظ المطعم');
     }
   };
+  const nonPendingRestaurants = restaurants.filter(r => r.status !== 'pending');
   const filteredRestaurants = searchQuery.trim()
-    ? restaurants.filter(r =>
-        (r.name || '').includes(searchQuery) ||
+    ? nonPendingRestaurants.filter(r =>
+        (r.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (r.phone || '').includes(searchQuery)
       )
-    : restaurants;
+    : nonPendingRestaurants;
 
   return (
     <div>
@@ -332,13 +339,13 @@ export default function RestaurantsPage() {
           <div className="stat-icon primary">
             <StoreIcon size={24} />
           </div>
-          <div className="stat-info"><h3>{restaurants.length}</h3><p>إجمالي المطاعم</p></div>
+          <div className="stat-info"><h3>{nonPendingRestaurants.length}</h3><p>إجمالي المطاعم</p></div>
         </div>
         <div className="stat-card">
           <div className="stat-icon success">
             <CheckCircleIcon size={24} />
           </div>
-          <div className="stat-info"><h3>{restaurants.filter(r => r.status === 'active').length}</h3><p>مطاعم نشطة</p></div>
+          <div className="stat-info"><h3>{nonPendingRestaurants.filter(r => r.status === 'active').length}</h3><p>مطاعم نشطة</p></div>
         </div>
       </div>
 
@@ -373,7 +380,7 @@ export default function RestaurantsPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       {r.imageUrl ? (
                         <img
-                          src={r.imageUrl}
+                          src={getMediaUrl(r.imageUrl)}
                           alt={r.name}
                           style={{
                             width: 36,
@@ -478,7 +485,7 @@ export default function RestaurantsPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   {logoPreview ? (
                     <img
-                      src={logoPreview}
+                      src={getMediaUrl(logoPreview)}
                       alt="Logo preview"
                       style={{
                         width: 50,
@@ -540,7 +547,7 @@ export default function RestaurantsPage() {
                 </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 2fr', gap: 16, marginBottom: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: formData.billingMode === 'subscription' ? '1fr 1fr 1fr' : '1.5fr 2fr', gap: 12, marginBottom: 12 }}>
                 <div className="form-group">
                   <label className="form-label">نظام الفوترة</label>
                   <select
@@ -556,7 +563,7 @@ export default function RestaurantsPage() {
                       } else {
                         expires = '';
                       }
-                      setFormData({ ...formData, billingMode: mode, subscriptionExpiresAt: expires });
+                      setFormData({ ...formData, billingMode: mode, subscriptionExpiresAt: expires, subscriptionFee: mode === 'subscription' ? (formData.subscriptionFee || '50000') : '' });
                     }}
                     style={{ height: 42 }}
                   >
@@ -564,8 +571,24 @@ export default function RestaurantsPage() {
                     <option value="subscription">اشتراك شهري</option>
                   </select>
                 </div>
+
+                {formData.billingMode === 'subscription' && (
+                  <div className="form-group">
+                    <label className="form-label">سعر الاشتراك (د.ع) <span style={{ color: 'red' }}>*</span></label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      placeholder="مثال: 50000"
+                      value={formData.subscriptionFee}
+                      onChange={e => setFormData({ ...formData, subscriptionFee: e.target.value })}
+                      required={formData.billingMode === 'subscription'}
+                      style={{ height: 42, fontWeight: 700, color: 'var(--primary)' }}
+                    />
+                  </div>
+                )}
+
                 <div className="form-group">
-                  <label className="form-label">تاريخ انتهاء الاشتراك (اختياري)</label>
+                  <label className="form-label">تاريخ الانتهاء</label>
                   <input
                     type="date"
                     className="form-input"

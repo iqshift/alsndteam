@@ -25,6 +25,14 @@ export class ReportsController {
     return this.reportsService.getDriversReport(from, to);
   }
 
+  @Get('restaurants')
+  getRestaurantsReport(
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ) {
+    return this.reportsService.getRestaurantsReport(from, to);
+  }
+
   @Get('zones')
   getZonesReport(
     @Query('from') from: string,

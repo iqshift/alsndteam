@@ -9,8 +9,16 @@ import 'package:driver_app/features/auth/screens/splash_screen.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:driver_app/core/services/notification_service.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp();
+  } catch (e) {
+    // Keep silent if already initialized or failed
+  }
   
   final apiService = ApiService();
   Color primaryColor = const Color(0xFFD81B60); // اللون الافتراضي (تيم السند)
@@ -60,7 +68,7 @@ class DriverApp extends StatelessWidget {
           ),
         ],
         child: MaterialApp(
-          title: 'تطبيق السائق',
+          title: 'كابتن السند',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,

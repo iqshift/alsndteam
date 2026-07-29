@@ -18,6 +18,7 @@ interface DriverLocation {
   id: string;
   name: string;
   phone: string;
+  photo?: string;
   lat: number;
   lng: number;
   availabilityStatus: string;
@@ -36,28 +37,35 @@ const statusLabels: Record<string, string> = {
   offline: 'غير متاح',
 };
 
-function createDriverIcon(color: string, name: string): L.DivIcon {
+function createDriverIcon(color: string, name: string, photo?: string): L.DivIcon {
+  const avatarContent = photo ? `
+    <img src="${BACKEND_BASE_URL}${photo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
+  ` : `
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5.5" cy="17.5" r="3.5"></circle>
+      <circle cx="18.5" cy="17.5" r="3.5"></circle>
+      <path d="M5.5 17.5 L9 10 L14 10 L18.5 17.5"></path>
+      <path d="M9 10 L12 5 L15 5"></path>
+      <path d="M15 5 L18 5 L18.5 8"></path>
+      <line x1="9" y1="10" x2="14" y2="10"></line>
+    </svg>
+  `;
+
   return L.divIcon({
     className: '',
     html: `
       <div style="position:relative;text-align:center">
-        <div style="width:36px;height:36px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:white;position:relative;z-index:1">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="5.5" cy="17.5" r="3.5"></circle>
-            <circle cx="18.5" cy="17.5" r="3.5"></circle>
-            <path d="M5.5 17.5 L9 10 L14 10 L18.5 17.5"></path>
-            <path d="M9 10 L12 5 L15 5"></path>
-            <path d="M15 5 L18 5 L18.5 8"></path>
-            <line x1="9" y1="10" x2="14" y2="10"></line>
-          </svg>
+        <div style="width:42px;height:42px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 3px 10px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:white;position:relative;z-index:1;overflow:hidden;">
+          ${avatarContent}
         </div>
-        <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;background:white;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.15);color:#1f2937">
+        <div style="position:absolute;top:-2px;right:-2px;width:13px;height:13px;border-radius:50%;background:${color};border:2px solid white;z-index:2;"></div>
+        <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;background:white;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,0.2);color:#1f2937;border:1px solid #e2e8f0;">
           ${name}
         </div>
       </div>
     `,
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
+    iconSize: [42, 42],
+    iconAnchor: [21, 21],
   });
 }
 
@@ -165,21 +173,26 @@ export default function TrackingPage({ fullscreen = false }: { fullscreen?: bool
     const name = driver?.name || driverId.slice(0, 6);
 
     const popupContent = `
-      <div style="direction: rtl; text-align: right; font-family: Cairo, system-ui; min-width: 140px;">
-        <h4 style="margin: 0 0 4px 0; font-weight: 700; color: #1f2937;">${name}</h4>
-        <p style="margin: 0 0 6px 0; font-size: 11px; color: #4b5563; direction: ltr; text-align: right;">${driver?.phone || ''}</p>
-        <span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 600; background: ${color}20; color: ${color};">
-          ${statusLabels[driver?.availabilityStatus || 'offline']}
-        </span>
+      <div style="direction: rtl; text-align: right; font-family: Cairo, system-ui; min-width: 150px; display: flex; align-items: center; gap: 10px;">
+        <div style="width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0; background: #e2e8f0; border: 2px solid ${color};">
+          ${driver?.photo ? `<img src="${BACKEND_BASE_URL}${driver.photo}" style="width:100%;height:100%;object-fit:cover;" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#475569;">${name.charAt(0)}</div>`}
+        </div>
+        <div>
+          <h4 style="margin: 0 0 2px 0; font-weight: 700; color: #1f2937; font-size: 13px;">${name}</h4>
+          <p style="margin: 0 0 4px 0; font-size: 11px; color: #4b5563; direction: ltr; text-align: right;">${driver?.phone || ''}</p>
+          <span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 600; background: ${color}20; color: ${color};">
+            ${statusLabels[driver?.availabilityStatus || 'offline']}
+          </span>
+        </div>
       </div>
     `;
 
     if (existing) {
       existing.setLatLng([lat, lng]);
-      existing.setIcon(createDriverIcon(color, name));
+      existing.setIcon(createDriverIcon(color, name, driver?.photo));
       existing.setPopupContent(popupContent);
     } else {
-      const marker = L.marker([lat, lng], { icon: createDriverIcon(color, name) })
+      const marker = L.marker([lat, lng], { icon: createDriverIcon(color, name, driver?.photo) })
         .bindPopup(popupContent)
         .addTo(mapRef.current!);
       marker.on('click', () =>

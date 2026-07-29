@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 
 class DeliveryPricesScreen extends StatefulWidget {
@@ -13,10 +14,6 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
   String _selectedCategoryId = 'all';
   String _searchQuery = '';
 
-  String _formatPrice(double price) {
-    final String str = price.toInt().toString();
-    return '${str.replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')} د.ع';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +219,7 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
-                                    _formatPrice(deliveryPrice),
+                                    PriceFormatter.formatWithCurrency(deliveryPrice),
                                     style: TextStyle(
                                       fontFamily: 'Cairo',
                                       fontWeight: FontWeight.w900,

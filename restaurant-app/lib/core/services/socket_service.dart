@@ -7,9 +7,14 @@ import 'package:restaurant_app/core/config/constants.dart';class SocketService {
   final _connectionController = StreamController<bool>.broadcast();
   final Set<String> _joinedRooms = {}; // قائمة الغرف التي تم الانضمام إليها لمنع ضياعها في حال تأخر الاتصال
 
+  final _approveController = StreamController<Map<String, dynamic>>.broadcast();
+  final _rejectController = StreamController<Map<String, dynamic>>.broadcast();
+
   Stream<Map<String, dynamic>> get onOrderStatusUpdate => _statusController.stream;
   Stream<Map<String, dynamic>> get onOrderAccepted => _acceptedController.stream;
   Stream<bool> get onConnectionStatus => _connectionController.stream;
+  Stream<Map<String, dynamic>> get onAccountApproved => _approveController.stream;
+  Stream<Map<String, dynamic>> get onAccountRejected => _rejectController.stream;
 
   void connect(String restaurantId) {
     _socket = io.io(AppConstants.socketUrl, <String, dynamic>{
@@ -20,7 +25,11 @@ import 'package:restaurant_app/core/config/constants.dart';class SocketService {
     _socket!.onConnect((_) {
       print('Socket connected');
       _connectionController.add(true);
-      // إعادة الانضمام لجميع غرف الطلبات النشطة فور نجاح الاتصال
+      
+      // الانضمام لغرفة المطعم الخاصة لاستقبال إشعارات الحساب المباشرة
+      _socket?.emit('join_restaurant', {'restaurantId': restaurantId});
+      print('Joined restaurant socket room for ID: $restaurantId');
+
       for (var orderId in _joinedRooms) {
         _socket?.emit('join_order', {'orderId': orderId});
         print('Auto re-joined order room: $orderId');
@@ -33,6 +42,14 @@ import 'package:restaurant_app/core/config/constants.dart';class SocketService {
 
     _socket!.on('order_accepted', (data) {
       _acceptedController.add(Map<String, dynamic>.from(data));
+    });
+
+    _socket!.on('account_approved', (data) {
+      _approveController.add(Map<String, dynamic>.from(data));
+    });
+
+    _socket!.on('account_rejected', (data) {
+      _rejectController.add(Map<String, dynamic>.from(data));
     });
 
     _socket!.onDisconnect((_) {
@@ -61,6 +78,7 @@ import 'package:restaurant_app/core/config/constants.dart';class SocketService {
     _statusController.close();
     _acceptedController.close();
     _connectionController.close();
+    _approveController.close();
     disconnect();
   }
 }

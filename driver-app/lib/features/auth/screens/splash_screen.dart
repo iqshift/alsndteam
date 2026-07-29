@@ -3,6 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/home/screens/home_screen.dart';
+import 'package:driver_app/core/services/update_service.dart';
+import 'package:driver_app/core/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -24,12 +27,33 @@ class _SplashScreenState extends State<SplashScreen> {
 
     final authBloc = context.read<AuthBloc>();
     int attempts = 0;
-    // الانتظار حتى تنتهي العملية مع حد أقصى 1.5 ثانية (15 محاولة) للتأكد من عدم الوقوف
-    while ((authBloc.state is AuthInitial || authBloc.state is AuthLoading) && attempts < 15) {
+    // الانتظار حتى تنتهي العملية مع حد أقصى 3 ثوانٍ (30 محاولة) لضمان عدم التحويل الخاطئ عند الـ Hot Restart
+    while ((authBloc.state is AuthInitial || authBloc.state is AuthLoading) && attempts < 30) {
       await Future.delayed(const Duration(milliseconds: 100));
       attempts++;
       if (!mounted) return;
     }
+
+    if (!mounted) return;
+
+    bool hasActiveOrder = false;
+    if (authBloc.state is AuthAuthenticated) {
+      try {
+        final apiService = RepositoryProvider.of<ApiService>(context);
+        final orders = await apiService.getMyOrders();
+        hasActiveOrder = orders.any((o) => !['delivered', 'cancelled'].contains(o['status']));
+      } catch (_) {
+        // في حال انقطاع الإنترنت، نسترجع الحالة من التخزين المحلي لتفادي إعاقة السائق وهو في الطريق
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          hasActiveOrder = prefs.getBool('has_active_order') ?? false;
+        } catch (_) {}
+      }
+    }
+
+    // ─── فحص التحديث قبل الانتقال للشاشة التالية ───
+    await UpdateService.checkAndPromptUpdate(context, hasActiveOrder: hasActiveOrder);
+    if (!mounted) return;
 
     if (authBloc.state is AuthAuthenticated) {
       Navigator.pushReplacement(

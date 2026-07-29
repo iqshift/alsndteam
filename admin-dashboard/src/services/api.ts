@@ -82,6 +82,14 @@ export const driversAPI = {
   updateStatus: (id: string, status: string) =>
     api.patch(`/drivers/admin/${id}/status`, { status }),
   getDetails: (id: string) => api.get(`/drivers/admin/${id}/details`),
+  update: (id: string, data: any) => api.patch(`/drivers/admin/${id}`, data),
+  uploadPhoto: (id: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.patch(`/drivers/admin/${id}/photo`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
 
 // ─── Restaurants ───
@@ -92,6 +100,8 @@ export const restaurantsAPI = {
     api.get(`/restaurants/admin/${id}/orders`, { params }),
   updateStatus: (id: string, status: string) =>
     api.patch(`/restaurants/admin/${id}/status`, { status }),
+  reject: (id: string, reason: string) =>
+    api.post(`/restaurants/admin/${id}/reject`, { reason }),
   create: (data: any) => api.post('/restaurants/admin', data),
   uploadLogo: (file: File) => {
     const formData = new FormData();
@@ -116,6 +126,15 @@ export const restaurantZonePricingAPI = {
     deliveryPrice: number;
     driverDeduction: number;
   }) => api.post('/restaurants/admin/zone-pricing', data),
+  /** استيراد دفعة أسعار توصيل */
+  importBulk: (data: {
+    targetRestaurantZoneId: string;
+    items: Array<{
+      deliveryZoneId: string;
+      deliveryPrice: number;
+      driverDeduction: number;
+    }>;
+  }) => api.post('/restaurants/admin/zone-pricing/bulk', data),
   /** حذف سعر توصيل معين */
   delete: (restaurantZoneId: string, deliveryZoneId: string) =>
     api.delete(`/restaurants/admin/zone-pricing/${restaurantZoneId}/${deliveryZoneId}`),
@@ -137,6 +156,8 @@ export const reportsAPI = {
     api.get('/reports/summary', { params }),
   getDrivers: (params: { from: string; to: string }) =>
     api.get('/reports/drivers', { params }),
+  getRestaurants: (params: { from: string; to: string }) =>
+    api.get('/reports/restaurants', { params }),
   getZones: (params: { from: string; to: string }) =>
     api.get('/reports/zones', { params }),
   getPlatformRevenue: (params?: { from?: string; to?: string }) =>
@@ -154,6 +175,30 @@ export const settingsAPI = {
   get: () => api.get('/settings'),
   update: (data: any) => api.put('/settings', data),
   getPublic: () => api.get('/settings/public'),
+  uploadImage: (formData: FormData) => api.post('/settings/upload', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  }),
+};
+
+// ─── Notifications ───
+export const notificationsAPI = {
+  send: (data: {
+    target: 'drivers' | 'restaurants' | 'zone_restaurants';
+    ids?: string[];
+    zoneId?: string;
+    title: string;
+    body: string;
+    imageUrl?: string;
+  }) => api.post('/notifications/send', data),
+  getTemplates: () => api.post('/notifications/templates/get'),
+  updateTemplates: (updates: Record<string, { title: string; body: string }>) =>
+    api.post('/notifications/templates/update', updates),
+  resetTemplates: (key?: string) => api.post('/notifications/templates/reset', { key }),
+  uploadImage: (formData: FormData) => api.post('/notifications/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }),
 };
 
 // ─── Employees ───
@@ -180,4 +225,25 @@ export const supportAPI = {
   uploadImage: (formData: FormData) => api.post('/support/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   }),
+};
+
+// ─── App Version & APK Upload ───
+export const appVersionAPI = {
+  get: (appType: string) => api.get(`/app-version/${appType}`),
+  update: (appType: string, data: {
+    currentVersion: string;
+    minRequiredVersion: string;
+    downloadUrl: string;
+    updateMessage?: string;
+    forceUpdate: boolean;
+  }) => api.put(`/app-version/${appType}`, data),
+  uploadApk: (appType: string, formData: FormData, onProgress?: (pct: number) => void) =>
+    api.post(`/app-version/upload/${appType}`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100));
+      },
+    }),
+  listFiles: (appType: string) => api.get(`/app-version/files/${appType}`),
+  deleteFile: (appType: string, filename: string) => api.delete(`/app-version/files/${appType}/${filename}`),
 };

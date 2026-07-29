@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:pos_app/core/utils/price_formatter.dart';
 import 'package:pos_app/features/auth/bloc/auth_bloc.dart';
 import 'package:pos_app/features/home/bloc/code_bloc.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -90,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _submitCodeCreation() {
     final amountText = _amountController.text.trim();
-    final value = double.tryParse(amountText) ?? 0;
+    final value = PriceFormatter.parse(amountText);
     if (value < 1000) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -223,12 +225,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     TextField(
                       controller: _amountController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        ThousandsSeparatorInputFormatter(),
+                      ],
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
                       decoration: const InputDecoration(
-                        hintText: 'مثال: 5000',
+                        hintText: 'مثال: 5,000',
                         prefixIcon: Icon(Icons.wallet_rounded),
                       ),
                     ),
@@ -239,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       runSpacing: 8,
                       children: _quickAmounts.map((amt) {
                         final label = NumberFormat.decimalPattern().format(amt);
-                        final isSelected = double.tryParse(_amountController.text.trim()) == amt;
+                        final isSelected = PriceFormatter.parse(_amountController.text) == amt;
                         return ActionChip(
                           label: Text('$label د.ع'),
                           backgroundColor: isSelected 
@@ -253,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           onPressed: () {
                             setState(() {
-                              _amountController.text = amt.toInt().toString();
+                              _amountController.text = PriceFormatter.format(amt);
                             });
                           },
                         );

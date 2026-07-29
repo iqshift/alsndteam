@@ -294,7 +294,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 maxWidth: MediaQuery.of(context).size.width * 0.75,
                               ),
                               decoration: BoxDecoration(
-                                color: isMe ? const Color(0xFF5C73FF) : Colors.white,
+                                color: isMe ? Theme.of(context).primaryColor : Colors.white,
                                 borderRadius: BorderRadius.only(
                                   topLeft: const Radius.circular(16),
                                   topRight: const Radius.circular(16),
@@ -480,8 +480,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     onTap: _sending ? null : _sendMessage,
                     child: Container(
                       padding: const EdgeInsets.all(12),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF5C73FF),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).primaryColor,
                         shape: BoxShape.circle,
                       ),
                       child: _sending

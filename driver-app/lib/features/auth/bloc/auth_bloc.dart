@@ -94,15 +94,45 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _onCheckRequested(
       AuthCheckRequested event, Emitter<AuthState> emit) async {
-    await _apiService.loadTokens();
-    if (_apiService.isAuthenticated) {
-      try {
-        final user = await _apiService.getProfile();
-        emit(AuthAuthenticated(user: user));
-      } catch (_) {
+    try {
+      await _apiService.loadTokens();
+      if (_apiService.isAuthenticated) {
+        final cachedUser = await _apiService.getCachedUser();
+        if (cachedUser != null && cachedUser['status'] != 'rejected') {
+          emit(AuthAuthenticated(user: cachedUser));
+        }
+
+        try {
+          final user = await _apiService.getProfile();
+          if (user['status'] == 'rejected') {
+            await _apiService.clearTokens();
+            emit(AuthUnauthenticated());
+            return;
+          }
+          await _apiService.saveCachedUser(user);
+          emit(AuthAuthenticated(user: user));
+          return;
+        } catch (e) {
+          if (e is DioException && e.response?.statusCode != null) {
+            final statusCode = e.response!.statusCode;
+            if (statusCode == 401 || statusCode == 403) {
+              await _apiService.clearTokens();
+              emit(AuthUnauthenticated());
+              return;
+            }
+          }
+          if (cachedUser != null && cachedUser['status'] != 'rejected') {
+            emit(AuthAuthenticated(user: cachedUser));
+            return;
+          }
+          await _apiService.clearTokens();
+          emit(AuthUnauthenticated());
+          return;
+        }
+      } else {
         emit(AuthUnauthenticated());
       }
-    } else {
+    } catch (e) {
       emit(AuthUnauthenticated());
     }
   }

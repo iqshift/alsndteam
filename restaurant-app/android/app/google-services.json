@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "36766502100",
+    "project_id": "teamsanad-7b5a5",
+    "storage_bucket": "teamsanad-7b5a5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:36766502100:android:2b5211c55aef394235bf41",
+        "android_client_info": {
+          "package_name": "com.teamsanad.driver"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCs_TCOtBL-23-oL_eH7lfnyd9-Ft6blDw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:36766502100:android:ee699de6eef211af35bf41",
+        "android_client_info": {
+          "package_name": "com.teamsanad.restaurant"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCs_TCOtBL-23-oL_eH7lfnyd9-Ft6blDw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

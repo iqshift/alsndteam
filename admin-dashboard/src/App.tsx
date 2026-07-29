@@ -26,6 +26,8 @@ import ProfilePage from './pages/ProfilePage';
 import StaffPage from './pages/StaffPage';
 import RestaurantZonePricingPage from './pages/RestaurantZonePricingPage';
 import PlatformRevenuePage from './pages/PlatformRevenuePage';
+import RegistrationRequestsPage from './pages/RegistrationRequestsPage';
+import NotificationsPage from './pages/NotificationsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -53,6 +55,7 @@ function App() {
               <Route path="tracking" element={<TrackingPage />} />
               <Route path="restaurants" element={<RestaurantsPage />} />
               <Route path="restaurants/:id" element={<RestaurantDetailPage />} />
+              <Route path="registration-requests" element={<RegistrationRequestsPage />} />
               <Route path="subscriptions" element={<SubscriptionsPage />} />
               <Route path="wallet" element={<WalletPage />} />
               <Route path="employees" element={<EmployeesPage />} />
@@ -62,6 +65,7 @@ function App() {
               <Route path="platform-revenue" element={<PlatformRevenuePage />} />
               <Route path="audit" element={<AuditLogPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="staff" element={<StaffPage />} />
               <Route path="zone-pricing" element={<RestaurantZonePricingPage />} />

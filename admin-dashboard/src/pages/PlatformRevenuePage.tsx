@@ -19,6 +19,8 @@ interface SummaryData {
   rechargeCodesRevenue: number;
   restaurantCommissions: number;
   driverDeductions: number;
+  subscriptionRevenue: number;
+  totalSubscriptionsCount: number;
   totalRechargeCodesCount: number;
   usedRechargeCodesCount: number;
   totalDeliveredOrdersCount: number;
@@ -49,6 +51,17 @@ interface OrderLog {
   createdAt: string;
 }
 
+interface SubscriptionLog {
+  id: string;
+  type: 'subscription';
+  amount: number;
+  restaurantName: string;
+  restaurantPhone: string;
+  expiresAt: string;
+  notes?: string;
+  createdAt: string;
+}
+
 export default function PlatformRevenuePage() {
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<SummaryData>({
@@ -56,6 +69,8 @@ export default function PlatformRevenuePage() {
     rechargeCodesRevenue: 0,
     restaurantCommissions: 0,
     driverDeductions: 0,
+    subscriptionRevenue: 0,
+    totalSubscriptionsCount: 0,
     totalRechargeCodesCount: 0,
     usedRechargeCodesCount: 0,
     totalDeliveredOrdersCount: 0,
@@ -63,14 +78,15 @@ export default function PlatformRevenuePage() {
 
   const [rechargeLogs, setRechargeLogs] = useState<RechargeLog[]>([]);
   const [orderLogs, setOrderLogs] = useState<OrderLog[]>([]);
+  const [subscriptionLogs, setSubscriptionLogs] = useState<SubscriptionLog[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [dateRange, setDateRange] = useState<'all' | 'today' | 'week' | 'month' | 'custom'>('today');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  // Active Card Filter ('all' | 'recharge' | 'restaurant' | 'driver')
-  const [activeCard, setActiveCard] = useState<'all' | 'recharge' | 'restaurant' | 'driver'>('all');
+  // Active Card Filter ('all' | 'recharge' | 'restaurant' | 'driver' | 'subscription')
+  const [activeCard, setActiveCard] = useState<'all' | 'recharge' | 'restaurant' | 'driver' | 'subscription'>('all');
 
   useEffect(() => {
     loadRevenueData();
@@ -103,6 +119,7 @@ export default function PlatformRevenuePage() {
         setSummary(data.summary);
         setRechargeLogs(data.rechargeLogs || []);
         setOrderLogs(data.orderLogs || []);
+        setSubscriptionLogs(data.subscriptionLogs || []);
       }
     } catch (err) {
       console.error('Failed to load platform revenue:', err);
@@ -117,11 +134,17 @@ export default function PlatformRevenuePage() {
 
   // Filtered Logs dynamically shown below the cards
   const filteredLogs = useMemo(() => {
-    let list: Array<(RechargeLog | OrderLog) & { sortDate: Date }> = [];
+    let list: Array<(RechargeLog | OrderLog | SubscriptionLog) & { sortDate: Date }> = [];
 
     if (activeCard === 'all' || activeCard === 'recharge') {
       rechargeLogs.forEach((r) => {
         list.push({ ...r, sortDate: new Date(r.createdAt) });
+      });
+    }
+
+    if (activeCard === 'all' || activeCard === 'subscription') {
+      subscriptionLogs.forEach((s) => {
+        list.push({ ...s, sortDate: new Date(s.createdAt) });
       });
     }
 
@@ -155,6 +178,13 @@ export default function PlatformRevenuePage() {
             item.usedByDriver?.name?.toLowerCase().includes(q) ||
             item.usedByDriver?.phone?.includes(q) ||
             item.amount.toString().includes(q)
+          );
+        } else if (item.type === 'subscription') {
+          return (
+            item.restaurantName?.toLowerCase().includes(q) ||
+            item.restaurantPhone?.includes(q) ||
+            item.amount.toString().includes(q) ||
+            (item.notes && item.notes.toLowerCase().includes(q))
           );
         } else {
           return (
@@ -393,6 +423,35 @@ export default function PlatformRevenuePage() {
             </div>
           </div>
         </div>
+
+        {/* Restaurant Subscriptions Revenue */}
+        <div
+          className={`stat-card ${activeCard === 'subscription' ? 'active-card' : ''}`}
+          onClick={() => setActiveCard('subscription')}
+          style={{
+            cursor: 'pointer',
+            transition: 'all 0.25s ease',
+            border: activeCard === 'subscription' ? '2px solid #8b5cf6' : '1px solid var(--border)',
+            boxShadow: activeCard === 'subscription' ? '0 0 0 3px rgba(139, 92, 246, 0.15)' : 'none',
+          }}
+        >
+          <div className="stat-icon" style={{ background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6' }}>
+            <TicketIcon size={24} />
+          </div>
+          <div className="stat-info">
+            <h3 style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)', margin: '2px 0' }}>
+              {(summary.subscriptionRevenue || 0).toLocaleString('en-US')} <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>د.ع</span>
+            </h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0 }}>
+                اشتراكات المطاعم ({summary.totalSubscriptionsCount || 0} عملية)
+              </p>
+              {activeCard === 'subscription' && (
+                <span style={{ fontSize: 10, color: '#8b5cf6', background: 'rgba(139, 92, 246, 0.12)', padding: '2px 8px', borderRadius: 10, fontWeight: 700 }}>معروض حالياً</span>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* ─── Dynamic Section Header (Renders Below Cards) ─── */}
@@ -401,6 +460,7 @@ export default function PlatformRevenuePage() {
           <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
             {activeCard === 'all' && `السجل العام لكافة العمليات (${filteredLogs.length})`}
             {activeCard === 'recharge' && `تفاصيل مبيعات واستخدام كروت الشحن (${filteredLogs.length})`}
+            {activeCard === 'subscription' && `تفاصيل سداد واشتراكات المطاعم (${filteredLogs.length})`}
             {activeCard === 'restaurant' && `تفاصيل عمولات التوصيل للمطاعم (${filteredLogs.length})`}
             {activeCard === 'driver' && `تفاصيل استقطاعات محفظة السائقين (${filteredLogs.length})`}
           </h2>
@@ -536,6 +596,62 @@ export default function PlatformRevenuePage() {
                       <td style={{ padding: '16px 20px' }}>
                         <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--primary)' }}>
                           {rechargeItem.amount.toLocaleString('en-US')} د.ع
+                        </span>
+                      </td>
+
+                      <td style={{ padding: '16px 20px', fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <ClockIcon size={14} style={{ color: 'var(--text-muted)' }} />
+                          <span>{formattedDate}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                } else if (item.type === 'subscription') {
+                  const subItem = item as SubscriptionLog;
+                  const expDate = subItem.expiresAt ? new Date(subItem.expiresAt).toLocaleDateString('ar-IQ') : 'دائم';
+
+                  return (
+                    <tr key={`sub-${subItem.id}-${idx}`} style={{ borderBottom: '1px solid var(--border-light)' }}>
+                      <td style={{ padding: '16px 20px' }}>
+                        <span className="badge" style={{ background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', fontWeight: 700, gap: 6 }}>
+                          <TicketIcon size={14} />
+                          <span>اشتراك شهري</span>
+                        </span>
+                      </td>
+
+                      <td style={{ padding: '16px 20px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <StoreIcon size={14} />
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column' }}>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                              {subItem.restaurantName}
+                            </span>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                              {subItem.restaurantPhone}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '16px 20px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#8b5cf6' }}>
+                            ينتهي في: {expDate}
+                          </span>
+                          {subItem.notes && (
+                            <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                              {subItem.notes}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '16px 20px' }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: '#8b5cf6' }}>
+                          {subItem.amount.toLocaleString('en-US')} د.ع
                         </span>
                       </td>
 

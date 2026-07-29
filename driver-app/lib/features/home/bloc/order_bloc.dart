@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/services/socket_service.dart';
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // ─── Events ───
 abstract class OrderEvent extends Equatable {
@@ -173,6 +174,10 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         }
       }
 
+      // حفظ حالة وجود طلب نشط محلياً لتجاوز فحص التحديث في وضع عدم الاتصال
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('has_active_order', activeOrder != null);
+
       emit(OrderActive(
         activeOrder: activeOrder,
         orderHistory: orders
@@ -181,6 +186,19 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         pendingBroadcasts: activeOrder == null ? pending : const [],
       ));
     } catch (e) {
+      // محاولة استرجاع الحالة المحلية عند حدوث خطأ في الشبكة
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final localActive = prefs.getBool('has_active_order') ?? false;
+        if (localActive) {
+          emit(OrderActive(
+            activeOrder: const {}, // كائن وهمي لتمثيل وجود طلب نشط محلياً
+            orderHistory: const [],
+            pendingBroadcasts: const [],
+          ));
+          return;
+        }
+      } catch (_) {}
       emit(OrderError(message: e.toString()));
     }
   }
@@ -253,6 +271,9 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         (o) => o['id'] == event.orderId,
         orElse: () => null,
       );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('has_active_order', activeOrder != null);
+
       emit(OrderActive(
         activeOrder: activeOrder,
         orderHistory: orders
@@ -338,6 +359,9 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         (o) => !['delivered', 'cancelled'].contains(o['status']),
         orElse: () => null,
       );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('has_active_order', updatedActiveOrder != null);
+
       emit(OrderActive(
         activeOrder: updatedActiveOrder,
         orderHistory: orders
@@ -373,10 +397,14 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       if (activeOrder != null && activeOrder['id'] == event.orderId) {
         final updatedOrder = Map<String, dynamic>.from(activeOrder);
         updatedOrder['status'] = event.status;
+        final hasActive = !['delivered', 'cancelled'].contains(event.status);
+
+        SharedPreferences.getInstance().then((prefs) {
+          prefs.setBool('has_active_order', hasActive);
+        });
+
         emit(OrderActive(
-          activeOrder: ['delivered', 'cancelled'].contains(event.status)
-              ? null
-              : updatedOrder,
+          activeOrder: hasActive ? updatedOrder : null,
           orderHistory: currentState.orderHistory,
           pendingBroadcasts: currentState.pendingBroadcasts,
           lastUpdatedStatus: event.status,

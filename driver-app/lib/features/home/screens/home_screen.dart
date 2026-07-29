@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/services/socket_service.dart';
@@ -15,7 +16,10 @@ import 'package:driver_app/features/home/screens/order_history_screen.dart';
 import 'package:driver_app/features/home/widgets/low_balance_banner.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/features/home/screens/support_chat_screen.dart';
+import 'package:driver_app/core/services/update_service.dart';
 
+
+import 'package:driver_app/core/services/notification_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -101,6 +105,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadUnreadSupportCount();
       socketService.socket?.on('new_support_message', _onNewSupportMessage);
 
+      // تهيئة ومزامنة الإشعارات - تمرير userId مباشرة لضمان التسجيل
+      final notificationService = NotificationService(apiService);
+      await notificationService.init(userId: profile['id'].toString());
+
       // الاستماع لمكافآت المحفظة وعرض إشعار منبثق فوري
       socketService.onWalletReward.listen((data) {
         if (mounted) {
@@ -146,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
                           ),
                           Text(
-                            '+${data['amount']} د.ع',
+                            '+${PriceFormatter.formatWithCurrency(data['amount'])}',
                             style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF047857)),
                           ),
                         ],
@@ -244,7 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF5C73FF).withOpacity(0.15), width: 1.5),
+                  border: Border.all(color: Theme.of(context).primaryColor.withOpacity(0.2), width: 1.5),
                 ),
                 child: CircleAvatar(
                   radius: 20,
@@ -289,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
               isLabelVisible: _unreadSupportMessagesCount > 0,
               backgroundColor: const Color(0xFFEF4444),
               child: IconButton(
-                icon: const Icon(Icons.support_agent_rounded, color: Color(0xFF5C73FF)),
+                icon: Icon(Icons.support_agent_rounded, color: Theme.of(context).primaryColor),
                 tooltip: 'الدعم الفني',
                 onPressed: _contactSupport,
               ),
@@ -323,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: BottomNavigationBar(
             elevation: 0,
             backgroundColor: Colors.white,
-            selectedItemColor: const Color(0xFF5C73FF),
+            selectedItemColor: Theme.of(context).primaryColor,
             unselectedItemColor: const Color(0xFF94A3B8),
             selectedLabelStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
             unselectedLabelStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
@@ -369,6 +377,8 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           if (state.lastUpdatedStatus == 'delivered') {
             context.read<WalletBloc>().add(WalletLoadBalance());
+            // ─── إجبار السائق على فحص التحديث فور إتمام التوصيل ───
+            UpdateService.checkAndPromptUpdate(context, hasActiveOrder: false);
           }
         }
       },
@@ -390,7 +400,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Low Balance Banner
-                  const LowBalanceBanner(),
+                  LowBalanceBanner(
+                    onTapRecharge: () => setState(() => _currentIndex = 1),
+                  ),
                   const SizedBox(height: 14),
 
                   // Availability Toggle Widget
@@ -510,13 +522,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             Container(
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF5C73FF).withOpacity(0.06),
+                                color: Theme.of(context).primaryColor.withOpacity(0.08),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.two_wheeler_rounded,
                                 size: 64,
-                                color: Color(0xFF5C73FF),
+                                color: Theme.of(context).primaryColor,
                               ),
                             ),
                             const SizedBox(height: 20),

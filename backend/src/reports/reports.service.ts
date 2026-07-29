@@ -6,27 +6,32 @@ export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   async getSummary(from: string, to: string) {
-    const result = await this.prisma.$queryRaw`
+    const result = await this.prisma.$queryRaw<any[]>`
       SELECT
-        COUNT(*) as total_orders,
-        COALESCE(SUM(delivery_price), 0) as total_delivery_revenue,
-        COALESCE(SUM(driver_deduction), 0) as total_driver_deductions,
+        COUNT(*)::int as total_orders,
+        COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0)::int as delivered_orders,
+        COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0)::int as cancelled_orders,
+        COALESCE(SUM(CASE WHEN status = 'delivered' THEN delivery_price ELSE 0 END), 0)::float as total_delivery_revenue,
+        COALESCE(SUM(CASE WHEN status = 'delivered' THEN driver_deduction ELSE 0 END), 0)::float as total_driver_deductions,
+        COALESCE(SUM(CASE WHEN status = 'delivered' THEN restaurant_commission ELSE 0 END), 0)::float as total_restaurant_commissions,
         COALESCE(
-          AVG(EXTRACT(EPOCH FROM (delivered_at - created_at)) / 60),
+          AVG(CASE WHEN status = 'delivered' AND delivered_at IS NOT NULL THEN EXTRACT(EPOCH FROM (delivered_at - created_at)) / 60 ELSE NULL END),
           0
-        ) as avg_delivery_time_minutes
+        )::float as avg_delivery_time_minutes
       FROM orders
       WHERE created_at >= ${from}::timestamptz
         AND created_at <= ${to}::timestamptz + INTERVAL '1 day'
-        AND status = 'delivered'
     `;
 
-    const row = (result as any[])[0];
+    const row = result[0] || {};
     return {
-      totalOrders: parseInt(row.total_orders),
-      totalDeliveryRevenue: parseFloat(row.total_delivery_revenue),
-      totalDriverDeductions: parseFloat(row.total_driver_deductions),
-      avgDeliveryTime: Math.round(parseFloat(row.avg_delivery_time_minutes)),
+      totalOrders: Number(row.total_orders || 0),
+      deliveredOrders: Number(row.delivered_orders || 0),
+      cancelledOrders: Number(row.cancelled_orders || 0),
+      totalDeliveryRevenue: Number(row.total_delivery_revenue || 0),
+      totalDriverDeductions: Number(row.total_driver_deductions || 0),
+      totalRestaurantCommissions: Number(row.total_restaurant_commissions || 0),
+      avgDeliveryTime: Math.round(Number(row.avg_delivery_time_minutes || 0)),
     };
   }
 
@@ -36,19 +41,38 @@ export class ReportsService {
         d.id,
         d.name,
         d.phone,
-        COUNT(o.id) as total_deliveries,
-        COALESCE(SUM(o.driver_deduction), 0) as total_earned,
+        COUNT(o.id)::int as "totalDeliveries",
+        COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.driver_deduction ELSE 0 END), 0)::float as "totalEarned",
         COALESCE(
-          AVG(EXTRACT(EPOCH FROM (o.delivered_at - o.created_at)) / 60),
+          AVG(CASE WHEN o.status = 'delivered' AND o.delivered_at IS NOT NULL THEN EXTRACT(EPOCH FROM (o.delivered_at - o.created_at)) / 60 ELSE NULL END),
           0
-        ) as avg_delivery_time
+        )::float as "avgDeliveryTime"
       FROM drivers d
-      LEFT JOIN orders o ON o.driver_id = d.id
-        AND o.status = 'delivered'
-        AND o.created_at >= ${from}::timestamptz
+      INNER JOIN orders o ON o.driver_id = d.id
+      WHERE o.created_at >= ${from}::timestamptz
         AND o.created_at <= ${to}::timestamptz + INTERVAL '1 day'
       GROUP BY d.id, d.name, d.phone
-      ORDER BY total_deliveries DESC
+      ORDER BY "totalDeliveries" DESC
+    `;
+  }
+
+  async getRestaurantsReport(from: string, to: string) {
+    return this.prisma.$queryRaw`
+      SELECT
+        r.id,
+        r.name,
+        r.phone,
+        r.billing_mode as "billingMode",
+        COUNT(o.id)::int as "totalOrders",
+        COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0)::int as "deliveredOrders",
+        COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.delivery_price ELSE 0 END), 0)::float as "totalDeliveryPrice",
+        COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.restaurant_commission ELSE 0 END), 0)::float as "totalCommissions"
+      FROM restaurants r
+      INNER JOIN orders o ON o.restaurant_id = r.id
+      WHERE o.created_at >= ${from}::timestamptz
+        AND o.created_at <= ${to}::timestamptz + INTERVAL '1 day'
+      GROUP BY r.id, r.name, r.phone, r.billing_mode
+      ORDER BY "totalOrders" DESC
     `;
   }
 
@@ -57,14 +81,14 @@ export class ReportsService {
       SELECT
         z.id,
         z.name,
-        COUNT(o.id) as total_orders,
-        COALESCE(SUM(o.delivery_price), 0) as total_revenue
+        COUNT(o.id)::int as "totalOrders",
+        COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.delivery_price ELSE 0 END), 0)::float as "totalRevenue"
       FROM zones z
-      LEFT JOIN orders o ON o.zone_id = z.id
-        AND o.created_at >= ${from}::timestamptz
+      INNER JOIN orders o ON o.zone_id = z.id
+      WHERE o.created_at >= ${from}::timestamptz
         AND o.created_at <= ${to}::timestamptz + INTERVAL '1 day'
       GROUP BY z.id, z.name
-      ORDER BY total_orders DESC
+      ORDER BY "totalOrders" DESC
     `;
   }
 
@@ -151,6 +175,23 @@ export class ReportsService {
       },
     });
 
+    // 4. Fetch Restaurant Subscriptions
+    const subWhere: any = {};
+    if (from && to) {
+      const startDate = new Date(from);
+      const endDate = new Date(to);
+      endDate.setHours(23, 59, 59, 999);
+      subWhere.createdAt = { gte: startDate, lte: endDate };
+    }
+
+    const subscriptions = await this.prisma.restaurantSubscription.findMany({
+      where: subWhere,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        restaurant: { select: { id: true, name: true, phone: true } },
+      },
+    });
+
     // Fetch System Settings for default ratio
     const adminSettings = await this.prisma.adminSettings.findUnique({
       where: { id: 'default' },
@@ -164,6 +205,11 @@ export class ReportsService {
       if (c.isUsed) {
         rechargeCodesRevenue += Number(c.value);
       }
+    });
+
+    let subscriptionRevenue = 0;
+    subscriptions.forEach((s) => {
+      subscriptionRevenue += Number(s.amount);
     });
 
     let restaurantCommissions = 0;
@@ -216,7 +262,20 @@ export class ReportsService {
       };
     });
 
-    const totalRevenue = rechargeCodesRevenue + restaurantCommissions + driverDeductions;
+    const subscriptionLogs = subscriptions.map((s) => {
+      return {
+        id: s.id,
+        type: 'subscription' as const,
+        amount: Number(s.amount),
+        restaurantName: s.restaurant?.name || 'غير معروف',
+        restaurantPhone: s.restaurant?.phone || '',
+        expiresAt: s.expiresAt,
+        notes: s.notes,
+        createdAt: s.createdAt,
+      };
+    });
+
+    const totalRevenue = rechargeCodesRevenue + restaurantCommissions + driverDeductions + subscriptionRevenue;
 
     const rechargeLogs = rechargeCodes.map((c) => {
       const driver = c.usedByDriverId ? driverMap.get(c.usedByDriverId) || null : null;
@@ -262,6 +321,8 @@ export class ReportsService {
         rechargeCodesRevenue,
         restaurantCommissions,
         driverDeductions,
+        subscriptionRevenue,
+        totalSubscriptionsCount: subscriptions.length,
         totalRechargeCodesCount: rechargeCodes.length,
         usedRechargeCodesCount: rechargeCodes.filter((c) => c.isUsed).length,
         totalDeliveredOrdersCount: orders.length > 0 ? orders.length : walletDeductions.length,
@@ -269,6 +330,7 @@ export class ReportsService {
       rechargeLogs,
       orderLogs: combinedOrderAndDeductionLogs,
       deductionLogs,
+      subscriptionLogs,
     };
   }
 }

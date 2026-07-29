@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:permission_handler/permission_handler.dart';
@@ -102,15 +103,18 @@ class _WalletScreenState extends State<WalletScreen> {
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF859DFB), Color(0xFF5C73FF)],
+                      gradient: LinearGradient(
+                        colors: [
+                          Theme.of(context).primaryColor.withOpacity(0.85),
+                          Theme.of(context).primaryColor,
+                        ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF5C73FF).withOpacity(0.3),
+                          color: Theme.of(context).primaryColor.withOpacity(0.3),
                           blurRadius: 20,
                           offset: const Offset(0, 10),
                         )
@@ -129,7 +133,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          '${balance.toInt().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')} د.ع',
+                          PriceFormatter.formatWithCurrency(balance),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 34,
@@ -163,9 +167,9 @@ class _WalletScreenState extends State<WalletScreen> {
                           decoration: InputDecoration(
                             hintText: 'أدخل كود الشحن المكون من 12 رقماً',
                             suffixIcon: IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.qr_code_scanner_rounded, 
-                                color: Color(0xFF5C73FF),
+                                color: Theme.of(context).primaryColor,
                                 size: 26,
                               ),
                               onPressed: _startQRScan,
@@ -186,9 +190,9 @@ class _WalletScreenState extends State<WalletScreen> {
                         },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                          backgroundColor: const Color(0xFF5C73FF),
+                          backgroundColor: Theme.of(context).primaryColor,
                         ),
-                        child: const Text('تفعيل'),
+                        child: const Text('تعبئة'),
                       ),
                     ],
                   ),
@@ -216,13 +220,13 @@ class _WalletScreenState extends State<WalletScreen> {
                             Container(
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF5C73FF).withOpacity(0.06),
+                                color: Theme.of(context).primaryColor.withOpacity(0.06),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.receipt_long_rounded,
                                 size: 48,
-                                color: Color(0xFF94A3B8),
+                                color: Theme.of(context).primaryColor,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -290,7 +294,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5C73FF),
+                        backgroundColor: Theme.of(context).primaryColor,
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
@@ -373,7 +377,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '${isRecharge ? "+" : "-"}${tx['amount']} د.ع',
+                        '${isRecharge ? "+" : "-"}${PriceFormatter.formatWithCurrency(tx['amount'])}',
                         style: TextStyle(
                           fontFamily: 'Plus Jakarta Sans',
                           fontWeight: FontWeight.bold,
@@ -384,7 +388,7 @@ class _WalletScreenState extends State<WalletScreen> {
                       if (isRecharge) ...[
                         const SizedBox(height: 2),
                         Text(
-                          'الرصيد: ${tx['balanceAfter']} د.ع',
+                          'الرصيد: ${PriceFormatter.formatWithCurrency(tx['balanceAfter'])}',
                           style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                         ),
                       ],
@@ -406,26 +410,26 @@ class _WalletScreenState extends State<WalletScreen> {
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'سعر الطلب:',
-                        '${order['orderValue']} د.ع',
+                        PriceFormatter.formatWithCurrency(order['orderValue']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'سعر التوصيل:',
-                        '${order['deliveryPrice']} د.ع',
+                        PriceFormatter.formatWithCurrency(order['deliveryPrice']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'عمولة التوصيل:',
-                        '${order['driverDeduction']} د.ع',
+                        PriceFormatter.formatWithCurrency(order['driverDeduction']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
-                        'عمولة المطعم:',
-                        '${order['restaurantCommission']} د.ع',
+                        'عمولة المتجر:',
+                        PriceFormatter.formatWithCurrency(order['restaurantCommission']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
-                        'اسم المطعم:',
+                        'اسم المتجر:',
                         '${order['restaurant']?['name'] ?? 'غير متوفر'}',
                       ),
                       const SizedBox(height: 6),

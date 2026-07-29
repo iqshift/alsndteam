@@ -71,4 +71,12 @@ export class UpdateRestaurantDto {
   @IsString()
   @IsOptional()
   restaurantZoneId?: string | null;
+
+  @IsNumber()
+  @IsOptional()
+  subscriptionFee?: number;
+
+  @IsString()
+  @IsOptional()
+  subscriptionNotes?: string;
 }

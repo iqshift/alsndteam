@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { restaurantsAPI } from '../services/api';
 import { CalendarIcon, CheckCircleIcon, XCircleIcon, SearchIcon, StoreIcon, TicketIcon } from '../components/common/Icons';
 import { useSearch } from '../hooks/useSearch';
+import { getMediaUrl } from '../utils/formatters';
 
 export default function SubscriptionsPage() {
   const { searchQuery } = useSearch();
@@ -13,6 +14,8 @@ export default function SubscriptionsPage() {
   // Form states
   const [selectedRestId, setSelectedRestId] = useState('');
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState('');
+  const [subscriptionFee, setSubscriptionFee] = useState('50000');
+  const [subscriptionNotes, setSubscriptionNotes] = useState('');
   const [editingRestaurant, setEditingRestaurant] = useState<any | null>(null);
 
   // Search filter inside the add subscriber modal
@@ -32,7 +35,15 @@ export default function SubscriptionsPage() {
   };
 
   const handleToggleSubscription = async (id: string, currentBillingMode: string) => {
-    const newBillingMode = currentBillingMode === 'subscription' ? 'sub_suspended' : 'subscription';
+    if (currentBillingMode !== 'subscription') {
+      // Prompt to enter fee & expiration date by opening edit modal
+      const r = restaurants.find(item => item.id === id);
+      if (r) {
+        handleOpenEditModal(r);
+        return;
+      }
+    }
+    const newBillingMode = 'sub_suspended';
     setRestaurants(prev => prev.map(r => r.id === id ? { ...r, billingMode: newBillingMode } : r));
     try {
       await restaurantsAPI.update(id, {
@@ -59,6 +70,8 @@ export default function SubscriptionsPage() {
     
     setSelectedRestId(nonSubscribed[0]?.id || '');
     setSubscriptionExpiresAt(defaultDate);
+    setSubscriptionFee('50000');
+    setSubscriptionNotes('');
     setModalSearch('');
     setShowAddModal(true);
   };
@@ -69,11 +82,17 @@ export default function SubscriptionsPage() {
       alert('يرجى تحديد المطعم وتاريخ انتهاء الاشتراك');
       return;
     }
+    if (!subscriptionFee || Number(subscriptionFee) <= 0) {
+      alert('يرجى إدخال سعر الاشتراك بشكل صحيح');
+      return;
+    }
 
     try {
       await restaurantsAPI.update(selectedRestId, {
         billingMode: 'subscription',
         subscriptionExpiresAt: subscriptionExpiresAt,
+        subscriptionFee: Number(subscriptionFee),
+        subscriptionNotes: subscriptionNotes || 'تفعيل اشتراك جديد',
       });
       setShowAddModal(false);
       loadData();
@@ -84,8 +103,13 @@ export default function SubscriptionsPage() {
 
   const handleOpenEditModal = (r: any) => {
     setEditingRestaurant(r);
-    const dateStr = r.subscriptionExpiresAt ? r.subscriptionExpiresAt.substring(0, 10) : '';
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    const defaultDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const dateStr = r.subscriptionExpiresAt ? r.subscriptionExpiresAt.substring(0, 10) : defaultDate;
     setSubscriptionExpiresAt(dateStr);
+    setSubscriptionFee('50000');
+    setSubscriptionNotes('');
     setShowEditModal(true);
   };
 
@@ -95,11 +119,17 @@ export default function SubscriptionsPage() {
       alert('يرجى تحديد تاريخ انتهاء الاشتراك');
       return;
     }
+    if (!subscriptionFee || Number(subscriptionFee) <= 0) {
+      alert('يرجى إدخال سعر الاشتراك بشكل صحيح');
+      return;
+    }
 
     try {
       await restaurantsAPI.update(editingRestaurant.id, {
         billingMode: 'subscription',
         subscriptionExpiresAt: subscriptionExpiresAt,
+        subscriptionFee: Number(subscriptionFee),
+        subscriptionNotes: subscriptionNotes || 'تجديد / تفعيل اشتراك',
       });
       setShowEditModal(false);
       setEditingRestaurant(null);
@@ -270,7 +300,7 @@ export default function SubscriptionsPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {r.imageUrl ? (
                           <img
-                            src={r.imageUrl}
+                            src={getMediaUrl(r.imageUrl)}
                             alt={r.name}
                             style={{
                               width: 36,
@@ -465,21 +495,48 @@ export default function SubscriptionsPage() {
                 </div>
               </div>
 
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">سعر الاشتراك (د.ع) <span style={{ color: 'red' }}>*</span></label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    placeholder="مثال: 50000"
+                    value={subscriptionFee}
+                    onChange={e => setSubscriptionFee(e.target.value)}
+                    required
+                    style={{ height: 42, fontWeight: 700, color: 'var(--primary)' }}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">تاريخ انتهاء الاشتراك <span style={{ color: 'red' }}>*</span></label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={subscriptionExpiresAt}
+                    onChange={e => setSubscriptionExpiresAt(e.target.value)}
+                    required
+                    style={{ height: 42 }}
+                  />
+                </div>
+              </div>
+
               <div className="form-group">
-                <label className="form-label">تاريخ انتهاء الاشتراك</label>
+                <label className="form-label">ملاحظات الاشتراك (اختياري)</label>
                 <input
-                  type="date"
+                  type="text"
                   className="form-input"
-                  value={subscriptionExpiresAt}
-                  onChange={e => setSubscriptionExpiresAt(e.target.value)}
-                  required
+                  placeholder="مثال: اشتراك شهر آب / سداد نقدي"
+                  value={subscriptionNotes}
+                  onChange={e => setSubscriptionNotes(e.target.value)}
                   style={{ height: 42 }}
                 />
               </div>
 
               <div className="modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setShowAddModal(false)}>إلغاء</button>
-                <button type="submit" className="btn btn-primary">تفعيل الاشتراك</button>
+                <button type="submit" className="btn btn-primary">تفعيل واحتساب الاشتراك</button>
               </div>
             </form>
           </div>
@@ -490,25 +547,52 @@ export default function SubscriptionsPage() {
       {showEditModal && editingRestaurant && (
         <div className="modal-overlay" onClick={() => { setShowEditModal(false); setEditingRestaurant(null); }}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-title">تعديل اشتراك مطعم {editingRestaurant.name}</div>
-            <div className="modal-subtitle">تعديل تاريخ انتهاء الاشتراك الشهري للمطعم</div>
+            <div className="modal-title">تفعيل / تجديد اشتراك مطعم {editingRestaurant.name}</div>
+            <div className="modal-subtitle">حدد سعر الاشتراك وتاريخ الانتهاء لاحتساب المبلغ في أرباح المنصة</div>
 
             <form onSubmit={handleEditSubscription}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">سعر الاشتراك (د.ع) <span style={{ color: 'red' }}>*</span></label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    placeholder="مثال: 50000"
+                    value={subscriptionFee}
+                    onChange={e => setSubscriptionFee(e.target.value)}
+                    required
+                    style={{ height: 42, fontWeight: 700, color: 'var(--primary)' }}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">تاريخ انتهاء الاشتراك <span style={{ color: 'red' }}>*</span></label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={subscriptionExpiresAt}
+                    onChange={e => setSubscriptionExpiresAt(e.target.value)}
+                    required
+                    style={{ height: 42 }}
+                  />
+                </div>
+              </div>
+
               <div className="form-group">
-                <label className="form-label">تاريخ انتهاء الاشتراك الجديد</label>
+                <label className="form-label">ملاحظات (اختياري)</label>
                 <input
-                  type="date"
+                  type="text"
                   className="form-input"
-                  value={subscriptionExpiresAt}
-                  onChange={e => setSubscriptionExpiresAt(e.target.value)}
-                  required
+                  placeholder="مثال: تجديد اشتراك شهري"
+                  value={subscriptionNotes}
+                  onChange={e => setSubscriptionNotes(e.target.value)}
                   style={{ height: 42 }}
                 />
               </div>
 
               <div className="modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => { setShowEditModal(false); setEditingRestaurant(null); }}>إلغاء</button>
-                <button type="submit" className="btn btn-primary">حفظ التغييرات</button>
+                <button type="submit" className="btn btn-primary">حفظ وتأكيد الاشتراك</button>
               </div>
             </form>
           </div>

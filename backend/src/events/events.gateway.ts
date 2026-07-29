@@ -39,6 +39,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.logger.log(`Client ${client.id} joined order:${data.orderId}`);
   }
 
+  // ─── Join Restaurant Room ───
+  @SubscribeMessage('join_restaurant')
+  handleJoinRestaurant(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { restaurantId: string },
+  ) {
+    client.join(`restaurant:${data.restaurantId}`);
+    client.join('restaurants_global');
+    this.logger.log(`Client ${client.id} joined restaurant:${data.restaurantId} and restaurants_global`);
+  }
+
   // ─── Join Driver Room (for receiving new orders) ───
   @SubscribeMessage('join_driver')
   async handleJoinDriver(
@@ -46,7 +57,8 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: { driverId: string },
   ) {
     client.join(`driver:${data.driverId}`);
-    this.logger.log(`Client ${client.id} joined driver:${data.driverId}`);
+    client.join('drivers_global');
+    this.logger.log(`Client ${client.id} joined driver:${data.driverId} and drivers_global`);
 
     try {
       const activeBroadcasts = await this.prisma.orderBroadcast.findMany({
@@ -60,7 +72,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         include: {
           order: {
             include: {
-              restaurant: { select: { name: true } },
+              restaurant: { select: { name: true, businessType: true } },
             },
           },
         },
@@ -70,6 +82,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.emit('new_order', {
           orderId: b.orderId,
           restaurantName: b.order.restaurant.name,
+          businessType: b.order.restaurant.businessType,
           deliveryPrice: Number(b.order.deliveryPrice),
           driverDeduction: Number(b.order.driverDeduction),
           restaurantCommission: Number(b.order.restaurantCommission),
@@ -144,5 +157,27 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       status,
       timestamp: new Date().toISOString(),
     });
+  }
+
+  // ─── Emit: Restaurant Account Approved ───
+  notifyRestaurantApproved(restaurantId: string) {
+    this.server.to(`restaurant:${restaurantId}`).emit('account_approved', {
+      restaurantId,
+      status: 'active',
+    });
+  }
+
+  // ─── Emit: Restaurant Account Rejected ───
+  notifyRestaurantRejected(restaurantId: string, reason: string) {
+    this.server.to(`restaurant:${restaurantId}`).emit('account_rejected', {
+      restaurantId,
+      status: 'rejected',
+      reason,
+    });
+  }
+
+  // ─── Emit: Custom Notification ───
+  notifyCustomNotification(targetRoom: string, data: { title: string; body: string }) {
+    this.server.to(targetRoom).emit('custom_notification', data);
   }
 }

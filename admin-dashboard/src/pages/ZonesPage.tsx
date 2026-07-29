@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { zonesAPI, restaurantZonesAPI, restaurantZonePricingAPI, settingsAPI } from '../services/api';
+import { formatInputPrice, parseInputPrice, formatPrice, formatCurrency } from '../utils/formatters';
 import {
   MapIcon,
   CheckCircleIcon,
@@ -10,6 +11,7 @@ import {
   PlusIcon,
   StoreIcon,
   FileTextIcon,
+  DownloadIcon,
 } from '../components/common/Icons';
 import { useAuth } from '../hooks/useAuth';
 
@@ -57,6 +59,94 @@ export default function ZonesPage() {
     driverDeduction: '500',
   });
   const [priceSaving, setPriceSaving] = useState(false);
+
+  // Edit Parent/Main Delivery Zone State
+  const [editingParentZone, setEditingParentZone] = useState<any>(null);
+  const [parentZoneNameInput, setParentZoneNameInput] = useState<string>('');
+  const [savingParentZone, setSavingParentZone] = useState<boolean>(false);
+
+  const handleOpenEditParentZone = (groupZone: any) => {
+    setEditingParentZone(groupZone);
+    setParentZoneNameInput(groupZone.name);
+  };
+
+  const handleSaveParentZoneName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingParentZone || !parentZoneNameInput.trim()) return;
+    setSavingParentZone(true);
+    try {
+      await zonesAPI.update(editingParentZone.id, {
+        name: parentZoneNameInput.trim(),
+      });
+      setEditingParentZone(null);
+      await loadZones();
+      alert('تم تعديل اسم المنطقة الرئيسية بنجاح!');
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل تعديل اسم المنطقة الرئيسية');
+    } finally {
+      setSavingParentZone(false);
+    }
+  };
+
+  // Import Delivery Zones Modal State
+  const [showImportZonesModal, setShowImportZonesModal] = useState(false);
+  const [sourceRZoneId, setSourceRZoneId] = useState<string>('');
+  const [sourcePricesMap, setSourcePricesMap] = useState<Record<string, { deliveryPrice: number; driverDeduction: number }>>({});
+  const [loadingSourcePrices, setLoadingSourcePrices] = useState(false);
+  const [selectedZoneIdsToImport, setSelectedZoneIdsToImport] = useState<string[]>([]);
+  const [importing, setImporting] = useState(false);
+
+  const handleSelectSourceRZone = async (sourceId: string) => {
+    setSourceRZoneId(sourceId);
+    if (!sourceId) {
+      setSourcePricesMap({});
+      setSelectedZoneIdsToImport([]);
+      return;
+    }
+    setLoadingSourcePrices(true);
+    try {
+      const { data } = await restaurantZonePricingAPI.getByOriginZone(sourceId);
+      const map: Record<string, { deliveryPrice: number; driverDeduction: number }> = {};
+      data.forEach((item: any) => {
+        map[item.deliveryZoneId] = {
+          deliveryPrice: Number(item.deliveryPrice),
+          driverDeduction: Number(item.driverDeduction),
+        };
+      });
+      setSourcePricesMap(map);
+      setSelectedZoneIdsToImport(Object.keys(map));
+    } catch (err) {
+      console.error('Failed to load source zone prices:', err);
+    } finally {
+      setLoadingSourcePrices(false);
+    }
+  };
+
+  const handleExecuteImport = async () => {
+    if (!selectedRestaurantZoneId || !sourceRZoneId || selectedZoneIdsToImport.length === 0) return;
+    setImporting(true);
+    try {
+      const itemsToImport = selectedZoneIdsToImport.map(id => ({
+        deliveryZoneId: id,
+        deliveryPrice: sourcePricesMap[id]?.deliveryPrice || 3000,
+        driverDeduction: sourcePricesMap[id]?.driverDeduction || defaultDriverDeduction,
+      }));
+
+      await restaurantZonePricingAPI.importBulk({
+        targetRestaurantZoneId: selectedRestaurantZoneId,
+        items: itemsToImport,
+      });
+
+      await loadCustomPrices(selectedRestaurantZoneId);
+      setShowImportZonesModal(false);
+      const targetZoneObj = restaurantZones.find(rz => rz.id === selectedRestaurantZoneId);
+      alert(`تم استيراد ${itemsToImport.length} حي ومنطقة توصيل بنجاح إلى "${targetZoneObj?.name || ''}"! 🎉`);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل استيراد أسعار التوصيل');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -610,8 +700,8 @@ export default function ZonesPage() {
       await restaurantZonePricingAPI.upsert({
         restaurantZoneId: selectedRestaurantZoneId,
         deliveryZoneId: zoneIdToSave,
-        deliveryPrice: parseFloat(priceFormData.deliveryPrice || '0'),
-        driverDeduction: parseFloat(priceFormData.driverDeduction || '0'),
+        deliveryPrice: parseInputPrice(priceFormData.deliveryPrice || '0'),
+        driverDeduction: parseInputPrice(priceFormData.driverDeduction || '0'),
       });
 
       setShowAddDeliveryPriceModal(false);
@@ -708,8 +798,8 @@ export default function ZonesPage() {
         await restaurantZonePricingAPI.upsert({
           restaurantZoneId: selectedRestaurantZoneId,
           deliveryZoneId: newChildZone.id,
-          deliveryPrice: parseFloat(parentFormData.deliveryPrice || '3000'),
-          driverDeduction: parseFloat(parentFormData.driverDeduction || '500'),
+          deliveryPrice: parseInputPrice(parentFormData.deliveryPrice || '3000'),
+          driverDeduction: parseInputPrice(parentFormData.driverDeduction || '500'),
         });
       }
 
@@ -1027,6 +1117,39 @@ export default function ZonesPage() {
                 <span>تصدير قائمة الأسعار (PDF)</span>
               </button>
             )}
+
+            {/* زر استيراد مناطق التوصيل من منطقة مطاعم أخرى */}
+            {selectedRZoneObj && canUpdate && restaurantZones.length > 1 && (
+              <button
+                className="btn"
+                onClick={() => {
+                  const otherZones = restaurantZones.filter(rz => rz.id !== selectedRestaurantZoneId);
+                  if (otherZones.length > 0) {
+                    handleSelectSourceRZone(otherZones[0].id);
+                  }
+                  setShowImportZonesModal(true);
+                }}
+                style={{
+                  backgroundColor: '#0284c7',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s',
+                }}
+                onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#0369a1')}
+                onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#0284c7')}
+              >
+                <DownloadIcon size={15} />
+                <span>استيراد مناطق التوصيل من منطقة مطاعم أخرى</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1133,6 +1256,15 @@ export default function ZonesPage() {
                           </td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              {canUpdate && (
+                                <button
+                                  className="action-btn btn-edit"
+                                  onClick={() => handleOpenEditParentZone(group)}
+                                  title={`تعديل اسم المنطقة الرئيسية "${group.name}"`}
+                                >
+                                  <EditIcon size={14} />
+                                </button>
+                              )}
                               {groupChildren.length > 0 && canUpdate && (
                                 <button
                                   className="action-btn btn-delete"
@@ -1437,11 +1569,10 @@ export default function ZonesPage() {
                   <label className="form-label">سعر التوصيل (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
-                    placeholder="مثال: 3000"
-                    value={priceFormData.deliveryPrice}
-                    onChange={e => setPriceFormData({ ...priceFormData, deliveryPrice: e.target.value })}
+                    type="text"
+                    placeholder="مثال: 3,000"
+                    value={formatInputPrice(priceFormData.deliveryPrice)}
+                    onChange={e => setPriceFormData({ ...priceFormData, deliveryPrice: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1449,11 +1580,10 @@ export default function ZonesPage() {
                   <label className="form-label">استقطاع السائق (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
+                    type="text"
                     placeholder="مثال: 500"
-                    value={priceFormData.driverDeduction}
-                    onChange={e => setPriceFormData({ ...priceFormData, driverDeduction: e.target.value })}
+                    value={formatInputPrice(priceFormData.driverDeduction)}
+                    onChange={e => setPriceFormData({ ...priceFormData, driverDeduction: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1484,11 +1614,10 @@ export default function ZonesPage() {
                   <label className="form-label">سعر التوصيل (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
-                    placeholder="مثال: 3000"
-                    value={priceFormData.deliveryPrice}
-                    onChange={e => setPriceFormData({ ...priceFormData, deliveryPrice: e.target.value })}
+                    type="text"
+                    placeholder="مثال: 3,000"
+                    value={formatInputPrice(priceFormData.deliveryPrice)}
+                    onChange={e => setPriceFormData({ ...priceFormData, deliveryPrice: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1496,11 +1625,10 @@ export default function ZonesPage() {
                   <label className="form-label">استقطاع السائق (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
+                    type="text"
                     placeholder="مثال: 500"
-                    value={priceFormData.driverDeduction}
-                    onChange={e => setPriceFormData({ ...priceFormData, driverDeduction: e.target.value })}
+                    value={formatInputPrice(priceFormData.driverDeduction)}
+                    onChange={e => setPriceFormData({ ...priceFormData, driverDeduction: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1616,11 +1744,10 @@ export default function ZonesPage() {
                   <label className="form-label">سعر التوصيل من {selectedRZoneObj.name} (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
-                    placeholder="مثال: 3000"
-                    value={parentFormData.deliveryPrice}
-                    onChange={e => setParentFormData({ ...parentFormData, deliveryPrice: e.target.value })}
+                    type="text"
+                    placeholder="مثال: 3,000"
+                    value={formatInputPrice(parentFormData.deliveryPrice)}
+                    onChange={e => setParentFormData({ ...parentFormData, deliveryPrice: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1628,11 +1755,10 @@ export default function ZonesPage() {
                   <label className="form-label">استقطاع السائق (د.ع)</label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
+                    type="text"
                     placeholder="مثال: 500"
-                    value={parentFormData.driverDeduction}
-                    onChange={e => setParentFormData({ ...parentFormData, driverDeduction: e.target.value })}
+                    value={formatInputPrice(parentFormData.driverDeduction)}
+                    onChange={e => setParentFormData({ ...parentFormData, driverDeduction: formatInputPrice(e.target.value) })}
                     required
                   />
                 </div>
@@ -1643,6 +1769,259 @@ export default function ZonesPage() {
                   {saving ? 'جاري الحفظ...' : `حفظ وتخصيص لـ ${selectedRZoneObj.name}`}
                 </button>
                 <button type="button" className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setFormType(null)}>
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Modal: استيراد مناطق وأحياء التوصيل من منطقة مطعم أخرى ─── */}
+      {showImportZonesModal && selectedRZoneObj && (
+        <div className="modal-overlay" onClick={() => setShowImportZonesModal(false)}>
+          <div 
+            className="modal-content" 
+            onClick={e => e.stopPropagation()} 
+            style={{ width: 620, maxWidth: '95vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+          >
+            <div className="modal-title" style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <DownloadIcon size={20} style={{ color: '#0284c7' }} />
+              <span>استيراد مناطق وأحياء التوصيل</span>
+            </div>
+            <div className="modal-subtitle" style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
+              نسخ واستيراد الأحياء وأسعار التوصيل إلى منطقة المطعم الحالية: <strong>"{selectedRZoneObj.name}"</strong>
+            </div>
+
+            {/* اختيار منطقة المطعم المصدر */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                اختر منطقة المطعم المصدر (المراد الاستيراد منها):
+              </label>
+              <select
+                value={sourceRZoneId}
+                onChange={(e) => handleSelectSourceRZone(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: '#1e293b',
+                  backgroundColor: '#f8fafc',
+                }}
+              >
+                {restaurantZones
+                  .filter(rz => rz.id !== selectedRestaurantZoneId)
+                  .map(rz => (
+                    <option key={rz.id} value={rz.id}>
+                      منطقة مطعم: {rz.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {/* قائمة الأحياء والتحكم بالـ Checkboxes */}
+            {loadingSourcePrices ? (
+              <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>جاري تحميل الأحياء والأسعار...</div>
+            ) : Object.keys(sourcePricesMap).length === 0 ? (
+              <div style={{ padding: 30, textAlign: 'center', backgroundColor: '#f1f5f9', borderRadius: 8, color: '#64748b', fontSize: 13 }}>
+                لا توجد أحياء أو أسعار توصيل معرفة في منطقة المصدر المختارة.
+              </div>
+            ) : (
+              <div style={{ flex: 1, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, backgroundColor: '#fafafa', marginBottom: 16 }}>
+                
+                {/* Header: تحديد الكل */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  backgroundColor: '#e0f2fe',
+                  borderRadius: 8,
+                  marginBottom: 12,
+                  border: '1px solid #bae6fd'
+                }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 800, fontSize: 14, color: '#0369a1' }}>
+                    <input
+                      type="checkbox"
+                      checked={
+                        Object.keys(sourcePricesMap).length > 0 &&
+                        Object.keys(sourcePricesMap).every(id => selectedZoneIdsToImport.includes(id))
+                      }
+                      onChange={() => {
+                        const allSourceIds = Object.keys(sourcePricesMap);
+                        const isAllChecked = allSourceIds.every(id => selectedZoneIdsToImport.includes(id));
+                        if (isAllChecked) {
+                          setSelectedZoneIdsToImport([]);
+                        } else {
+                          setSelectedZoneIdsToImport(allSourceIds);
+                        }
+                      }}
+                      style={{ width: 18, height: 18, cursor: 'pointer' }}
+                    />
+                    <span>تحديد الكل ({Object.keys(sourcePricesMap).length} حي ومنطقة)</span>
+                  </label>
+                  <span style={{ fontSize: 12, color: '#0284c7', fontWeight: 700 }}>
+                    محدد حالياً: {selectedZoneIdsToImport.length} من {Object.keys(sourcePricesMap).length}
+                  </span>
+                </div>
+
+                {/* Grouped list of regions & neighborhoods */}
+                {(() => {
+                  const sourcedZoneIds = new Set(Object.keys(sourcePricesMap));
+                  const parentGroups = zones.filter(z => z.isGroup);
+                  
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {parentGroups.map(parent => {
+                        const childZonesInSource = zones.filter(z => z.parentId === parent.id && sourcedZoneIds.has(z.id));
+                        const isParentInSource = sourcedZoneIds.has(parent.id);
+                        if (childZonesInSource.length === 0 && !isParentInSource) return null;
+
+                        const allRegionIds = [
+                          ...(isParentInSource ? [parent.id] : []),
+                          ...childZonesInSource.map(c => c.id),
+                        ];
+
+                        const isRegionFullyChecked = allRegionIds.length > 0 && allRegionIds.every(id => selectedZoneIdsToImport.includes(id));
+                        const isRegionSomeChecked = allRegionIds.some(id => selectedZoneIdsToImport.includes(id));
+
+                        return (
+                          <div key={parent.id} style={{ backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', padding: 10 }}>
+                            {/* Region Group Header Checkbox */}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: childZonesInSource.length > 0 ? '1px solid #f1f5f9' : 'none', paddingBottom: childZonesInSource.length > 0 ? 8 : 0, marginBottom: childZonesInSource.length > 0 ? 8 : 0 }}>
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 800, fontSize: 14, color: '#1e293b' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={isRegionFullyChecked}
+                                  ref={el => {
+                                    if (el) el.indeterminate = !isRegionFullyChecked && isRegionSomeChecked;
+                                  }}
+                                  onChange={() => {
+                                    if (isRegionFullyChecked) {
+                                      setSelectedZoneIdsToImport(prev => prev.filter(id => !allRegionIds.includes(id)));
+                                    } else {
+                                      setSelectedZoneIdsToImport(prev => Array.from(new Set([...prev, ...allRegionIds])));
+                                    }
+                                  }}
+                                  style={{ width: 16, height: 16, cursor: 'pointer' }}
+                                />
+                                <span>📁 منطقة: {parent.name}</span>
+                              </label>
+                              <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700, backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: 12 }}>
+                                {childZonesInSource.length} أحياء
+                              </span>
+                            </div>
+
+                            {/* Children Neighborhoods Checklist */}
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingRight: 20 }}>
+                              {childZonesInSource.map(child => {
+                                const isChecked = selectedZoneIdsToImport.includes(child.id);
+                                const priceInfo = sourcePricesMap[child.id];
+                                return (
+                                  <label key={child.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 6, backgroundColor: isChecked ? '#f0fdf4' : '#ffffff', border: `1px solid ${isChecked ? '#bbf7d0' : '#f1f5f9'}`, cursor: 'pointer' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => {
+                                          if (isChecked) {
+                                            setSelectedZoneIdsToImport(prev => prev.filter(id => id !== child.id));
+                                          } else {
+                                            setSelectedZoneIdsToImport(prev => [...prev, child.id]);
+                                          }
+                                        }}
+                                        style={{ width: 14, height: 14, cursor: 'pointer' }}
+                                      />
+                                      <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>{child.name}</span>
+                                    </div>
+                                    {priceInfo && (
+                                      <span style={{ fontSize: 11, fontWeight: 800, color: '#16a34a', backgroundColor: '#dcfce7', padding: '1px 6px', borderRadius: 4 }}>
+                                        {formatPrice(priceInfo.deliveryPrice)} د.ع
+                                      </span>
+                                    )}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+              </div>
+            )}
+
+            {/* Modal Buttons */}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowImportZonesModal(false)}
+                style={{ padding: '10px 18px', borderRadius: 8 }}
+              >
+                إلغاء
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleExecuteImport}
+                disabled={importing || selectedZoneIdsToImport.length === 0}
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: 8,
+                  fontWeight: 800,
+                  fontSize: 14,
+                  backgroundColor: '#0284c7',
+                  color: 'white',
+                  border: 'none',
+                }}
+              >
+                {importing
+                  ? 'جاري الاستيراد...'
+                  : `استيراد ${selectedZoneIdsToImport.length} حي ومنطقة محددة إلى "${selectedRZoneObj.name}"`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Modal: تعديل اسم المنطقة الرئيسية ─── */}
+      {editingParentZone && (
+        <div className="modal-overlay" onClick={() => setEditingParentZone(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ width: 440 }}>
+            <div className="modal-title" style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <EditIcon size={20} style={{ color: 'var(--primary)' }} />
+              <span>تعديل اسم المنطقة الرئيسية</span>
+            </div>
+            <div className="modal-subtitle" style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
+              تحديث اسم المنطقة الرئيسية وتعميمه على كافة الأحياء التابعة لها
+            </div>
+
+            <form onSubmit={handleSaveParentZoneName}>
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700 }}>اسم المنطقة الرئيسية</label>
+                <input
+                  className="form-input"
+                  type="text"
+                  value={parentZoneNameInput}
+                  onChange={e => setParentZoneNameInput(e.target.value)}
+                  placeholder="مثال: الأطراف والمحيط، الكرخ..."
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="modal-actions" style={{ marginTop: 20, display: 'flex', gap: 10 }}>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1, fontWeight: 800 }} disabled={savingParentZone}>
+                  {savingParentZone ? 'جاري الحفظ...' : 'حفظ التعديلات'}
+                </button>
+                <button type="button" className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setEditingParentZone(null)}>
                   إلغاء
                 </button>
               </div>

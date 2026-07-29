@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supportAPI, BACKEND_BASE_URL } from '../services/api';
 import io from 'socket.io-client';
 import { LockIcon, WhatsAppIcon, MessageIcon, PackageIcon, PhoneIcon, CameraIcon, UserIcon } from '../components/common/Icons';
+import { formatWhatsAppUrl } from '../utils/formatters';
 
 const socket = io(BACKEND_BASE_URL);
 
@@ -527,7 +528,7 @@ export default function SupportPage() {
 
                 <button
                   className="btn btn-ghost btn-sm"
-                  onClick={() => window.open(`https://wa.me/${selectedChat.driver.phone}`, '_blank')}
+                  onClick={() => window.open(formatWhatsAppUrl(selectedChat.driver.phone), '_blank')}
                   style={{
                     fontSize: 12,
                     height: 36,

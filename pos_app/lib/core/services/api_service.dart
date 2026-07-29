@@ -9,8 +9,18 @@ class ApiService {
   String? _refreshToken;
   final _secureStorage = const FlutterSecureStorage();
 
+  bool _isRefreshing = false;
+  final List<void Function(String)> _refreshQueue = [];
+  late final Dio _refreshDio;
+
   ApiService() {
     _dio = Dio(BaseOptions(
+      baseUrl: baseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
+    ));
+
+    _refreshDio = Dio(BaseOptions(
       baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
@@ -25,28 +35,51 @@ class ApiService {
       },
       onError: (DioException e, handler) async {
         if (e.response?.statusCode == 401 && _refreshToken != null && !e.requestOptions.path.contains('login')) {
-          if (e.requestOptions.extra['retry'] == true) {
+          if (e.requestOptions.path == '/auth/refresh') {
             await logout();
-            return handler.reject(e);
+            return handler.next(e);
           }
+
+          if (_isRefreshing) {
+            // إضافة الطلب إلى طابور الانتظار
+            _refreshQueue.add((newToken) {
+              e.requestOptions.headers['Authorization'] = 'Bearer $newToken';
+              _dio.fetch(e.requestOptions).then(
+                (response) => handler.resolve(response),
+                onError: (err) => handler.next(err),
+              );
+            });
+            return;
+          }
+
+          _isRefreshing = true;
           try {
-            final response = await Dio().post(
-              '$baseUrl/auth/refresh',
-              data: {'refreshToken': _refreshToken},
-            );
+            final response = await _refreshDio.post('/auth/refresh', data: {
+              'refreshToken': _refreshToken,
+            });
+            
             final newAccessToken = response.data['accessToken'];
             final newRefreshToken = response.data['refreshToken'];
 
             await _saveTokens(newAccessToken, newRefreshToken);
 
+            // حل الطلب الأصلي الذي فشل
             e.requestOptions.headers['Authorization'] = 'Bearer $newAccessToken';
-            e.requestOptions.extra['retry'] = true;
-            final cloneReq = await _dio.fetch(e.requestOptions);
-            return handler.resolve(cloneReq);
+            final retryResponse = await _dio.fetch(e.requestOptions);
+            handler.resolve(retryResponse);
+
+            // حل جميع الطلبات الأخرى المنتظرة في الطابور
+            for (final callback in _refreshQueue) {
+              callback(newAccessToken);
+            }
+            _refreshQueue.clear();
           } catch (_) {
             await logout();
-            return handler.reject(e);
+            handler.next(e);
+          } finally {
+            _isRefreshing = false;
           }
+          return;
         }
         return handler.next(e);
       },

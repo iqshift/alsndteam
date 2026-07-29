@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/core/config/constants.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 
 // ── ألوان ثابتة ──────────────────────────────────
-const _primary   = Color(0xFF5C6BC0);
-const _success   = Color(0xFF10B981);
-const _warning   = Color(0xFFF59E0B);
-const _danger    = Color(0xFFEF4444);
-const _dark      = Color(0xFF1E293B);
-const _muted     = Color(0xFF64748B);
-const _bgPage    = Color(0xFFF0F2FA);
+const _primary = Color(0xFF5C6BC0);
+const _success = Color(0xFF10B981);
+const _warning = Color(0xFFF59E0B);
+const _danger = Color(0xFFEF4444);
+const _dark = Color(0xFF1E293B);
+const _muted = Color(0xFF64748B);
+const _bgPage = Color(0xFFF0F2FA);
 
 // ─────────────────────────────────────────────────
 class OrderTrackingScreen extends StatelessWidget {
@@ -42,19 +43,25 @@ class _OrderCardState extends State<_OrderCard> {
 
   @override
   Widget build(BuildContext context) {
-    final order  = widget.order;
+    final order = widget.order;
     final status = order['status'] as String? ?? '';
-    final isCancelled     = status == 'cancelled';
-    final isNoDrivers     = status == 'no_drivers_available';
+    final isCancelled = status == 'cancelled';
+    final isNoDrivers = status == 'no_drivers_available';
     final isSpecialStatus = isCancelled || isNoDrivers;
 
     final primaryColor = Theme.of(context).primaryColor;
     Color statusColor = primaryColor;
     String statusLabel = _statusLabel(status);
     IconData statusIcon = _statusIcon(status);
-    if (isCancelled)           { statusColor = _danger;  }
-    if (isNoDrivers)           { statusColor = _warning; }
-    if (status == 'delivered') { statusColor = _success; }
+    if (isCancelled) {
+      statusColor = _danger;
+    }
+    if (isNoDrivers) {
+      statusColor = _warning;
+    }
+    if (status == 'delivered') {
+      statusColor = _success;
+    }
 
     // ─── التحقق من الاشتراك ───
     final authState = context.read<AuthBloc>().state;
@@ -63,8 +70,10 @@ class _OrderCardState extends State<_OrderCard> {
       restaurantProfile = authState.user;
     }
 
-    final billingMode = restaurantProfile?['billingMode']?.toString() ?? 'commission';
-    final subExpiresStr = restaurantProfile?['subscriptionExpiresAt']?.toString();
+    final billingMode =
+        restaurantProfile?['billingMode']?.toString() ?? 'commission';
+    final subExpiresStr =
+        restaurantProfile?['subscriptionExpiresAt']?.toString();
     bool isSubscribed = false;
     if (billingMode == 'subscription') {
       if (subExpiresStr != null) {
@@ -75,10 +84,18 @@ class _OrderCardState extends State<_OrderCard> {
       }
     }
 
-    final double orderValue = double.tryParse(order['orderValue']?.toString() ?? '0') ?? 0.0;
-    final double commission = double.tryParse(order['restaurantCommission']?.toString() ?? '0') ?? 0.0;
-    final double deliveryPrice = double.tryParse(order['deliveryPrice']?.toString() ?? '0') ?? 0.0;
+    final double orderValue =
+        double.tryParse(order['orderValue']?.toString() ?? '0') ?? 0.0;
+    final double commission =
+        double.tryParse(order['restaurantCommission']?.toString() ?? '0') ??
+            0.0;
+    final double deliveryPrice =
+        double.tryParse(order['deliveryPrice']?.toString() ?? '0') ?? 0.0;
     final double afterDiscount = orderValue - commission;
+
+    final businessType = restaurantProfile?['businessType']?.toString();
+    final String commissionLabel =
+        'خصم عمولة ${businessType == 'مطعم' ? 'المطعم' : businessType == 'بقالة' ? 'البقالة' : businessType == 'مكتبة' ? 'المكتبة' : businessType == 'ماركت' ? 'المتجر' : businessType ?? 'المطعم'}';
 
     final bool showFinancialDetails = !isSubscribed || commission > 0;
 
@@ -100,7 +117,6 @@ class _OrderCardState extends State<_OrderCard> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-
           // ── رأس البطاقة ─────────────────────────
           _CardHeader(
             orderId: order['id']?.toString() ?? '',
@@ -138,24 +154,30 @@ class _OrderCardState extends State<_OrderCard> {
             isExpanded: _isExpanded,
             onToggle: () => setState(() => _isExpanded = !_isExpanded),
             children: [
-              _InfoRow(Icons.phone_rounded,       'العميل',    order['customerPhone'] ?? '',   const Color(0xFF0EA5E9)),
+              _InfoRow(Icons.phone_rounded, 'العميل',
+                  order['customerPhone'] ?? '', const Color(0xFF0EA5E9)),
               if ((order['customerAddress'] ?? '').toString().isNotEmpty)
-                _InfoRow(Icons.location_on_rounded, 'العنوان', order['customerAddress'] ?? '', _danger),
-              _InfoRow(Icons.map_rounded,         'المنطقة',   order['zone']?['name'] ?? '',   primaryColor),
+                _InfoRow(Icons.location_on_rounded, 'العنوان',
+                    order['customerAddress'] ?? '', _danger),
+              _InfoRow(Icons.map_rounded, 'المنطقة',
+                  order['zone']?['name'] ?? '', primaryColor),
               if ((order['nearestLandmark'] ?? '').toString().isNotEmpty)
-                _InfoRow(Icons.place_rounded, 'نقطة دالة', order['nearestLandmark'], _warning),
-              
+                _InfoRow(Icons.place_rounded, 'نقطة دالة',
+                    order['nearestLandmark'], _warning),
+
               // تفاصيل المبالغ والعمولات للمطاعم غير المشتركة
               if (showFinancialDetails) ...[
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+                  child: Divider(
+                      height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     children: [
-                      Icon(Icons.payment_rounded, color: primaryColor, size: 16),
+                      Icon(Icons.payment_rounded,
+                          color: primaryColor, size: 16),
                       const SizedBox(width: 8),
                       const Text(
                         'التفاصيل المالية والخصومات',
@@ -169,10 +191,17 @@ class _OrderCardState extends State<_OrderCard> {
                     ],
                   ),
                 ),
-                _InfoRow(Icons.monetization_on_outlined, 'سعر الطلب', '${orderValue.toStringAsFixed(0)} د.ع', _success),
-                _InfoRow(Icons.percent_rounded, 'خصم عمولة المطعم', '${commission.toStringAsFixed(0)} د.ع', _danger),
-                _InfoRow(Icons.account_balance_wallet_outlined, 'السعر بعد الخصم', '${afterDiscount.toStringAsFixed(0)} د.ع', primaryColor),
-                _InfoRow(Icons.delivery_dining_rounded, 'سعر التوصيل', '${deliveryPrice.toStringAsFixed(0)} د.ع', _warning),
+                _InfoRow(Icons.monetization_on_outlined, 'سعر الطلب',
+                    PriceFormatter.formatWithCurrency(orderValue), _success),
+                _InfoRow(Icons.percent_rounded, commissionLabel,
+                    PriceFormatter.formatWithCurrency(commission), _danger),
+                _InfoRow(
+                    Icons.account_balance_wallet_outlined,
+                    'السعر بعد الخصم',
+                    PriceFormatter.formatWithCurrency(afterDiscount),
+                    primaryColor),
+                _InfoRow(Icons.delivery_dining_rounded, 'سعر التوصيل',
+                    PriceFormatter.formatWithCurrency(deliveryPrice), _warning),
               ]
             ],
           ),
@@ -184,7 +213,8 @@ class _OrderCardState extends State<_OrderCard> {
           ],
 
           // ── زر الإلغاء ───────────────────────────
-          if (['searching_driver', 'no_drivers_available'].contains(status)) ...[
+          if (['searching_driver', 'no_drivers_available']
+              .contains(status)) ...[
             const SizedBox(height: 4),
             _CancelButton(orderId: order['id']),
           ],
@@ -195,25 +225,29 @@ class _OrderCardState extends State<_OrderCard> {
     );
   }
 
-  static String _statusLabel(String s) => {
-    'searching_driver':      'جاري البحث عن سائق...',
-    'assigned':              'السائق في الطريق للمطعم',
-    'arrived_at_restaurant': 'السائق وصل للمطعم',
-    'heading_to_customer':   'جاري التوصيل للعميل',
-    'delivered':             'تم التوصيل بنجاح ✓',
-    'cancelled':             'تم إلغاء الطلب',
-    'no_drivers_available':  'لا يوجد سائق متاح',
-  }[s] ?? s;
+  static String _statusLabel(String s) =>
+      {
+        'searching_driver': 'جاري البحث عن سائق...',
+        'assigned': 'السائق في الطريق للمطعم',
+        'arrived_at_restaurant': 'السائق وصل للمطعم',
+        'heading_to_customer': 'جاري التوصيل للعميل',
+        'delivered': 'تم التوصيل بنجاح ✓',
+        'cancelled': 'تم إلغاء الطلب',
+        'no_drivers_available': 'لا يوجد سائق متاح',
+      }[s] ??
+      s;
 
-  static IconData _statusIcon(String s) => {
-    'searching_driver':      Icons.search_rounded,
-    'assigned':              Icons.two_wheeler_rounded,
-    'arrived_at_restaurant': Icons.store_rounded,
-    'heading_to_customer':   Icons.route_rounded,
-    'delivered':             Icons.check_circle_rounded,
-    'cancelled':             Icons.cancel_rounded,
-    'no_drivers_available':  Icons.warning_amber_rounded,
-  }[s] ?? Icons.info_rounded;
+  static IconData _statusIcon(String s) =>
+      {
+        'searching_driver': Icons.search_rounded,
+        'assigned': Icons.two_wheeler_rounded,
+        'arrived_at_restaurant': Icons.store_rounded,
+        'heading_to_customer': Icons.route_rounded,
+        'delivered': Icons.check_circle_rounded,
+        'cancelled': Icons.cancel_rounded,
+        'no_drivers_available': Icons.warning_amber_rounded,
+      }[s] ??
+      Icons.info_rounded;
 }
 
 // ─────────────────────────────────────────────────
@@ -308,9 +342,13 @@ class _CardHeader extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _AmountChip(label: 'الطلب', value: '$orderValue'),
+              _AmountChip(
+                  label: 'الطلب',
+                  value: PriceFormatter.formatWithCurrency(orderValue)),
               const SizedBox(height: 4),
-              _AmountChip(label: 'التوصيل', value: '$deliveryPrice'),
+              _AmountChip(
+                  label: 'التوصيل',
+                  value: PriceFormatter.formatWithCurrency(deliveryPrice)),
             ],
           ),
         ],
@@ -326,11 +364,15 @@ class _HorizontalStepper extends StatelessWidget {
   const _HorizontalStepper({required this.currentStatus});
 
   static const _steps = [
-    {'s': 'searching_driver',      'label': 'بحث',     'icon': Icons.search_rounded},
-    {'s': 'assigned',              'label': 'قُبل',    'icon': Icons.two_wheeler_rounded},
-    {'s': 'arrived_at_restaurant', 'label': 'استلام',  'icon': Icons.store_rounded},
-    {'s': 'heading_to_customer',   'label': 'توصيل',   'icon': Icons.route_rounded},
-    {'s': 'delivered',             'label': 'تم ✓',    'icon': Icons.check_circle_rounded},
+    {'s': 'searching_driver', 'label': 'بحث', 'icon': Icons.search_rounded},
+    {'s': 'assigned', 'label': 'قُبل', 'icon': Icons.two_wheeler_rounded},
+    {
+      's': 'arrived_at_restaurant',
+      'label': 'استلام',
+      'icon': Icons.store_rounded
+    },
+    {'s': 'heading_to_customer', 'label': 'توصيل', 'icon': Icons.route_rounded},
+    {'s': 'delivered', 'label': 'تم ✓', 'icon': Icons.check_circle_rounded},
   ];
 
   @override
@@ -349,18 +391,24 @@ class _HorizontalStepper extends StatelessWidget {
           child: Row(
             children: List.generate(_steps.length, (i) {
               final isCompleted = i < active;
-              final isActive    = i == active;
-              final isPending   = i > active;
+              final isActive = i == active;
+              final isPending = i > active;
 
-              final Color fg = isCompleted ? _success
-                             : isActive    ? primaryColor
-                             : const Color(0xFFCBD5E1);
-              final Color bg = isCompleted ? _success.withOpacity(0.07)
-                             : isActive    ? primaryColor.withOpacity(0.08)
-                             : const Color(0xFFF8FAFC);
-              final Color border = isCompleted ? _success.withOpacity(0.3)
-                                 : isActive    ? primaryColor.withOpacity(0.5)
-                                 : const Color(0xFFE8ECF4);
+              final Color fg = isCompleted
+                  ? _success
+                  : isActive
+                      ? primaryColor
+                      : const Color(0xFFCBD5E1);
+              final Color bg = isCompleted
+                  ? _success.withOpacity(0.07)
+                  : isActive
+                      ? primaryColor.withOpacity(0.08)
+                      : const Color(0xFFF8FAFC);
+              final Color border = isCompleted
+                  ? _success.withOpacity(0.3)
+                  : isActive
+                      ? primaryColor.withOpacity(0.5)
+                      : const Color(0xFFE8ECF4);
 
               return Expanded(
                 child: Row(
@@ -369,15 +417,21 @@ class _HorizontalStepper extends StatelessWidget {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 400),
                         curve: Curves.easeInOut,
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 8, horizontal: 2),
                         decoration: BoxDecoration(
                           color: bg,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: border, width: isActive ? 1.8 : 1),
-                          boxShadow: isActive ? [
-                            BoxShadow(color: primaryColor.withOpacity(0.2),
-                                      blurRadius: 10, offset: const Offset(0, 3))
-                          ] : [],
+                          border: Border.all(
+                              color: border, width: isActive ? 1.8 : 1),
+                          boxShadow: isActive
+                              ? [
+                                  BoxShadow(
+                                      color: primaryColor.withOpacity(0.2),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3))
+                                ]
+                              : [],
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -391,7 +445,9 @@ class _HorizontalStepper extends StatelessWidget {
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                isCompleted ? Icons.check_rounded : _steps[i]['icon'] as IconData,
+                                isCompleted
+                                    ? Icons.check_rounded
+                                    : _steps[i]['icon'] as IconData,
                                 color: isPending ? const Color(0xFFCBD5E1) : fg,
                                 size: isActive ? 18 : 14,
                               ),
@@ -402,7 +458,9 @@ class _HorizontalStepper extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: isActive ? 10.5 : 9,
-                                fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                                fontWeight: isActive
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
                                 color: isPending ? const Color(0xFFCBD5E1) : fg,
                                 fontFamily: 'Cairo',
                               ),
@@ -414,7 +472,8 @@ class _HorizontalStepper extends StatelessWidget {
                     if (i < _steps.length - 1)
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 400),
-                        width: 6, height: 2,
+                        width: 6,
+                        height: 2,
                         margin: const EdgeInsets.only(bottom: 10),
                         decoration: BoxDecoration(
                           color: i < active
@@ -442,8 +501,11 @@ class _StatusBanner extends StatelessWidget {
   final IconData icon;
   final String label;
   final String subtitle;
-  const _StatusBanner({required this.color, required this.icon,
-      required this.label, required this.subtitle});
+  const _StatusBanner(
+      {required this.color,
+      required this.icon,
+      required this.label,
+      required this.subtitle});
 
   @override
   Widget build(BuildContext context) {
@@ -458,17 +520,26 @@ class _StatusBanner extends StatelessWidget {
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: color.withOpacity(0.15), shape: BoxShape.circle),
+          decoration: BoxDecoration(
+              color: color.withOpacity(0.15), shape: BoxShape.circle),
           child: Icon(icon, color: color, size: 18),
         ),
         const SizedBox(width: 12),
-        Expanded(child: Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontWeight: FontWeight.w800,
-                color: color, fontSize: 13, fontFamily: 'Cairo')),
-            Text(subtitle, style: TextStyle(color: color.withOpacity(0.75),
-                fontSize: 11, fontFamily: 'Cairo')),
+            Text(label,
+                style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                    fontSize: 13,
+                    fontFamily: 'Cairo')),
+            Text(subtitle,
+                style: TextStyle(
+                    color: color.withOpacity(0.75),
+                    fontSize: 11,
+                    fontFamily: 'Cairo')),
           ],
         )),
       ]),
@@ -500,12 +571,18 @@ class _InfoRow extends StatelessWidget {
         const SizedBox(width: 10),
         SizedBox(
           width: 70,
-          child: Text(label, style: const TextStyle(
-              fontSize: 11, color: _muted, fontFamily: 'Cairo')),
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 11, color: _muted, fontFamily: 'Cairo')),
         ),
-        Expanded(child: Text(value, textAlign: TextAlign.left,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
-                color: _dark, fontFamily: 'Cairo'))),
+        Expanded(
+            child: Text(value,
+                textAlign: TextAlign.left,
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _dark,
+                    fontFamily: 'Cairo'))),
       ]),
     );
   }
@@ -538,7 +615,8 @@ class _DriverRow extends StatelessWidget {
       ),
       child: Row(children: [
         Container(
-          width: 44, height: 44,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             gradient: photoUrl != null
                 ? null
@@ -554,35 +632,51 @@ class _DriverRow extends StatelessWidget {
                     fit: BoxFit.cover,
                   )
                 : null,
-            boxShadow: [BoxShadow(color: primaryColor.withOpacity(0.3),
-                blurRadius: 8, offset: const Offset(0, 3))],
+            boxShadow: [
+              BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3))
+            ],
           ),
           child: photoUrl == null
-              ? const Icon(Icons.two_wheeler_rounded, color: Colors.white, size: 22)
+              ? const Icon(Icons.two_wheeler_rounded,
+                  color: Colors.white, size: 22)
               : null,
         ),
         const SizedBox(width: 12),
-        Expanded(child: Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(driver['name'] ?? '', style: const TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 14,
-                color: _dark, fontFamily: 'Cairo')),
+            Text(driver['name'] ?? '',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: _dark,
+                    fontFamily: 'Cairo')),
             const SizedBox(height: 2),
             Row(children: [
               const Icon(Icons.phone_rounded, size: 11, color: _muted),
               const SizedBox(width: 4),
-              Text(driver['phone'] ?? '', style: const TextStyle(
-                  fontSize: 11, color: _muted, fontFamily: 'Cairo')),
+              Text(driver['phone'] ?? '',
+                  style: const TextStyle(
+                      fontSize: 11, color: _muted, fontFamily: 'Cairo')),
             ]),
           ],
         )),
         // أزرار التواصل
-        _CircleBtn(Icons.call_rounded, _success, () =>
-            launchUrl(Uri.parse('tel:${driver['phone']}'))),
+        _CircleBtn(Icons.call_rounded, _success,
+            () => launchUrl(Uri.parse('tel:${driver['phone']}'))),
         const SizedBox(width: 6),
-        _CircleBtn(Icons.chat_rounded, const Color(0xFF25D366), () =>
-            launchUrl(Uri.parse('https://wa.me/${driver['phone']}'))),
+        _CircleBtn(Icons.chat_rounded, const Color(0xFF25D366), () {
+          final rawPhone = driver['phone'] ?? '';
+          String clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+          if (clean.startsWith('0')) clean = clean.substring(1);
+          if (!clean.startsWith('964')) clean = '964$clean';
+          launchUrl(Uri.parse('https://wa.me/$clean'),
+              mode: LaunchMode.externalApplication);
+        }),
       ]),
     );
   }
@@ -596,17 +690,18 @@ class _CircleBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      width: 36, height: 36,
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        shape: BoxShape.circle,
-        border: Border.all(color: color.withOpacity(0.25)),
-      ),
-      child: Icon(icon, color: color, size: 16),
-    ),
-  );
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.1),
+            shape: BoxShape.circle,
+            border: Border.all(color: color.withOpacity(0.25)),
+          ),
+          child: Icon(icon, color: color, size: 16),
+        ),
+      );
 }
 
 // ─────────────────────────────────────────────────
@@ -628,11 +723,15 @@ class _CancelButton extends StatelessWidget {
             border: Border.all(color: _danger.withOpacity(0.2)),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.cancel_rounded, color: _danger.withOpacity(0.8), size: 17),
+            Icon(Icons.cancel_rounded,
+                color: _danger.withOpacity(0.8), size: 17),
             const SizedBox(width: 8),
-            Text('إلغاء الطلب', style: TextStyle(
-                fontWeight: FontWeight.w700, fontSize: 13,
-                color: _danger, fontFamily: 'Cairo')),
+            Text('إلغاء الطلب',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: _danger,
+                    fontFamily: 'Cairo')),
           ]),
         ),
       ),
@@ -656,14 +755,18 @@ class _CancelButton extends StatelessWidget {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              context.read<OrderBloc>().add(OrderCancelRequested(orderId: orderId));
+              context
+                  .read<OrderBloc>()
+                  .add(OrderCancelRequested(orderId: orderId));
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: _danger,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
-            child: const Text('نعم، إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+            child:
+                const Text('نعم، إلغاء', style: TextStyle(fontFamily: 'Cairo')),
           ),
         ],
       ),
@@ -679,33 +782,44 @@ class _AmountChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF1F5F9),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFFE2E8F0)),
-    ),
-    child: RichText(
-      text: TextSpan(
-        style: const TextStyle(fontFamily: 'Cairo'),
-        children: [
-          TextSpan(text: '$label: ',
-              style: const TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-          TextSpan(text: value,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF1E293B))),
-        ],
-      ),
-    ),
-  );
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: RichText(
+          text: TextSpan(
+            style: const TextStyle(fontFamily: 'Cairo'),
+            children: [
+              TextSpan(
+                  text: '$label: ',
+                  style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w600)),
+              TextSpan(
+                  text: value,
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1E293B))),
+            ],
+          ),
+        ),
+      );
 }
 
 class _Divider extends StatelessWidget {
   const _Divider();
 
   @override
-  Widget build(BuildContext context) =>
-      const Divider(height: 1, thickness: 1, color: Color(0xFFF0F2FA),
-          indent: 16, endIndent: 16);
+  Widget build(BuildContext context) => const Divider(
+      height: 1,
+      thickness: 1,
+      color: Color(0xFFF0F2FA),
+      indent: 16,
+      endIndent: 16);
 }
 
 // ─────────────────────────────────────────────────
@@ -787,9 +901,8 @@ class _ExpandableSection extends StatelessWidget {
           firstCurve: Curves.easeInOut,
           secondCurve: Curves.easeInOut,
           sizeCurve: Curves.easeInOut,
-          crossFadeState: isExpanded
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
+          crossFadeState:
+              isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
           firstChild: const SizedBox(width: double.infinity),
           secondChild: Container(
             width: double.infinity,

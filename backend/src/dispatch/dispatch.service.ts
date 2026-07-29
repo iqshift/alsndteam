@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Queue, Worker, Job } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class DispatchService implements OnModuleInit {
@@ -20,6 +21,7 @@ export class DispatchService implements OnModuleInit {
     private prisma: PrismaService,
     private events: EventsGateway,
     private config: ConfigService,
+    private notifications: NotificationsService,
   ) {
     this.redisUrl = this.config.get('REDIS_URL', 'redis://localhost:6379');
     this.broadcastDelayMs = this.config.get('BROADCAST_DELAY_MS', 3000);
@@ -98,11 +100,34 @@ export class DispatchService implements OnModuleInit {
       this.events.broadcastOrderStatus(orderId, 'no_drivers_available');
       // إخبار السائقين بإلغاء الإشعار العالق
       this.events.notifyOrderAccepted(orderId, null);
+      // ── إشعار FCM للمطعم عند انتهاء دورة البحث ──
+      try {
+        const expiredOrder = await this.prisma.order.findUnique({ where: { id: orderId } });
+        if (expiredOrder) {
+          await this.notifications.notifyRestaurantOrderStatus(
+            expiredOrder.restaurantId,
+            expiredOrder.orderNumber,
+            'no_drivers_available',
+          );
+        }
+      } catch (notifErr) {
+        this.logger.warn(`FCM no_drivers_available failed: ${notifErr.message}`);
+      }
       return;
     }
 
-    // 2. حساب المدى الحالي بناءً على الـ Tier الحالي
-    const currentRadius = Math.min(maxSearchRadius, (maxSearchRadius / this.maxTiers) * tier);
+    // 2. حساب المدى الحالي بناءً على الـ Tier والـ Cycle الحاليين
+    // عند الوصول إلى موجة تتجاوز maxTiers (مثلاً tier=6)، يعاد البث من الموجة 1 (effectiveTier=1) ونصف القطر 2 كم
+    const effectiveTier = ((tier - 1) % this.maxTiers) + 1;
+    const currentRadius = (maxSearchRadius / this.maxTiers) * effectiveTier;
+
+    // إذا كنا في بداية دورة جديدة (effectiveTier === 1 وكان tier > 1)، نتيح إعادة البث للسائقين من جديد
+    if (effectiveTier === 1 && tier > 1) {
+      await this.prisma.orderBroadcast.deleteMany({
+        where: { orderId },
+      });
+    }
+
     // حساب الاستقطاع الكلي المطلوب (استقطاع السائق + عمولة المطعم)
     const totalRequiredDeduction = Number(order.driverDeduction) + Number(order.restaurantCommission);
 
@@ -111,7 +136,7 @@ export class DispatchService implements OnModuleInit {
       where: {
         availabilityStatus: 'available',
         status: 'active',
-        walletBalance: { gte: totalRequiredDeduction },
+        walletBalance: { gt: 0, gte: totalRequiredDeduction },
         locationUpdatedAt: {
           gte: new Date(Date.now() - 15 * 60 * 1000), // 15 minutes ago
         },
@@ -126,7 +151,7 @@ export class DispatchService implements OnModuleInit {
       },
     });
 
-    // Filter out drivers who already received this order
+    // Filter out drivers who already received this order in current cycle
     const existingBroadcasts = await this.prisma.orderBroadcast.findMany({
       where: { orderId },
       select: { driverId: true },
@@ -153,10 +178,10 @@ export class DispatchService implements OnModuleInit {
       .filter((d) => d.distance <= currentRadius) // فقط السائقين داخل النطاق الحالي
       .sort((a, b) => a.distance - b.distance);
 
-    const slicedDrivers = driversWithDistance.slice(0, tier === 1 ? 5 : 10);
+    const slicedDrivers = driversWithDistance.slice(0, effectiveTier === 1 ? 5 : 10);
 
     if (slicedDrivers.length === 0) {
-      // طالما لم تنتهِ مدة الـ 20 دقيقة، نستمر بالجدولة وتوسيع النطاق
+      // طالما لم تنتهِ مدة البحث (20 دقيقة)، نستمر بالجدولة والتنقل للموجة القادمة
       this.scheduleBroadcast(orderId, tier + 1);
       return;
     }
@@ -167,27 +192,40 @@ export class DispatchService implements OnModuleInit {
         data: {
           orderId,
           driverId: driver.id,
-          tier,
+          tier: effectiveTier,
         },
       });
 
       this.events.notifyDriverNewOrder(driver.id, {
         orderId,
         restaurantName: order.restaurant.name,
+        businessType: order.restaurant.businessType,
         deliveryPrice: order.deliveryPrice,
         driverDeduction: order.driverDeduction,
         restaurantCommission: order.restaurantCommission,
         orderValue: order.orderValue,
         customerAddress: order.customerAddress,
-        tier,
+        tier: effectiveTier,
         decisionDuration: driverDecisionDuration,
       });
+
+      // ── إشعار FCM للسائق عبر push notification ──
+      try {
+        await this.notifications.notifyDriverNewOrder(
+          driver.id,
+          order.orderNumber,
+          order.customerAddress,
+          Number(order.deliveryPrice),
+        );
+      } catch (notifErr) {
+        this.logger.warn(`FCM driver broadcast failed for ${driver.id}: ${notifErr.message}`);
+      }
     }
 
     this.scheduleBroadcast(orderId, tier + 1);
 
     this.logger.log(
-      `Broadcast tier ${tier} (radius: ${currentRadius.toFixed(1)}km): order ${orderId} sent to ${slicedDrivers.length} drivers`,
+      `Broadcast cycle (tier ${effectiveTier}, radius: ${currentRadius.toFixed(1)}km): order ${orderId} sent to ${slicedDrivers.length} drivers`,
     );
   }
 
@@ -217,14 +255,21 @@ export class DispatchService implements OnModuleInit {
 
   // ─── Schedule Delayed Broadcast ───
   private async scheduleBroadcast(orderId: string, nextTier: number) {
+    const adminSettings = await this.prisma.adminSettings.findUnique({
+      where: { id: 'default' },
+    });
+    const settings = (adminSettings?.settings as any) || {};
+    const driverDecisionDuration = settings.driverDecisionDuration ?? 30; // بالثواني
+    const delayMs = driverDecisionDuration * 1000;
+
     if (this.queue && this.isRedisAvailable) {
       try {
         await this.queue.add(
           'next-tier',
           { orderId, tier: nextTier },
           {
-            delay: this.broadcastDelayMs,
-            jobId: `broadcast_${orderId}_tier_${nextTier}`,
+            delay: delayMs,
+            jobId: `broadcast_${orderId}_tier_${nextTier}_${Date.now()}`,
           },
         );
         return;
@@ -236,7 +281,7 @@ export class DispatchService implements OnModuleInit {
     // Fallback to in-memory setTimeout if Redis is unavailable
     setTimeout(() => {
       this.handleBroadcastJob(orderId, nextTier);
-    }, this.broadcastDelayMs);
+    }, delayMs);
   }
 
   // ─── Handle Broadcast Job ───

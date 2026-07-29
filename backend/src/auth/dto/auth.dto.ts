@@ -17,6 +17,17 @@ export class RegisterRestaurantDto {
 
   @IsNumber()
   lng: number;
+
+  @IsString()
+  businessType: string;
+
+  @IsString()
+  @IsOptional()
+  imageUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  restaurantZoneId?: string;
 }
 
 export class RegisterDriverDto {

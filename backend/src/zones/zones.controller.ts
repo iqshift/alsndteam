@@ -4,6 +4,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UuidParam } from '../common/decorators/uuid.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
+import { Public } from '../common/decorators/public.decorator';
 
 @Controller('zones')
 @UseGuards(RolesGuard)
@@ -74,6 +75,7 @@ export class ZonesController {
   }
 
   // ─── Restaurant Zones (مناطق المطاعم - مجرد اسم فقط) ───
+  @Public()
   @Get('restaurant-zones/all')
   findAllRestaurantZones() {
     return this.zonesService.findAllRestaurantZones();

@@ -49,10 +49,12 @@ function deploy() {
             'mkdir -p /var/www/alsnd-backend',
             'mkdir -p /var/www/alsnd-admin',
             'tar -xzf /var/www/backend_deploy.tar.gz -C /var/www/alsnd-backend',
-            'rm -rf /var/www/alsnd-admin/static',
+            // حذف static القديم أولاً ثم فك الضغط للحصول على الجديد
+            'rm -rf /var/www/alsnd-admin/static /var/www/alsnd-admin/asset-manifest.json /var/www/alsnd-admin/index.html',
             'tar -xzf /var/www/admin_deploy.tar.gz -C /var/www/alsnd-admin',
             'cd /var/www/alsnd-backend && npm install && npx prisma generate && npx prisma db push && npm run build',
             'pm2 restart alsnd-backend || pm2 restart all',
+            'nginx -t && systemctl reload nginx',
             'rm /var/www/backend_deploy.tar.gz /var/www/admin_deploy.tar.gz'
           ].join(' && ');
 

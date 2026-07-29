@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
+import 'package:restaurant_app/core/config/constants.dart';
+import 'package:geolocator/geolocator.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -27,6 +29,147 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _profile = profile;
       });
     } catch (_) {}
+  }
+
+  Future<void> _handleUpdateLocation() async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'تحديث موقع العمل',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          content: const Text(
+            'هل أنت متأكد من أن الموقع الحالي هو موقع عملك؟ سيتم حفظ الإحداثيات الجغرافية الحالية لهذا الجهاز كموقع رسمي لتلقي الطلبات وتحديد المسافات.',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Color(0xFF475569)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text(
+                'إلغاء',
+                style: TextStyle(fontFamily: 'Cairo', color: Color(0xFF64748B), fontWeight: FontWeight.bold),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).primaryColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                elevation: 0,
+              ),
+              child: const Text(
+                'نعم، متأكد',
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true) return;
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text(
+                  'جاري تحديد الموقع وحفظه...',
+                  style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
+      if (!serviceEnabled) {
+        Navigator.pop(context);
+        _showErrorSnackBar('خدمة الموقع الجغرافي (GPS) معطلة. يرجى تفعيلها أولاً.');
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          if (!mounted) return;
+          Navigator.pop(context);
+          _showErrorSnackBar('تم رفض صلاحية الوصول للموقع الجغرافي.');
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
+        Navigator.pop(context);
+        _showErrorSnackBar('صلاحية الوصول للموقع مرفوضة دائماً. يرجى تفعيلها من إعدادات النظام.');
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      if (!mounted) return;
+      final apiService = context.read<ApiService>();
+      await apiService.updateLocation(
+        lat: position.latitude,
+        lng: position.longitude,
+      );
+
+      if (!mounted) return;
+      Navigator.pop(context);
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم تحديث موقع عملك بنجاح!',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: Color(0xFF10B981),
+        ),
+      );
+
+      _loadProfile();
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context);
+      _showErrorSnackBar('حدث خطأ أثناء جلب أو تحديث موقعك الجغرافي.');
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
+    );
   }
 
   @override
@@ -69,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       borderRadius: BorderRadius.circular(30),
                       child: _profile?['imageUrl'] != null && _profile!['imageUrl'].toString().isNotEmpty
                           ? Image.network(
-                              _profile!['imageUrl'].toString(),
+                              AppConstants.formatImageUrl(_profile!['imageUrl'].toString()),
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stackTrace) => _buildAvatarPlaceholder(),
                             )
@@ -142,6 +285,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'سياسة الخصوصية',
                     subtitle: 'كيفية حماية واستخدام بياناتك الشخصية',
                     onTap: () => _navigateToContent(context, false),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  _buildOptionTile(
+                    icon: Icons.my_location_rounded,
+                    title: 'تحديث موقع العمل',
+                    subtitle: 'تثبيت موقعك الجغرافي الحالي كموقع للنشاط',
+                    onTap: () => _handleUpdateLocation(),
                   ),
                 ],
               ),

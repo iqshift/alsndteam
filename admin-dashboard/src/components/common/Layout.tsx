@@ -22,6 +22,7 @@ import {
   MessageIcon,
   UsersIcon,
   CalendarIcon,
+  BellIcon,
 } from './Icons';
 
 const navItems = [
@@ -30,11 +31,13 @@ const navItems = [
   { path: '/tracking', label: 'تتبع السائقين', icon: MapPinIcon, resource: 'drivers' },
   { path: '/zones', label: 'المناطق والأحياء', icon: MapIcon, resource: 'zones' },
   { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants' },
+  { path: '/registration-requests', label: 'طلبات التسجيل', icon: StoreIcon, resource: 'restaurants' },
   { path: '/platform-revenue', label: 'أرباح المنصة', icon: DollarSignIcon, resource: 'reports' },
   { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions' },
   { path: '/wallet', label: 'المحفظة', icon: WalletIcon, resource: 'wallet' },
   { path: '/employees', label: 'وكلاء الشحن', icon: UsersIcon, resource: 'rechargeAgents' },
   { path: '/support', label: 'الدعم', icon: MessageIcon, resource: 'support' },
+  { path: '/notifications', label: 'الإشعارات والتنبيهات', icon: BellIcon, resource: 'settings' },
   { path: '/reports', label: 'التقارير', icon: ChartIcon, resource: 'reports' },
   { path: '/audit', label: 'سجل التدقيق', icon: ClipboardIcon, resource: 'audit' },
   { path: '/settings', label: 'الإعدادات', icon: SettingsIcon, resource: 'settings' },

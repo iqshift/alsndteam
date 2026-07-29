@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:driver_app/core/utils/price_formatter.dart';
 
 class NewOrderDialog extends StatefulWidget {
   final Map<String, dynamic> order;
@@ -21,14 +22,17 @@ class _NewOrderDialogState extends State<NewOrderDialog>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
-  int _countdown = 30;
+  late int _countdown;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    final durationSecs = (widget.order['decisionDuration'] as num?)?.toInt() ?? 30;
+    _countdown = durationSecs;
+
     _controller = AnimationController(
-      duration: const Duration(seconds: 30),
+      duration: Duration(seconds: durationSecs),
       vsync: this,
     );
     _animation = Tween<double>(begin: 1, end: 0).animate(_controller);
@@ -47,6 +51,17 @@ class _NewOrderDialogState extends State<NewOrderDialog>
     });
   }
 
+  String _getStoreLabel(String? type) {
+    if (type == null || type.isEmpty) return 'المطعم';
+    if (type.contains('مطعم')) return 'المطعم';
+    if (type.contains('بقالة')) return 'البقالة';
+    if (type.contains('مكتبة')) return 'المكتبة';
+    if (type.contains('ماركت')) return 'الماركت';
+    if (type.contains('كوزمتك')) return 'الكوزمتك';
+    if (type.contains('محل')) return 'المحل';
+    return type;
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -56,58 +71,60 @@ class _NewOrderDialogState extends State<NewOrderDialog>
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final type = widget.order['businessType']?.toString();
+    return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      contentPadding: const EdgeInsets.all(24),
+      elevation: 16,
       backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withOpacity(0.08),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.notification_important_rounded,
-                color: Color(0xFFF59E0B),
-                size: 44,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.notification_important_rounded,
+                  color: Color(0xFFF59E0B),
+                  size: 44,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'طلب جديد متاح!',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF1E293B),
+            const SizedBox(height: 16),
+            const Text(
+              'طلب جديد متاح!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFF1E293B),
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          _buildInfoRow(
-            Icons.storefront_rounded,
-            'المطعم',
-            widget.order['restaurantName'] ?? 'غير معروف',
-            iconColor: const Color(0xFF5C73FF),
-          ),
-          const SizedBox(height: 10),
-          _buildInfoRow(
-            Icons.location_on_rounded,
-            'المنطقة',
-            widget.order['customerAddress'] ?? 'غير محدد',
-            iconColor: const Color(0xFFEF4444),
-          ),
+            const SizedBox(height: 20),
+            _buildInfoRow(
+              Icons.storefront_rounded,
+              _getStoreLabel(type),
+              widget.order['restaurantName'] ?? 'غير معروف',
+              iconColor: const Color(0xFF5C73FF),
+            ),
+            const SizedBox(height: 10),
+            _buildInfoRow(
+              Icons.location_on_rounded,
+              'المنطقة',
+              widget.order['customerAddress'] ?? 'غير محدد',
+              iconColor: const Color(0xFFEF4444),
+            ),
           const SizedBox(height: 10),
           _buildInfoRow(
             Icons.payments_rounded,
             'سعر التوصيل',
-            '${widget.order['deliveryPrice']} د.ع',
+            PriceFormatter.formatWithCurrency(widget.order['deliveryPrice']),
             iconColor: const Color(0xFF10B981),
           ),
           const SizedBox(height: 24),
@@ -183,8 +200,9 @@ class _NewOrderDialogState extends State<NewOrderDialog>
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildInfoRow(IconData icon, String label, String value, {required Color iconColor}) {
     return Row(

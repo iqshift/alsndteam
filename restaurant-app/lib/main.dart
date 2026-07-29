@@ -7,8 +7,17 @@ import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/auth/screens/splash_screen.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:restaurant_app/core/services/notification_service.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp();
+    await NotificationService.requestPermissionExplicitly();
+  } catch (e) {
+    // Keep silent if already initialized or failed
+  }
   
   final apiService = ApiService();
   Color primaryColor = const Color(0xFFD81B60); // اللون الافتراضي (تيم السند)

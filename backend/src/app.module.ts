@@ -14,6 +14,8 @@ import { AuditModule } from './audit/audit.module';
 import { SettingsModule } from './settings/settings.module';
 import { EmployeesModule } from './employees/employees.module';
 import { SupportModule } from './support/support.module';
+import { AppVersionModule } from './app-version/app-version.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
@@ -35,6 +37,8 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     SettingsModule,
     EmployeesModule,
     SupportModule,
+    AppVersionModule,
+    NotificationsModule,
   ],
   providers: [JwtAuthGuard, RolesGuard, PermissionsGuard],
 })

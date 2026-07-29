@@ -46,7 +46,7 @@ export class DriversService {
 
         for (const order of activeOrders) {
           const totalRequiredDeduction = Number(order.driverDeduction) + Number(order.restaurantCommission);
-          if (Number(updated.walletBalance) < totalRequiredDeduction) continue;
+          if (Number(updated.walletBalance) <= 0 || Number(updated.walletBalance) < totalRequiredDeduction) continue;
 
           // حساب المسافة
           const dist = this.calculateDistance(
@@ -161,6 +161,22 @@ export class DriversService {
     });
   }
 
+  // ─── Admin: Update Driver Info ───
+  async updateDriverByAdmin(driverId: string, data: { name?: string; phone?: string; password?: string; photo?: string }) {
+    const updateData: any = {};
+    if (data.name) updateData.name = data.name.trim();
+    if (data.phone) updateData.phone = data.phone.trim();
+    if (data.photo !== undefined) updateData.photo = data.photo;
+    if (data.password && data.password.trim().length > 0) {
+      const bcrypt = require('bcrypt');
+      updateData.passwordHash = await bcrypt.hash(data.password.trim(), 10);
+    }
+    return this.prisma.driver.update({
+      where: { id: driverId },
+      data: updateData,
+    });
+  }
+
   // ─── Admin: Get All Drivers ───
   async findAll() {
     return this.prisma.driver.findMany({
@@ -171,6 +187,7 @@ export class DriversService {
         availabilityStatus: true,
         walletBalance: true,
         status: true,
+        photo: true,
         lat: true,
         lng: true,
         locationUpdatedAt: true,

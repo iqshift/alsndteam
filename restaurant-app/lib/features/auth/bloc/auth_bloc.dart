@@ -59,22 +59,43 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       AuthCheckRequested event, Emitter<AuthState> emit) async {
     try {
       await _apiService.loadTokens();
-      print("AuthCheckRequested: loadTokens finished. isAuthenticated: ${_apiService.isAuthenticated}");
       if (_apiService.isAuthenticated) {
+        final cachedUser = await _apiService.getCachedUser();
+        if (cachedUser != null && cachedUser['status'] != 'rejected') {
+          emit(AuthAuthenticated(user: cachedUser));
+        }
+
         try {
           final user = await _apiService.getProfile();
-          print("AuthCheckRequested: getProfile success. User: ${user['name']}");
+          if (user['status'] == 'rejected') {
+            await _apiService.clearTokens();
+            emit(AuthUnauthenticated());
+            return;
+          }
+          await _apiService.saveCachedUser(user);
           emit(AuthAuthenticated(user: user));
+          return;
         } catch (e) {
-          print("AuthCheckRequested: getProfile failed: $e");
+          if (e is DioException && e.response?.statusCode != null) {
+            final statusCode = e.response!.statusCode;
+            if (statusCode == 401 || statusCode == 403) {
+              await _apiService.clearTokens();
+              emit(AuthUnauthenticated());
+              return;
+            }
+          }
+          if (cachedUser != null && cachedUser['status'] != 'rejected') {
+            emit(AuthAuthenticated(user: cachedUser));
+            return;
+          }
+          await _apiService.clearTokens();
           emit(AuthUnauthenticated());
+          return;
         }
       } else {
-        print("AuthCheckRequested: Not authenticated");
         emit(AuthUnauthenticated());
       }
     } catch (e) {
-      print("AuthCheckRequested: loadTokens failed: $e");
       emit(AuthUnauthenticated());
     }
   }

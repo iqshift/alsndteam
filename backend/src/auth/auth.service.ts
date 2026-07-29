@@ -21,13 +21,16 @@ export class AuthService {
     password: string;
     lat: number;
     lng: number;
+    businessType: string;
+    imageUrl?: string;
+    restaurantZoneId?: string;
   }) {
     const existing = await this.prisma.restaurant.findUnique({
       where: { phone: data.phone },
     });
     if (existing) throw new ConflictException('Phone already registered');
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await bcrypt.hash(data.password, 12);
 
     const restaurant = await this.prisma.restaurant.create({
       data: {
@@ -36,10 +39,14 @@ export class AuthService {
         passwordHash,
         lat: data.lat,
         lng: data.lng,
+        businessType: data.businessType,
+        imageUrl: data.imageUrl || null,
+        restaurantZoneId: data.restaurantZoneId || null,
+        status: 'pending',
       },
     });
 
-    return this.generateTokens(restaurant.id, 'restaurant');
+    return { message: 'Registration request submitted successfully', id: restaurant.id };
   }
 
   // ─── Driver Registration ───
@@ -105,7 +112,19 @@ export class AuthService {
     }
 
     if (!user) throw new UnauthorizedException('Invalid credentials');
-    if (user.status && user.status !== 'active') throw new UnauthorizedException('Account suspended');
+    if (user.status && user.status !== 'active') {
+      if (userType === 'restaurant' && user.status === 'pending') {
+        // Allow pending restaurant to login, UI will handle displaying pending notice
+      } else if (userType === 'restaurant' && user.status === 'rejected') {
+        const reasonStr = user.rejectionReason ? ` السبب: ${user.rejectionReason}` : '';
+        throw new UnauthorizedException(`تم رفض طلب تسجيل حسابك من قبل الإدارة.${reasonStr}`);
+      } else {
+        if (user.status === 'pending') {
+          throw new UnauthorizedException('بانتظار موافقة الإدارة على الحساب');
+        }
+        throw new UnauthorizedException('الحساب معطل أو غير نشط');
+      }
+    }
 
     const passwordValid = await bcrypt.compare(password, user.passwordHash);
     if (!passwordValid) throw new UnauthorizedException('Invalid credentials');

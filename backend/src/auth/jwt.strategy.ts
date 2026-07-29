@@ -24,7 +24,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       const restaurant = await this.prisma.restaurant.findUnique({
         where: { id: userId },
       });
-      if (!restaurant || restaurant.status !== 'active') {
+      if (!restaurant || (restaurant.status !== 'active' && restaurant.status !== 'pending')) {
         throw new UnauthorizedException();
       }
       return { id: userId, userType: 'restaurant', ...restaurant };

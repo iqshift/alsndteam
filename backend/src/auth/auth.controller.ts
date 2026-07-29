@@ -1,4 +1,4 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Put, Request, UnauthorizedException, Get, Delete, Param } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Put, Request, UnauthorizedException, Get, Delete, Param, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import {
   RegisterRestaurantDto,
@@ -12,6 +12,9 @@ import {
   UpdateStaffDto,
 } from './dto/auth.dto';
 import { Public } from '../common/decorators/public.decorator';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 
 @Controller('auth')
 export class AuthController {
@@ -21,6 +24,27 @@ export class AuthController {
   @Post('register/restaurant')
   registerRestaurant(@Body() dto: RegisterRestaurantDto) {
     return this.authService.registerRestaurant(dto);
+  }
+
+  @Public()
+  @Post('register/upload-logo')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, callback) => {
+          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+          const ext = extname(file.originalname);
+          callback(null, `logo-${uniqueSuffix}${ext}`);
+        },
+      }),
+    }),
+  )
+  uploadLogo(@UploadedFile() file: any) {
+    if (!file) {
+      return { url: null };
+    }
+    return { url: `/uploads/${file.filename}` };
   }
 
   @Public()

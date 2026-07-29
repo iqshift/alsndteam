@@ -1,4 +1,4 @@
-package com.teamsnd.restaurant
+package com.teamsanad.driver
 
 import io.flutter.embedding.android.FlutterActivity
 

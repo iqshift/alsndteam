@@ -19,6 +19,11 @@ async function bootstrap() {
     prefix: '/uploads/',
   });
 
+  // تقديم ملفات APK عبر /download/driver/driver.apk
+  app.useStaticAssets(join(process.cwd(), 'uploads', 'apk'), {
+    prefix: '/download/driver/',
+  });
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

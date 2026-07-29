@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { driversAPI, walletAPI, BACKEND_BASE_URL } from '../services/api';
-import { TruckIcon, CheckCircleIcon, RadioIcon, ActivityIcon, WalletIcon, UserIcon } from '../components/common/Icons';
+import { TruckIcon, CheckCircleIcon, RadioIcon, ActivityIcon, WalletIcon, UserIcon, EditIcon, CameraIcon } from '../components/common/Icons';
+import { formatInputPrice, parseInputPrice, formatPrice, formatCurrency } from '../utils/formatters';
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
 import io from 'socket.io-client';
@@ -25,15 +26,21 @@ export default function DriversPage() {
   const [drivers, setDrivers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDriver, setSelectedDriver] = useState<any | null>(null);
-  const [rewardAmount, setRewardAmount] = useState<number | ''>('');
+  const [rewardAmount, setRewardAmount] = useState<string>('');
   const [rewardMessage, setRewardMessage] = useState<string>('مبروك لقد حصلت على مكافئه');
   const [submittingReward, setSubmittingReward] = useState<boolean>(false);
   const [actionTab, setActionTab] = useState<'recharge' | 'reward'>('reward');
-  const [rechargeAmount, setRechargeAmount] = useState<number | ''>('');
+  const [rechargeAmount, setRechargeAmount] = useState<string>('');
   const [submittingRecharge, setSubmittingRecharge] = useState<boolean>(false);
   const [viewingDriverDetailsId, setViewingDriverDetailsId] = useState<string | null>(null);
   const [driverDetailsData, setDriverDetailsData] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState<boolean>(false);
+
+  // ─── Driver Edit & Photo Upload State ───
+  const [editingDriver, setEditingDriver] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', phone: '', password: '' });
+  const [submittingEdit, setSubmittingEdit] = useState<boolean>(false);
+  const [uploadingDriverId, setUploadingDriverId] = useState<string | null>(null);
 
   const loadDriverDetails = async (id: string) => {
     setLoadingDetails(true);
@@ -80,11 +87,46 @@ export default function DriversPage() {
     loadDrivers();
   };
 
+  const handlePhotoUpload = async (driverId: string, file: File) => {
+    if (!file) return;
+    setUploadingDriverId(driverId);
+    try {
+      await driversAPI.uploadPhoto(driverId, file);
+      await loadDrivers();
+      if (viewingDriverDetailsId === driverId) {
+        await loadDriverDetails(driverId);
+      }
+      alert('تم تحديث صورة السائق بنجاح 📸');
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل تحميل الصورة');
+    } finally {
+      setUploadingDriverId(null);
+    }
+  };
+
+  const handleSaveDriverEdit = async () => {
+    if (!editingDriver) return;
+    setSubmittingEdit(true);
+    try {
+      await driversAPI.update(editingDriver.id, editForm);
+      await loadDrivers();
+      if (viewingDriverDetailsId === editingDriver.id) {
+        await loadDriverDetails(editingDriver.id);
+      }
+      setEditingDriver(null);
+      alert('تم تحديث بيانات السائق بنجاح ✨');
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل تحديث البيانات');
+    } finally {
+      setSubmittingEdit(false);
+    }
+  };
+
   const handleReward = async () => {
     if (!selectedDriver || !rewardAmount) return;
     setSubmittingReward(true);
     try {
-      const { data } = await walletAPI.rewardDriver(selectedDriver.id, Number(rewardAmount), rewardMessage);
+      const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rewardAmount), rewardMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
       alert('تمت إضافة المكافأة إلى محفظة السائق وإرسال الإشعار بنجاح! 🎉');
@@ -97,13 +139,13 @@ export default function DriversPage() {
 
   const handleRecharge = async () => {
     if (!selectedDriver || !rechargeAmount) return;
-    const confirmMessage = `هل انت متاكد من شحن محفظة السائق ${selectedDriver.name} بقيمة ${rechargeAmount} د.ع؟`;
+    const confirmMessage = `هل انت متاكد من شحن محفظة السائق ${selectedDriver.name} بقيمة ${formatCurrency(rechargeAmount)}؟`;
     if (!window.confirm(confirmMessage)) return;
 
     setSubmittingRecharge(true);
     try {
-      const defaultMessage = `تم شحن محفظتك بمبلغ ${rechargeAmount} د.ع`;
-      const { data } = await walletAPI.rewardDriver(selectedDriver.id, Number(rechargeAmount), defaultMessage);
+      const defaultMessage = `تم شحن محفظتك بمبلغ ${formatCurrency(rechargeAmount)}`;
+      const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rechargeAmount), defaultMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
       alert('تم شحن محفظة السائق بنجاح! 🎉');
@@ -161,14 +203,77 @@ export default function DriversPage() {
             >
               ← العودة للقائمة
             </button>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: 'var(--text-primary)' }}>تفاصيل السائق: {driver.name}</h2>
-            <span className={`badge ${driver.status === 'active' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: 11 }}>
-              {driver.status === 'active' ? 'نشط' : 'معلق'}
-            </span>
+
+            {/* Interactive Profile Photo */}
+            <div 
+              style={{
+                position: 'relative',
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                overflow: 'hidden',
+                border: '2px solid #3b82f6',
+                cursor: 'pointer',
+                flexShrink: 0,
+                boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+              }}
+              onClick={() => document.getElementById(`details-photo-input-${driver.id}`)?.click()}
+              title="اضغط لتغيير صورة السائق"
+            >
+              {driver.photo ? (
+                <img src={`${BACKEND_BASE_URL}${driver.photo}`} alt={driver.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                <div style={{ width: '100%', height: '100%', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1e293b', fontWeight: 'bold', fontSize: 18 }}>
+                  {driver.name?.charAt(0) || 'ك'}
+                </div>
+              )}
+              <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(15, 23, 42, 0.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
+                <CameraIcon size={12} />
+              </div>
+            </div>
+            <input 
+              type="file" 
+              id={`details-photo-input-${driver.id}`}
+              accept="image/*" 
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  handlePhotoUpload(driver.id, e.target.files[0]);
+                }
+              }}
+            />
+
+            <div>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: 'var(--text-primary)' }}>تفاصيل السائق: {driver.name}</h2>
+              <span className={`badge ${driver.status === 'active' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: 11, marginTop: 4 }}>
+                {driver.status === 'active' ? 'نشط' : 'معلق'}
+              </span>
+            </div>
           </div>
           
           {canUpdate && (
-            <div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #bfdbfe',
+                  fontWeight: 'bold',
+                  borderRadius: 6,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+                onClick={() => {
+                  setEditingDriver(driver);
+                  setEditForm({ name: driver.name, phone: driver.phone, password: '' });
+                }}
+              >
+                <EditIcon size={14} />
+                <span>تعديل البيانات</span>
+              </button>
               <button
                 type="button"
                 className={`btn btn-sm ${driver.status === 'active' ? 'btn-danger' : 'btn-success'}`}
@@ -204,7 +309,7 @@ export default function DriversPage() {
             <div className="stat-info">
               <h3>{driverStats.week.count} طلب</h3>
               <p>طلبات هذا الأسبوع</p>
-              <strong style={{ color: 'var(--success)', fontSize: 16 }}>{driverStats.week.earnings} د.ع</strong>
+              <strong style={{ color: 'var(--success)', fontSize: 16 }}>{formatCurrency(driverStats.week.earnings)}</strong>
             </div>
           </div>
           <div className="stat-card">
@@ -214,7 +319,7 @@ export default function DriversPage() {
             <div className="stat-info">
               <h3>{driverStats.month.count} طلب</h3>
               <p>طلبات هذا الشهر</p>
-              <strong style={{ color: 'var(--warning)', fontSize: 16 }}>{driverStats.month.earnings} د.ع</strong>
+              <strong style={{ color: 'var(--warning)', fontSize: 16 }}>{formatCurrency(driverStats.month.earnings)}</strong>
             </div>
           </div>
           <div className="stat-card">
@@ -222,7 +327,7 @@ export default function DriversPage() {
               <WalletIcon size={24} />
             </div>
             <div className="stat-info">
-              <h3>{driver.walletBalance} د.ع</h3>
+              <h3>{formatCurrency(driver.walletBalance)}</h3>
               <p>رصيد المحفظة الحالي</p>
               <strong style={{ color: 'var(--primary)', fontSize: 16 }}>إجمالي: {driverStats.allTime.count} طلب</strong>
             </div>
@@ -236,171 +341,75 @@ export default function DriversPage() {
           <div className="card">
             <h3 style={{ marginTop: 0, borderBottom: '1px solid #f1f5f9', paddingBottom: 12 }}>إدارة رصيد المحفظة</h3>
             
-            {/* Tab selection */}
-            <div style={{ display: 'flex', borderBottom: '2px solid #f1f5f9', marginBottom: 16 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة المكافأة (د.ع)</label>
+                <input
+                  type="text"
+                  value={rewardAmount}
+                  onChange={(e) => setRewardAmount(formatInputPrice(e.target.value))}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    backgroundColor: '#f8fafc',
+                    color: '#1e293b',
+                    fontSize: 14,
+                    fontWeight: 'bold'
+                  }}
+                  placeholder="مثال: 5000"
+                />
+              </div>
+              
+              <div>
+                <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>نص إشعار المكافأة للمستلم</label>
+                <input
+                  type="text"
+                  value={rewardMessage}
+                  onChange={(e) => setRewardMessage(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    backgroundColor: '#f8fafc',
+                    color: '#1e293b',
+                    fontSize: 13
+                  }}
+                  placeholder="اكتب رسالة الإشعار هنا..."
+                />
+              </div>
+
               <button
                 type="button"
-                onClick={() => setActionTab('reward')}
+                className="btn btn-success"
+                onClick={async () => {
+                  await handleReward();
+                  loadDriverDetails(driver.id);
+                }}
+                disabled={submittingReward || !rewardAmount || parseInputPrice(rewardAmount) <= 0}
                 style={{
-                  flex: 1,
-                  padding: '10px',
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: 8,
                   fontWeight: 'bold',
                   fontSize: 14,
+                  marginTop: 8,
+                  backgroundColor: '#10b981',
+                  color: 'white',
                   border: 'none',
-                  background: 'none',
-                  color: actionTab === 'reward' ? '#4f46e5' : '#64748b',
-                  borderBottom: actionTab === 'reward' ? '2px solid #4f46e5' : '2px solid transparent',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6
+                  cursor: (!rewardAmount || parseInputPrice(rewardAmount) <= 0) ? 'not-allowed' : 'pointer'
                 }}
               >
-                <GiftIcon />
-                <span>منح مكافأة</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActionTab('recharge')}
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  fontWeight: 'bold',
-                  fontSize: 14,
-                  border: 'none',
-                  background: 'none',
-                  color: actionTab === 'recharge' ? '#4f46e5' : '#64748b',
-                  borderBottom: actionTab === 'recharge' ? '2px solid #4f46e5' : '2px solid transparent',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6
-                }}
-              >
-                <WalletIcon size={20} />
-                <span>شحن المحفظة</span>
+                {submittingReward ? 'جاري منح المكافأة...' : `منح مكافأة ${rewardAmount ? `بقيمة ${rewardAmount} د.ع` : ''}`}
               </button>
             </div>
-
-            {actionTab === 'reward' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div>
-                  <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة المكافأة (د.ع)</label>
-                  <input
-                    type="number"
-                    value={rewardAmount}
-                    onChange={(e) => setRewardAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      backgroundColor: '#f8fafc',
-                      color: '#1e293b',
-                      fontSize: 14,
-                      fontWeight: 'bold'
-                    }}
-                    placeholder="مثال: 5000"
-                  />
-                </div>
-                
-                <div>
-                  <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>نص إشعار المكافأة للمستلم</label>
-                  <input
-                    type="text"
-                    value={rewardMessage}
-                    onChange={(e) => setRewardMessage(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      backgroundColor: '#f8fafc',
-                      color: '#1e293b',
-                      fontSize: 13
-                    }}
-                    placeholder="اكتب رسالة الإشعار هنا..."
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-success"
-                  onClick={async () => {
-                    await handleReward();
-                    loadDriverDetails(driver.id);
-                  }}
-                  disabled={submittingReward || !rewardAmount || rewardAmount <= 0}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    borderRadius: 8,
-                    fontWeight: 'bold',
-                    fontSize: 14,
-                    marginTop: 8,
-                    backgroundColor: '#10b981',
-                    color: 'white',
-                    border: 'none',
-                    cursor: (!rewardAmount || rewardAmount <= 0) ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {submittingReward ? 'جاري منح المكافأة...' : `منح مكافأة ${rewardAmount ? `بقيمة ${rewardAmount} د.ع` : ''}`}
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div>
-                  <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة الشحن (د.ع)</label>
-                  <input
-                    type="number"
-                    value={rechargeAmount}
-                    onChange={(e) => setRechargeAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      backgroundColor: '#f8fafc',
-                      color: '#1e293b',
-                      fontSize: 14,
-                      fontWeight: 'bold'
-                    }}
-                    placeholder="مثال: 10000"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={async () => {
-                    await handleRecharge();
-                    loadDriverDetails(driver.id);
-                  }}
-                  disabled={submittingRecharge || !rechargeAmount || rechargeAmount <= 0}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    borderRadius: 8,
-                    fontWeight: 'bold',
-                    fontSize: 14,
-                    marginTop: 8,
-                    backgroundColor: '#4f46e5',
-                    color: 'white',
-                    border: 'none',
-                    cursor: (!rechargeAmount || rechargeAmount <= 0) ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {submittingRecharge ? 'جاري شحن الرصيد...' : `شحن المحفظة ${rechargeAmount ? `بقيمة ${rechargeAmount} د.ع` : ''}`}
-                </button>
-              </div>
-            )}
 
             <div style={{ marginTop: 24 }}>
               <h4 style={{ margin: '0 0 12px 0' }}>معلومات السائق الفنية</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-                <div><strong>الهاتف:</strong> {driver.phone}</div>
+                <div><strong>الهاتف:</strong> <span style={{ direction: 'ltr', display: 'inline-block' }}>{driver.phone}</span></div>
                 <div><strong>حالة التوفر:</strong> {availConfig[driver.availabilityStatus]?.label || driver.availabilityStatus}</div>
                 <div><strong>تاريخ الانضمام:</strong> {new Date(driver.createdAt).toLocaleDateString('ar-IQ')}</div>
               </div>
@@ -520,6 +529,7 @@ export default function DriversPage() {
         <table className="table">
           <thead>
             <tr>
+              <th style={{ width: 64 }}>الصورة</th>
               <th>الاسم</th>
               <th>الهاتف</th>
               <th>الرصيد</th>
@@ -530,9 +540,9 @@ export default function DriversPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
+              <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
             ) : drivers.length === 0 ? (
-              <tr><td colSpan={6}>
+              <tr><td colSpan={7}>
                 <div className="empty-state">
                   <div className="empty-state-icon" style={{ color: 'var(--primary)' }}>
                     <UserIcon size={48} />
@@ -556,9 +566,72 @@ export default function DriversPage() {
                   onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
                   onMouseLeave={(e) => e.currentTarget.style.backgroundColor = ''}
                 >
+                  {/* Driver Photo Cell */}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <div
+                      style={{
+                        position: 'relative',
+                        width: 44,
+                        height: 44,
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        border: '2px solid #e2e8f0',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: '#f1f5f9',
+                      }}
+                      onClick={() => document.getElementById(`table-photo-input-${driver.id}`)?.click()}
+                      title="اضغط لتغير صورة البروفايل"
+                    >
+                      {uploadingDriverId === driver.id ? (
+                        <span style={{ fontSize: 10, fontWeight: 'bold', color: '#3b82f6' }}>جاري...</span>
+                      ) : driver.photo ? (
+                        <img
+                          src={`${BACKEND_BASE_URL}${driver.photo}`}
+                          alt={driver.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#e2e8f0', color: '#475569', fontWeight: 'bold', fontSize: 16 }}>
+                          {driver.name?.charAt(0) || 'ك'}
+                        </div>
+                      )}
+                      <div 
+                        style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                          color: 'white',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '2px 0',
+                        }}
+                      >
+                        <CameraIcon size={12} />
+                      </div>
+                      <input
+                        type="file"
+                        id={`table-photo-input-${driver.id}`}
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            handlePhotoUpload(driver.id, e.target.files[0]);
+                          }
+                        }}
+                      />
+                    </div>
+                  </td>
+
                   <td><strong style={{ color: '#1d4ed8', textDecoration: 'underline' }}>{driver.name}</strong></td>
                   <td><span style={{ direction: 'ltr', display: 'inline-block' }}>{driver.phone}</span></td>
-                  <td><strong>{driver.walletBalance}</strong> د.ع</td>
+                  <td><strong>{formatPrice(driver.walletBalance)}</strong> د.ع</td>
                   <td>
                     <span className={`badge ${driver.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
                       {driver.status === 'active' ? 'نشط' : 'معلق'}
@@ -569,18 +642,44 @@ export default function DriversPage() {
                       {availConfig[driver.availabilityStatus]?.label || driver.availabilityStatus}
                     </span>
                   </td>
-                  <td>
-                    {canUpdate && (
-                      <button
-                        className={`btn btn-sm ${driver.status === 'active' ? 'btn-warning' : 'btn-success'}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleStatus(driver.id, driver.status);
-                        }}
-                      >
-                        {driver.status === 'active' ? 'إيقاف' : 'تفعيل'}
-                      </button>
-                    )}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {canUpdate && (
+                        <>
+                          <button
+                            className="btn btn-sm"
+                            style={{
+                              backgroundColor: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe',
+                              fontWeight: 'bold',
+                              borderRadius: 6,
+                              padding: '4px 10px',
+                              fontSize: 12,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5
+                            }}
+                            onClick={() => {
+                              setEditingDriver(driver);
+                              setEditForm({ name: driver.name, phone: driver.phone, password: '' });
+                            }}
+                          >
+                            <EditIcon size={14} />
+                            <span>تعديل</span>
+                          </button>
+                          <button
+                            className={`btn btn-sm ${driver.status === 'active' ? 'btn-warning' : 'btn-success'}`}
+                            style={{ borderRadius: 6, padding: '4px 10px', fontSize: 12 }}
+                            onClick={() => {
+                              handleToggleStatus(driver.id, driver.status);
+                            }}
+                          >
+                            {driver.status === 'active' ? 'إيقاف' : 'تفعيل'}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -588,7 +687,138 @@ export default function DriversPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Driver Edit Modal */}
+      {editingDriver && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 9999, padding: 16
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: 16,
+            width: '100%',
+            maxWidth: 440,
+            padding: 24,
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+            direction: 'rtl'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>تعديل بيانات السائق</h3>
+              <button 
+                onClick={() => setEditingDriver(null)}
+                style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748b' }}
+              >×</button>
+            </div>
+
+            {/* Driver Avatar with Edit Overlay */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 20 }}>
+              <div 
+                style={{
+                  position: 'relative',
+                  width: 84,
+                  height: 84,
+                  borderRadius: '50%',
+                  overflow: 'hidden',
+                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+                  border: '3px solid #3b82f6',
+                  cursor: 'pointer'
+                }}
+                onClick={() => document.getElementById(`modal-photo-input-${editingDriver.id}`)?.click()}
+              >
+                {editingDriver.photo ? (
+                  <img 
+                    src={`${BACKEND_BASE_URL}${editingDriver.photo}`} 
+                    alt={editingDriver.name} 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569', fontSize: 28, fontWeight: 'bold' }}>
+                    {editingDriver.name?.charAt(0) || 'ك'}
+                  </div>
+                )}
+                <div style={{
+                  position: 'absolute', bottom: 0, left: 0, right: 0,
+                  backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                  color: 'white', fontSize: 11, fontWeight: 'bold',
+                  padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4
+                }}>
+                  <CameraIcon size={13} />
+                  <span>تغيير</span>
+                </div>
+              </div>
+              <input 
+                type="file" 
+                id={`modal-photo-input-${editingDriver.id}`}
+                accept="image/*" 
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files[0]) {
+                    handlePhotoUpload(editingDriver.id, e.target.files[0]);
+                  }
+                }}
+              />
+              <span style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>اضغط على الصورة لتغييرها</span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>اسم السائق</label>
+                <input 
+                  type="text" 
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>رقم الهاتف</label>
+                <input 
+                  type="text" 
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14, direction: 'ltr' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>كلمة المرور الجديدة (اختياري)</label>
+                <input 
+                  type="password" 
+                  value={editForm.password}
+                  placeholder="إتركها فارغة إذا لم ترد التغيير"
+                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14 }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1, padding: 12, borderRadius: 8, fontWeight: 'bold' }}
+                  disabled={submittingEdit || !editForm.name || !editForm.phone}
+                  onClick={handleSaveDriverEdit}
+                >
+                  {submittingEdit ? 'جاري الحفظ...' : 'حفظ التغييرات'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ padding: 12, borderRadius: 8 }}
+                  onClick={() => setEditingDriver(null)}
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-

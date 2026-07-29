@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { walletAPI, BACKEND_BASE_URL } from '../services/api';
 import { TicketIcon, CheckCircleIcon, XCircleIcon, WalletIcon, UserIcon } from '../components/common/Icons';
+import { formatInputPrice, parseInputPrice } from '../utils/formatters';
 
 export default function WalletPage() {
   const [codes, setCodes] = useState<any[]>([]);
@@ -26,7 +27,7 @@ export default function WalletPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const { data } = await walletAPI.generateCodes(parseFloat(codeValue), 1);
+      const { data } = await walletAPI.generateCodes(parseInputPrice(codeValue), 1);
       setGeneratedCode(data.codes[0]);
       setCodeValue('');
       loadCodes();
@@ -176,12 +177,10 @@ export default function WalletPage() {
                 <label className="form-label">قيمة الكود (د.ع)</label>
                 <input
                   className="form-input"
-                  type="number"
-                  min="1000"
-                  step="500"
-                  placeholder="مثال: 5000"
+                  type="text"
+                  placeholder="مثال: 15,000"
                   value={codeValue}
-                  onChange={e => setCodeValue(e.target.value)}
+                  onChange={e => setCodeValue(formatInputPrice(e.target.value))}
                   required
                   autoFocus
                 />

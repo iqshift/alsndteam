@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -119,7 +120,7 @@ class OrderHistoryScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${order['driverDeduction']} د.ع',
+                  PriceFormatter.formatWithCurrency(order['driverDeduction']),
                   style: TextStyle(
                     fontFamily: 'Plus Jakarta Sans',
                     fontWeight: FontWeight.bold,

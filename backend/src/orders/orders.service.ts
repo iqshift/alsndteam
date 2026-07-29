@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { PrismaService } from '../prisma/prisma.service';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { EventsGateway } from '../events/events.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/orders.dto';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class OrdersService {
     private prisma: PrismaService,
     private dispatch: DispatchService,
     private events: EventsGateway,
+    private notifications: NotificationsService,
   ) {}
 
   // ─── Restaurant: Create Order ───
@@ -78,7 +80,11 @@ export class OrdersService {
       });
       if (dynamicPrice) {
         finalDeliveryPrice = dynamicPrice.deliveryPrice;
-        finalDriverDeduction = dynamicPrice.driverDeduction;
+        if (dynamicPrice.isDriverDeductionOverridden) {
+          finalDriverDeduction = dynamicPrice.driverDeduction;
+        } else {
+          finalDriverDeduction = defaultDriverDeduction;
+        }
       }
     }
 
@@ -162,7 +168,7 @@ export class OrdersService {
       where: { driverId },
       orderBy: { createdAt: 'desc' },
       include: {
-        restaurant: { select: { id: true, name: true, phone: true, lat: true, lng: true } },
+        restaurant: { select: { id: true, name: true, phone: true, lat: true, lng: true, businessType: true } },
         zone: { select: { name: true } },
       },
     });
@@ -181,7 +187,7 @@ export class OrdersService {
       include: {
         order: {
           include: {
-            restaurant: { select: { name: true } },
+            restaurant: { select: { name: true, businessType: true } },
           },
         },
       },
@@ -190,6 +196,7 @@ export class OrdersService {
     return broadcasts.map((b) => ({
       orderId: b.orderId,
       restaurantName: b.order.restaurant.name,
+      businessType: b.order.restaurant.businessType,
       deliveryPrice: Number(b.order.deliveryPrice),
       driverDeduction: Number(b.order.driverDeduction),
       restaurantCommission: Number(b.order.restaurantCommission),
@@ -257,6 +264,24 @@ export class OrdersService {
 
       // Cancel delayed job for this order
       this.dispatch.cancelBroadcastJob(orderId);
+
+      // ── إشعار FCM: إبلاغ المطعم بقبول السائق للطلب ──
+      try {
+        const orderWithDriver = await this.prisma.order.findUnique({
+          where: { id: orderId },
+          include: { driver: { select: { name: true } } },
+        });
+        if (orderWithDriver) {
+          await this.notifications.notifyRestaurantOrderStatus(
+            orderWithDriver.restaurantId,
+            orderWithDriver.orderNumber,
+            'assigned',
+            orderWithDriver.driver?.name,
+          );
+        }
+      } catch (notifErr) {
+        this.logger.warn(`FCM notification failed for order accept: ${notifErr.message}`);
+      }
 
       return result;
     } catch (error) {
@@ -346,6 +371,24 @@ export class OrdersService {
 
     // Broadcast status update to room
     this.events.broadcastOrderStatus(orderId, status);
+
+    // ── إشعار FCM: إبلاغ المطعم بتحديث حالة الطلب ──
+    try {
+      const updatedOrder = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        include: { driver: { select: { name: true } } },
+      });
+      if (updatedOrder) {
+        await this.notifications.notifyRestaurantOrderStatus(
+          updatedOrder.restaurantId,
+          updatedOrder.orderNumber,
+          status,
+          updatedOrder.driver?.name,
+        );
+      }
+    } catch (notifErr) {
+      this.logger.warn(`FCM notification failed for status update: ${notifErr.message}`);
+    }
 
     return this.prisma.order.findUnique({ where: { id: orderId } });
   }
@@ -438,6 +481,24 @@ export class OrdersService {
 
       this.events.notifyOrderAccepted(orderId, driverId);
       this.dispatch.cancelBroadcastJob(orderId);
+
+      // ── إشعار FCM: إبلاغ المطعم بالتعيين اليدوي ──
+      try {
+        const assignedOrder = await this.prisma.order.findUnique({
+          where: { id: orderId },
+          include: { driver: { select: { name: true } } },
+        });
+        if (assignedOrder) {
+          await this.notifications.notifyRestaurantOrderStatus(
+            assignedOrder.restaurantId,
+            assignedOrder.orderNumber,
+            'assigned',
+            assignedOrder.driver?.name,
+          );
+        }
+      } catch (notifErr) {
+        this.logger.warn(`FCM notification failed for manual assign: ${notifErr.message}`);
+      }
 
       return result;
     } catch (error) {
