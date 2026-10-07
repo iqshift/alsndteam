@@ -28,7 +28,10 @@ void main() async {
   String cachedHex = prefs.getString('cached_driver_theme_color') ?? '00A8A8';
   Color primaryColor = _parseThemeColor(cachedHex);
 
+  final apiConstruction = Stopwatch()..start();
   final apiService = ApiService();
+  StartupProbe.duration(
+      'api_and_storage_object_construct', apiConstruction.elapsed);
   final socketService = SocketService();
   final locationService = LocationService();
 

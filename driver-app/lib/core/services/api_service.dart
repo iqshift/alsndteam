@@ -168,8 +168,12 @@ class ApiService {
 
   Future<void> loadTokens() async {
     try {
+      final accessTimer = Stopwatch()..start();
       _accessToken = await _secureStorage.read(key: 'access_token');
+      StartupProbe.duration('secure_access_token_read', accessTimer.elapsed);
+      final refreshTimer = Stopwatch()..start();
       _refreshToken = await _secureStorage.read(key: 'refresh_token');
+      StartupProbe.duration('secure_refresh_token_read', refreshTimer.elapsed);
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to load auth tokens: $e');
     }
@@ -178,9 +182,29 @@ class ApiService {
   /// One local read path for the launch session and its cached driver profile.
   Future<({bool hasToken, Map<String, dynamic>? profile})>
       readCachedSession() async {
-    await loadTokens();
-    if (!isAuthenticated) return (hasToken: false, profile: null);
-    return (hasToken: true, profile: await getCachedUser());
+    final timer = Stopwatch()..start();
+    try {
+      try {
+        final readTimer = Stopwatch()..start();
+        final values = await _secureStorage.readAll();
+        StartupProbe.duration('secure_all_keys_read', readTimer.elapsed);
+        _accessToken = values['access_token'];
+        _refreshToken = values['refresh_token'];
+        if (!isAuthenticated) return (hasToken: false, profile: null);
+        return (
+          hasToken: true,
+          profile: _decodeCachedUser(values['user_profile'])
+        );
+      } catch (_) {
+        // A bad unrelated cached value must not prevent access to credentials.
+        StartupProbe.mark('secure_read_all_fallback');
+        await loadTokens();
+      }
+      if (!isAuthenticated) return (hasToken: false, profile: null);
+      return (hasToken: true, profile: await getCachedUser());
+    } finally {
+      StartupProbe.duration('cached_session_total', timer.elapsed);
+    }
   }
 
   Future<void> clearTokens() async {
@@ -214,23 +238,29 @@ class ApiService {
 
   Future<Map<String, dynamic>?> getCachedUser() async {
     try {
+      final readTimer = Stopwatch()..start();
       final str = await _secureStorage.read(key: 'user_profile');
-      if (str != null && str.isNotEmpty) {
-        final decoded = jsonDecode(str);
-        if (decoded is! Map<String, dynamic>) return null;
-
-        if (decoded['user'] is Map<String, dynamic>) {
-          return Map<String, dynamic>.from(decoded['user'] as Map);
-        }
-
-        // Backward compatibility for profiles saved before cache metadata.
-        await saveCachedUser(decoded);
-        return decoded;
-      }
+      StartupProbe.duration('secure_profile_read', readTimer.elapsed);
+      return _decodeCachedUser(str);
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to read cached user profile: $e');
     }
     return null;
+  }
+
+  Map<String, dynamic>? _decodeCachedUser(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final timer = Stopwatch()..start();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final user = decoded['user'];
+      if (user is Map) return Map<String, dynamic>.from(user);
+      // Older versions stored the profile without a metadata wrapper.
+      return Map<String, dynamic>.from(decoded);
+    } finally {
+      StartupProbe.duration('profile_json_decode', timer.elapsed);
+    }
   }
 
   bool get isAuthenticated => _accessToken != null;

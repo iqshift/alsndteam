@@ -29,6 +29,12 @@ class StartupProbe {
         'elapsedMs=${_clock.elapsedMilliseconds} requests=$_networkRequests');
   }
 
+  static void duration(String step, Duration elapsed) {
+    if (!kProfileMode && !kReleaseMode) return;
+    debugPrint(
+        'DRIVER_STORAGE step=$step durationUs=${elapsed.inMicroseconds}');
+  }
+
   static void request(String method, String path) {
     if (!_started) start();
     if (_firstUsefulFrame) return;
