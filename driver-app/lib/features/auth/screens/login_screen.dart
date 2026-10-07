@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
@@ -16,6 +17,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    StartupProbe.mark('login_init');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) StartupProbe.usefulFrame('login');
+    });
+  }
 
   @override
   void dispose() {

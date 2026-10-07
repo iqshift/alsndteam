@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/services/foreground_service.dart';
 import 'package:driver_app/core/services/socket_service.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 // ─── Events ───
 abstract class AuthEvent extends Equatable {
@@ -124,24 +125,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _onCheckRequested(
       AuthCheckRequested event, Emitter<AuthState> emit) async {
+    StartupProbe.mark('auth_check_start');
     try {
       await _apiService.loadTokens();
+      StartupProbe.mark('tokens_loaded');
       if (_apiService.isAuthenticated) {
         final cachedUser = await _apiService.getCachedUser();
 
         try {
           final user = await _apiService.getProfile();
+          StartupProbe.mark('auth_profile_loaded');
           await _apiService.saveCachedUser(user);
           emit(AuthAuthenticated(user: user));
+          StartupProbe.mark('auth_ready');
           return;
         } catch (e) {
           if (!_apiService.isAuthenticated ||
               (e is DioException && e.response?.statusCode == 401)) {
             emit(AuthUnauthenticated());
+          StartupProbe.mark('auth_unauthenticated');
             return;
           }
           if (cachedUser != null) {
             emit(AuthAuthenticated(user: cachedUser));
+            StartupProbe.mark('auth_ready_from_cache');
             return;
           }
           emit(AuthError(
@@ -151,6 +158,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         }
       } else {
         emit(AuthUnauthenticated());
+        StartupProbe.mark('auth_unauthenticated');
       }
     } catch (e) {
       if (_apiService.isAuthenticated) {

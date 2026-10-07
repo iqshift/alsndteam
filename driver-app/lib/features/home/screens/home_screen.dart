@@ -23,6 +23,7 @@ import 'package:driver_app/core/services/update_service.dart';
 import 'package:driver_app/features/profile/screens/profile_screen.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:driver_app/core/services/new_order_sound_service.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -87,6 +88,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    StartupProbe.mark('home_init');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) StartupProbe.usefulFrame('home');
+    });
     _locationService = context.read<LocationService>();
     _socketService = context.read<SocketService>();
     WidgetsBinding.instance.addObserver(this);
@@ -121,6 +126,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lifecycle = state;
     if (state == AppLifecycleState.resumed) {
+      StartupProbe.mark('home_resumed');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) StartupProbe.mark('home_resume_frame');
+      });
       if (_driverId != null) _socketService.connect(_driverId!);
       context.read<OrderBloc>().add(OrderLoadMyOrders());
       _initServices();

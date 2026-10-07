@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:driver_app/core/config/constants.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 class ApiService {
   static const String baseUrl = AppConstants.baseUrl;
@@ -39,6 +40,7 @@ class ApiService {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
+        StartupProbe.request(options.method, options.path);
         if (_accessToken != null) {
           options.headers['Authorization'] = 'Bearer $_accessToken';
         }
@@ -127,6 +129,12 @@ class ApiService {
           'userId': id,
           'orders': orders,
         }));
+    _refreshDio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        StartupProbe.request(options.method, options.path);
+        handler.next(options);
+      },
+    ));
   }
 
   Future<List<dynamic>> getCachedOrders() async {

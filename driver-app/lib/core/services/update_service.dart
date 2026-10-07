@@ -5,9 +5,14 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:driver_app/core/config/constants.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 class UpdateService {
-  static final Dio _dio = Dio();
+  static final Dio _dio = Dio()
+    ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      StartupProbe.request(options.method, options.path);
+      handler.next(options);
+    }));
 
   /// مقارنة نسختين بصيغة X.Y.Z
   static int compareVersions(String v1, String v2) {

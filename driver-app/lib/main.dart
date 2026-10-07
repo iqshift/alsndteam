@@ -12,15 +12,19 @@ import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:driver_app/core/services/foreground_service.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 void main() async {
+  StartupProbe.start();
   WidgetsFlutterBinding.ensureInitialized();
+  StartupProbe.mark('flutter_binding_ready');
 
   // 0. تهيئة Foreground Service (يجب قبل أي شيء آخر)
   unawaited(DriverForegroundService.stop());
 
   // 1. قراءة اللون المحفوظ محلياً فورياً بدون شبكة
   final prefs = await SharedPreferences.getInstance();
+  StartupProbe.mark('preferences_ready');
   String cachedHex = prefs.getString('cached_driver_theme_color') ?? '00A8A8';
   Color primaryColor = _parseThemeColor(cachedHex);
 
@@ -30,6 +34,7 @@ void main() async {
 
   // 3. جلب لون الثيم المخصص من لوحة التحكم ومزامنته محلياً
   try {
+    StartupProbe.mark('settings_request_start');
     final settings = await apiService
         .getPublicSettings()
         .timeout(const Duration(seconds: 3));
@@ -40,8 +45,11 @@ void main() async {
     }
   } catch (_) {
     // استمر بالكاش المحلي إذا فشلت الشبكة
+  } finally {
+    StartupProbe.mark('settings_request_done');
   }
 
+  StartupProbe.mark('run_app');
   runApp(DriverApp(
     initialPrimaryColor: primaryColor,
     apiService: apiService,

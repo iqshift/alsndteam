@@ -5,6 +5,7 @@ import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/home/screens/home_screen.dart';
 import 'package:driver_app/core/services/update_service.dart';
 import 'package:driver_app/core/services/api_service.dart';
+import 'package:driver_app/core/services/startup_probe.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -22,6 +23,10 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    StartupProbe.mark('splash_init');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupProbe.mark('splash_first_frame');
+    });
 
     _animController = AnimationController(
       vsync: this,
@@ -51,8 +56,10 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _navigateToNext() async {
+    StartupProbe.mark('splash_wait_start');
     await Future.delayed(
         const Duration(seconds: 3)); // عرض الـ Splash Screen لمدة 3 ثوانٍ
+    StartupProbe.mark('splash_wait_done');
     if (!mounted) return;
 
     final authBloc = context.read<AuthBloc>();
@@ -65,6 +72,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     bool hasActiveOrder = false;
     if (authBloc.state is AuthAuthenticated) {
+      StartupProbe.mark('splash_orders_start');
       try {
         final apiService = RepositoryProvider.of<ApiService>(context);
         final orders = await apiService.getMyOrders();
@@ -82,18 +90,23 @@ class _SplashScreenState extends State<SplashScreen>
         } catch (_) {}
       }
     }
+    StartupProbe.mark('splash_orders_done');
 
     if (!mounted) return;
+    StartupProbe.mark('update_check_start');
     await UpdateService.checkAndPromptUpdate(context,
         hasActiveOrder: hasActiveOrder);
+    StartupProbe.mark('update_check_done');
     if (!mounted) return;
 
     if (authBloc.state is AuthAuthenticated) {
+      StartupProbe.mark('navigate_home');
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else {
+      StartupProbe.mark('navigate_login');
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),

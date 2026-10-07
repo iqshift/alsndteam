@@ -1,0 +1,42 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+/// Small launch probe. Read DRIVER_STARTUP lines from logcat in profile mode.
+class StartupProbe {
+  StartupProbe._();
+
+  static final Stopwatch _clock = Stopwatch();
+  static bool _started = false;
+  static bool _firstUsefulFrame = false;
+  static int _networkRequests = 0;
+
+  static void start() {
+    if (_started) return;
+    _started = true;
+    _clock.start();
+    mark('main_start');
+  }
+
+  static void mark(String step) {
+    if (!_started) start();
+    if (!kProfileMode && !kReleaseMode) return;
+    debugPrint('DRIVER_STARTUP pid=$pid step=$step '
+        'elapsedMs=${_clock.elapsedMilliseconds} requests=$_networkRequests');
+  }
+
+  static void request(String method, String path) {
+    if (!_started) start();
+    if (_firstUsefulFrame) return;
+    _networkRequests++;
+    if (!kProfileMode && !kReleaseMode) return;
+    debugPrint('DRIVER_STARTUP pid=$pid request=$_networkRequests '
+        'method=$method path=$path elapsedMs=${_clock.elapsedMilliseconds}');
+  }
+
+  static void usefulFrame(String screen) {
+    if (_firstUsefulFrame) return;
+    _firstUsefulFrame = true;
+    mark('first_useful_frame_$screen');
+  }
+}
