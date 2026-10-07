@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,9 @@ class StartupProbe {
   static bool _started = false;
   static bool _firstUsefulFrame = false;
   static int _networkRequests = 0;
+  static final Completer<void> _firstUsefulCompleter = Completer<void>();
+
+  static Future<void> get whenFirstUsefulFrame => _firstUsefulCompleter.future;
 
   static void start() {
     if (_started) return;
@@ -38,5 +42,6 @@ class StartupProbe {
     if (_firstUsefulFrame) return;
     _firstUsefulFrame = true;
     mark('first_useful_frame_$screen');
+    _firstUsefulCompleter.complete();
   }
 }

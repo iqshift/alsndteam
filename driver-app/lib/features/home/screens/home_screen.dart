@@ -58,6 +58,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _unsupportedGovDriverTitle;
   String? _unsupportedGovDriverSub;
   bool _hasInternet = true;
+  bool _updateCheckPending = false;
+  bool _updateCheckCompleted = false;
+  bool _firstConfirmedOrdersFrame = false;
+
+  Future<void> _checkUpdateAfterOrders() async {
+    if (_updateCheckPending || _updateCheckCompleted || !mounted) return;
+    _updateCheckPending = true;
+    try {
+      final orders = context.read<OrderBloc>();
+      OrderState state = orders.state;
+      if (state is! OrderActive && state is! OrderError) {
+        state = await orders.stream
+            .firstWhere((next) => next is OrderActive || next is OrderError)
+            .timeout(const Duration(seconds: 12));
+      }
+      if (!mounted || state is! OrderActive || state.isStale) return;
+      _updateCheckCompleted = true;
+      StartupProbe.mark('update_check_start');
+      await UpdateService.checkAndPromptUpdate(context,
+          hasActiveOrder: state.activeOrders.isNotEmpty);
+      StartupProbe.mark('update_check_done');
+    } catch (_) {
+      // Unknown order state must not trigger a forced update during a trip.
+    } finally {
+      _updateCheckPending = false;
+    }
+  }
 
   void _loadUnreadSupportCount() async {
     try {
@@ -91,6 +118,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     StartupProbe.mark('home_init');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) StartupProbe.usefulFrame('home');
+      if (mounted) unawaited(_checkUpdateAfterOrders());
     });
     _locationService = context.read<LocationService>();
     _socketService = context.read<SocketService>();
@@ -133,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_driverId != null) _socketService.connect(_driverId!);
       context.read<OrderBloc>().add(OrderLoadMyOrders());
       _initServices();
+      unawaited(_checkUpdateAfterOrders());
     }
   }
 
@@ -212,6 +241,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       try {
         final profile = await apiService.getProfile();
+        StartupProbe.mark('home_profile_ready');
         if (!mounted || !apiService.isAuthenticated) return;
         await apiService.saveCachedUser(profile);
         if (!mounted) return;
@@ -658,6 +688,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return BlocConsumer<OrderBloc, OrderState>(
       listener: (context, state) {
         if (state is OrderActive) {
+          if (!state.isStale && !_firstConfirmedOrdersFrame) {
+            _firstConfirmedOrdersFrame = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) StartupProbe.mark('orders_confirmed_frame');
+            });
+          }
           if (state.actionError != null) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(

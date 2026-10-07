@@ -175,6 +175,14 @@ class ApiService {
     }
   }
 
+  /// One local read path for the launch session and its cached driver profile.
+  Future<({bool hasToken, Map<String, dynamic>? profile})>
+      readCachedSession() async {
+    await loadTokens();
+    if (!isAuthenticated) return (hasToken: false, profile: null);
+    return (hasToken: true, profile: await getCachedUser());
+  }
+
   Future<void> clearTokens() async {
     _sessionGeneration++;
     _accessToken = null;

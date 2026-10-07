@@ -127,45 +127,23 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       AuthCheckRequested event, Emitter<AuthState> emit) async {
     StartupProbe.mark('auth_check_start');
     try {
-      await _apiService.loadTokens();
-      StartupProbe.mark('tokens_loaded');
-      if (_apiService.isAuthenticated) {
-        final cachedUser = await _apiService.getCachedUser();
-
-        try {
-          final user = await _apiService.getProfile();
-          StartupProbe.mark('auth_profile_loaded');
-          await _apiService.saveCachedUser(user);
-          emit(AuthAuthenticated(user: user));
-          StartupProbe.mark('auth_ready');
-          return;
-        } catch (e) {
-          if (!_apiService.isAuthenticated ||
-              (e is DioException && e.response?.statusCode == 401)) {
-            emit(AuthUnauthenticated());
-          StartupProbe.mark('auth_unauthenticated');
-            return;
-          }
-          if (cachedUser != null) {
-            emit(AuthAuthenticated(user: cachedUser));
-            StartupProbe.mark('auth_ready_from_cache');
-            return;
-          }
-          emit(AuthError(
-              message:
-                  'تعذر استعادة الحساب؛ تحقق من الاتصال وأعد تسجيل الدخول'));
-          return;
-        }
-      } else {
+      final session = await _apiService.readCachedSession();
+      StartupProbe.mark('cached_session_loaded');
+      if (!session.hasToken) {
         emit(AuthUnauthenticated());
         StartupProbe.mark('auth_unauthenticated');
+      } else if (session.profile != null) {
+        emit(AuthAuthenticated(user: session.profile!));
+        StartupProbe.mark('auth_ready_from_cache');
+      } else {
+        // Older installations may have tokens but no cached profile yet.
+        // Home refreshes the profile; order actions still require server data.
+        emit(AuthAuthenticated(user: const {}));
+        StartupProbe.mark('auth_ready_without_profile_cache');
       }
     } catch (e) {
-      if (_apiService.isAuthenticated) {
-        emit(AuthError(message: 'تعذر استعادة الحساب؛ أعد تسجيل الدخول'));
-      } else {
-        emit(AuthUnauthenticated());
-      }
+      emit(AuthError(message: 'تعذر قراءة الجلسة المحفوظة؛ أعد تسجيل الدخول'));
+      StartupProbe.mark('auth_cache_error');
     }
   }
 

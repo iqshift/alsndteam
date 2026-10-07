@@ -3,8 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/home/screens/home_screen.dart';
-import 'package:driver_app/core/services/update_service.dart';
-import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -55,48 +53,15 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
-  void _navigateToNext() async {
-    StartupProbe.mark('splash_wait_start');
-    await Future.delayed(
-        const Duration(seconds: 3)); // عرض الـ Splash Screen لمدة 3 ثوانٍ
-    StartupProbe.mark('splash_wait_done');
-    if (!mounted) return;
-
+  Future<void> _navigateToNext() async {
     final authBloc = context.read<AuthBloc>();
-    while (authBloc.state is AuthInitial || authBloc.state is AuthLoading) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      if (!mounted) return;
+    StartupProbe.mark('splash_cached_session_wait_start');
+    if (authBloc.state is AuthInitial || authBloc.state is AuthLoading) {
+      await authBloc.stream.firstWhere(
+        (state) => state is! AuthInitial && state is! AuthLoading,
+      );
     }
-
-    if (!mounted) return;
-
-    bool hasActiveOrder = false;
-    if (authBloc.state is AuthAuthenticated) {
-      StartupProbe.mark('splash_orders_start');
-      try {
-        final apiService = RepositoryProvider.of<ApiService>(context);
-        final orders = await apiService.getMyOrders();
-        hasActiveOrder = orders
-            .any((o) => !['delivered', 'cancelled'].contains(o['status']));
-      } catch (_) {
-        try {
-          if (!mounted) return;
-          final orders = await context.read<ApiService>().getCachedOrders();
-          hasActiveOrder = orders.any((o) => [
-                'assigned',
-                'arrived_at_restaurant',
-                'heading_to_customer'
-              ].contains(o['status']));
-        } catch (_) {}
-      }
-    }
-    StartupProbe.mark('splash_orders_done');
-
-    if (!mounted) return;
-    StartupProbe.mark('update_check_start');
-    await UpdateService.checkAndPromptUpdate(context,
-        hasActiveOrder: hasActiveOrder);
-    StartupProbe.mark('update_check_done');
+    StartupProbe.mark('splash_cached_session_wait_done');
     if (!mounted) return;
 
     if (authBloc.state is AuthAuthenticated) {

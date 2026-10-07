@@ -32,23 +32,6 @@ void main() async {
   final socketService = SocketService();
   final locationService = LocationService();
 
-  // 3. جلب لون الثيم المخصص من لوحة التحكم ومزامنته محلياً
-  try {
-    StartupProbe.mark('settings_request_start');
-    final settings = await apiService
-        .getPublicSettings()
-        .timeout(const Duration(seconds: 3));
-    if (settings['driverThemeColor'] != null) {
-      final hex = settings['driverThemeColor'].toString().replaceAll('#', '');
-      await prefs.setString('cached_driver_theme_color', hex);
-      primaryColor = _parseThemeColor(hex);
-    }
-  } catch (_) {
-    // استمر بالكاش المحلي إذا فشلت الشبكة
-  } finally {
-    StartupProbe.mark('settings_request_done');
-  }
-
   StartupProbe.mark('run_app');
   runApp(DriverApp(
     initialPrimaryColor: primaryColor,
@@ -64,7 +47,7 @@ Color _parseThemeColor(String? rawHex) {
   return Color(int.parse('FF$normalized', radix: 16));
 }
 
-class DriverApp extends StatelessWidget {
+class DriverApp extends StatefulWidget {
   final Color initialPrimaryColor;
   final ApiService apiService;
   final SocketService socketService;
@@ -79,16 +62,54 @@ class DriverApp extends StatelessWidget {
   });
 
   @override
+  State<DriverApp> createState() => _DriverAppState();
+}
+
+class _DriverAppState extends State<DriverApp> {
+  late Color _primaryColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _primaryColor = widget.initialPrimaryColor;
+    unawaited(_refreshThemeAfterFirstFrame());
+  }
+
+  Future<void> _refreshThemeAfterFirstFrame() async {
+    await StartupProbe.whenFirstUsefulFrame;
+    StartupProbe.mark('settings_request_start');
+    try {
+      final settings = await widget.apiService
+          .getPublicSettings()
+          .timeout(const Duration(seconds: 3));
+      final rawColor = settings['driverThemeColor'];
+      if (rawColor == null) return;
+      final hex = rawColor.toString().replaceAll('#', '');
+      final color = _parseThemeColor(hex);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('cached_driver_theme_color', hex);
+      if (mounted && color != _primaryColor) {
+        setState(() => _primaryColor = color);
+      }
+    } catch (_) {
+      // The cached color remains usable when settings cannot be reached.
+    } finally {
+      StartupProbe.mark('settings_request_done');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider.value(value: apiService),
-        RepositoryProvider.value(value: socketService),
-        RepositoryProvider.value(value: locationService),
+        RepositoryProvider.value(value: widget.apiService),
+        RepositoryProvider.value(value: widget.socketService),
+        RepositoryProvider.value(value: widget.locationService),
       ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider(
+            lazy: false,
             create: (context) => AuthBloc(
               apiService: context.read<ApiService>(),
               socketService: context.read<SocketService>(),
@@ -113,10 +134,10 @@ class DriverApp extends StatelessWidget {
           theme: ThemeData(
             useMaterial3: true,
             fontFamily: 'Cairo',
-            primaryColor: initialPrimaryColor,
+            primaryColor: _primaryColor,
             scaffoldBackgroundColor: const Color(0xFFF4F7FE),
             colorScheme: ColorScheme.light(
-              primary: initialPrimaryColor,
+              primary: _primaryColor,
               secondary: const Color(0xFF10B981),
               error: const Color(0xFFEF4444),
               surface: Colors.white,
@@ -159,14 +180,14 @@ class DriverApp extends StatelessWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: initialPrimaryColor, width: 2),
+                borderSide: BorderSide(color: _primaryColor, width: 2),
               ),
               labelStyle:
                   const TextStyle(color: Color(0xFF64748B), fontSize: 14),
             ),
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
-                backgroundColor: initialPrimaryColor,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 padding:
@@ -185,7 +206,7 @@ class DriverApp extends StatelessWidget {
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: initialPrimaryColor,
+                foregroundColor: _primaryColor,
                 textStyle: const TextStyle(
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.bold,
