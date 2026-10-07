@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:driver_app/core/services/api_service.dart';
+import 'package:driver_app/core/widgets/internet_connection_guard.dart';
 import 'package:driver_app/core/services/socket_service.dart';
 import 'package:driver_app/core/services/location_service.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
@@ -70,6 +72,19 @@ class DriverApp extends StatefulWidget {
 
 class _DriverAppState extends State<DriverApp> {
   late Color _primaryColor;
+  final Connectivity _connectivity = Connectivity();
+
+  Future<bool> _checkTransport() async {
+    final result = await _connectivity.checkConnectivity();
+    return result.any((item) => item != ConnectivityResult.none);
+  }
+
+  Future<bool> _verifyConnection() async {
+    await widget.apiService
+        .getPublicSettings()
+        .timeout(const Duration(seconds: 5));
+    return true;
+  }
 
   @override
   void initState() {
@@ -134,6 +149,21 @@ class _DriverAppState extends State<DriverApp> {
         child: MaterialApp(
           title: 'كابتن السند',
           debugShowCheckedModeBanner: false,
+          builder: (context, child) => InternetConnectionGuard(
+            connectionChanges: _connectivity.onConnectivityChanged.map(
+              (results) =>
+                  results.any((item) => item != ConnectivityResult.none),
+            ),
+            checkTransport: _checkTransport,
+            verifyConnection: _verifyConnection,
+            onRecovered: () {
+              if (context.read<AuthBloc>().state is AuthAuthenticated) {
+                context.read<OrderBloc>().add(OrderLoadMyOrders());
+                context.read<WalletBloc>().add(WalletLoadBalance());
+              }
+            },
+            child: child ?? const SizedBox.shrink(),
+          ),
           theme: ThemeData(
             useMaterial3: true,
             fontFamily: 'Cairo',
