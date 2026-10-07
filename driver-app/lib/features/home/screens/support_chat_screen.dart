@@ -49,7 +49,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
   void _loadMessages() async {
     try {
-      final messagesData = await context.read<ApiService>().getSupportMessages();
+      final messagesData =
+          await context.read<ApiService>().getSupportMessages();
       if (!mounted) return;
       setState(() {
         _messages.addAll(List<Map<String, dynamic>>.from(messagesData));
@@ -63,7 +64,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('❌ فشل تحميل الرسائل السابقة', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text('فشل تحميل الرسائل السابقة',
+              style: TextStyle(fontFamily: 'Cairo')),
           backgroundColor: Colors.red,
         ),
       );
@@ -91,7 +93,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('🔒 تم إغلاق وتصفير المحادثة بواسطة الدعم الفني', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Cairo')),
+            content: Text('تم إغلاق وتصفير المحادثة بواسطة الدعم الفني',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Cairo')),
             backgroundColor: Color(0xFFEF4444),
           ),
         );
@@ -156,7 +160,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
       // 1. If there is an image, upload and send it first
       if (imageFileToUpload != null) {
-        final imageUrl = await apiService.uploadSupportImage(imageFileToUpload.path);
+        final imageUrl =
+            await apiService.uploadSupportImage(imageFileToUpload.path);
         final newImgMessage = await apiService.sendSupportMessage(imageUrl);
         if (mounted) {
           setState(() {
@@ -192,7 +197,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('❌ فشل إرسال الرسالة', style: TextStyle(fontFamily: 'Cairo')),
+            content: Text('❌ فشل إرسال الرسالة',
+                style: TextStyle(fontFamily: 'Cairo')),
             backgroundColor: Colors.red,
           ),
         );
@@ -216,7 +222,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       appBar: AppBar(
         title: const Text(
           'دردشة الدعم الفني',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
+          style: TextStyle(
+              fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
         ),
         centerTitle: true,
       ),
@@ -226,24 +233,30 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-            color: const Color(0xFF5C73FF).withOpacity(0.08),
+            color: const Color(0xFF5C73FF).withValues(alpha: 0.08),
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF5C73FF)),
+                Icon(Icons.lock_outline_rounded,
+                    size: 14, color: Color(0xFF5C73FF)),
                 SizedBox(width: 6),
                 Text(
                   'المحادثة آمنة ومشفرة مع الإدارة مباشرة',
-                  style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: Color(0xFF5C73FF), fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      color: Color(0xFF5C73FF),
+                      fontWeight: FontWeight.w600),
                 ),
               ],
             ),
           ),
-          
+
           // Message List
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF5C73FF)))
+                ? const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF5C73FF)))
                 : _messages.isEmpty
                     ? Center(
                         child: Column(
@@ -256,45 +269,60 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.04),
+                                    color: Colors.black.withValues(alpha: 0.04),
                                     blurRadius: 10,
                                   )
                                 ],
                               ),
-                              child: const Icon(Icons.forum_rounded, size: 40, color: Color(0xFF5C73FF)),
+                              child: const Icon(Icons.forum_rounded,
+                                  size: 40, color: Color(0xFF5C73FF)),
                             ),
                             const SizedBox(height: 16),
                             const Text(
                               'لا توجد رسائل بعد',
-                              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                              style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E293B)),
                             ),
                             const SizedBox(height: 6),
                             const Text(
                               'اكتب رسالة في الأسفل للتواصل مع الدعم الفني',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Color(0xFF64748B)),
+                              style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B)),
                             ),
                           ],
                         ),
                       )
                     : ListView.builder(
                         controller: _scrollController,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
                           final msg = _messages[index];
                           final isMe = msg['sender'] == 'driver';
-                          final isImage = msg['content'].startsWith('/uploads/support/');
-                          
+                          final isImage =
+                              msg['content'].startsWith('/uploads/support/');
+
                           return Align(
-                            alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                            alignment: isMe
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 10),
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.of(context).size.width * 0.75,
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * 0.75,
                               ),
                               decoration: BoxDecoration(
-                                color: isMe ? Theme.of(context).primaryColor : Colors.white,
+                                color: isMe
+                                    ? Theme.of(context).primaryColor
+                                    : Colors.white,
                                 borderRadius: BorderRadius.only(
                                   topLeft: const Radius.circular(16),
                                   topRight: const Radius.circular(16),
@@ -303,7 +331,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.03),
+                                    color: Colors.black.withValues(alpha: 0.03),
                                     blurRadius: 4,
                                     offset: const Offset(0, 2),
                                   )
@@ -315,14 +343,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 children: [
                                   isImage
                                       ? ClipRRect(
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                           child: GestureDetector(
                                             onTap: () {
                                               Navigator.push(
                                                 context,
                                                 MaterialPageRoute(
-                                                  builder: (_) => FullScreenImageScreen(
-                                                    imageUrl: '${AppConstants.socketUrl}${msg['content']}',
+                                                  builder: (_) =>
+                                                      FullScreenImageScreen(
+                                                    imageUrl:
+                                                        '${AppConstants.socketUrl}${msg['content']}',
                                                   ),
                                                 ),
                                               );
@@ -330,20 +361,26 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                             child: Image.network(
                                               '${AppConstants.socketUrl}${msg['content']}',
                                               fit: BoxFit.cover,
-                                              loadingBuilder: (context, child, loadingProgress) {
-                                                if (loadingProgress == null) return child;
+                                              loadingBuilder: (context, child,
+                                                  loadingProgress) {
+                                                if (loadingProgress == null) {
+                                                  return child;
+                                                }
                                                 return const SizedBox(
                                                   width: 120,
                                                   height: 120,
                                                   child: Center(
-                                                    child: CircularProgressIndicator(
+                                                    child:
+                                                        CircularProgressIndicator(
                                                       color: Color(0xFF5C73FF),
                                                       strokeWidth: 2,
                                                     ),
                                                   ),
                                                 );
                                               },
-                                              errorBuilder: (context, error, stackTrace) => const Icon(
+                                              errorBuilder: (context, error,
+                                                      stackTrace) =>
+                                                  const Icon(
                                                 Icons.broken_image,
                                                 size: 50,
                                                 color: Colors.grey,
@@ -356,7 +393,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                           style: TextStyle(
                                             fontFamily: 'Cairo',
                                             fontSize: 14,
-                                            color: isMe ? Colors.white : const Color(0xFF1E293B),
+                                            color: isMe
+                                                ? Colors.white
+                                                : const Color(0xFF1E293B),
                                             fontWeight: FontWeight.w600,
                                             height: 1.4,
                                           ),
@@ -367,7 +406,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                     style: TextStyle(
                                       fontFamily: 'Cairo',
                                       fontSize: 9,
-                                      color: isMe ? Colors.white.withOpacity(0.7) : const Color(0xFF94A3B8),
+                                      color: isMe
+                                          ? Colors.white.withValues(alpha: 0.7)
+                                          : const Color(0xFF94A3B8),
                                     ),
                                   ),
                                 ],
@@ -429,13 +470,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   const Expanded(
                     child: Text(
                       'صورة جاهزة للإرسال',
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          color: Colors.grey,
+                          fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
               ),
             ),
-          
+
           // Input Field
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -443,7 +488,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
+                  color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 10,
                   offset: const Offset(0, -4),
                 )
@@ -453,7 +498,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.attach_file, color: Color(0xFF64748B)),
+                    icon:
+                        const Icon(Icons.attach_file, color: Color(0xFF64748B)),
                     onPressed: _sending ? null : _pickImage,
                   ),
                   Expanded(
@@ -465,11 +511,16 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       child: TextField(
                         controller: _messageController,
                         maxLines: null,
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+                        style:
+                            const TextStyle(fontFamily: 'Cairo', fontSize: 14),
                         decoration: const InputDecoration(
                           hintText: 'اكتب رسالتك هنا...',
-                          hintStyle: TextStyle(fontFamily: 'Cairo', color: Color(0xFF94A3B8), fontSize: 13),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          hintStyle: TextStyle(
+                              fontFamily: 'Cairo',
+                              color: Color(0xFF94A3B8),
+                              fontSize: 13),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
                           border: InputBorder.none,
                         ),
                       ),
@@ -488,7 +539,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2),
                             )
                           : const Icon(
                               Icons.send_rounded,

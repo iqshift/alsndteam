@@ -27,7 +27,7 @@ class OrderHistoryScreen extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF5C73FF).withOpacity(0.06),
+                        color: const Color(0xFF5C73FF).withValues(alpha: 0.06),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -39,7 +39,10 @@ class OrderHistoryScreen extends StatelessWidget {
                     const SizedBox(height: 20),
                     const Text(
                       'لا يوجد طلبات سابقة في السجل',
-                      style: TextStyle(color: Color(0xFF1E293B), fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                          color: Color(0xFF1E293B),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
                     const Text(
@@ -68,9 +71,12 @@ class OrderHistoryScreen extends StatelessWidget {
   Widget _buildOrderTile(Map<String, dynamic> order) {
     final status = order['status'] ?? '';
     final isDelivered = status == 'delivered';
-    final statusColor = isDelivered ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+    final statusColor =
+        isDelivered ? const Color(0xFF10B981) : const Color(0xFFEF4444);
     final statusText = isDelivered ? 'تم التوصيل' : 'ملغي';
-    final icon = isDelivered ? Icons.check_circle_outline_rounded : Icons.cancel_outlined;
+    final icon = isDelivered
+        ? Icons.check_circle_outline_rounded
+        : Icons.cancel_outlined;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -81,7 +87,7 @@ class OrderHistoryScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.08),
+                color: statusColor.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, color: statusColor, size: 22),
@@ -104,14 +110,14 @@ class OrderHistoryScreen extends StatelessWidget {
                     order['customerAddress'] ?? 'بدون عنوان',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style:
+                        const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    intl.DateFormat('yyyy-MM-dd HH:mm').format(
-                      DateTime.parse(order['createdAt']),
-                    ),
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    _formatOrderDate(order['createdAt']),
+                    style:
+                        const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
                   ),
                 ],
               ),
@@ -120,7 +126,8 @@ class OrderHistoryScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  PriceFormatter.formatWithCurrency(order['driverDeduction']),
+                  PriceFormatter.formatWithCurrency(
+                      order['deliveryPrice'] ?? order['driverDeduction']),
                   style: TextStyle(
                     fontFamily: 'Plus Jakarta Sans',
                     fontWeight: FontWeight.bold,
@@ -130,15 +137,20 @@ class OrderHistoryScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.08),
+                    color: statusColor.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: statusColor.withOpacity(0.12), width: 1),
+                    border: Border.all(
+                        color: statusColor.withValues(alpha: 0.12), width: 1),
                   ),
                   child: Text(
                     statusText,
-                    style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: statusColor,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -147,5 +159,11 @@ class OrderHistoryScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatOrderDate(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return 'غير متوفر';
+    return intl.DateFormat('yyyy-MM-dd HH:mm').format(parsed);
   }
 }

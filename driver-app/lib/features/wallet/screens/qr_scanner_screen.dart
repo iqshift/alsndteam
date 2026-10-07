@@ -24,7 +24,8 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       appBar: AppBar(
         title: const Text(
           'مسح كود البطاقة',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
+          style: TextStyle(
+              fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
         ),
         centerTitle: true,
         leading: IconButton(
@@ -84,7 +85,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             child: Center(
               child: CircleAvatar(
                 radius: 28,
-                backgroundColor: Colors.black.withOpacity(0.6),
+                backgroundColor: Colors.black.withValues(alpha: 0.6),
                 child: IconButton(
                   icon: const Icon(Icons.flash_on_rounded, color: Colors.white),
                   onPressed: () => _controller.toggleTorch(),

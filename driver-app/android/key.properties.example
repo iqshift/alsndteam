@@ -1,0 +1,6 @@
+# Copy to android/key.properties and use the SAME upload/signing key as the published driver app.
+# storeFile is relative to android/app (an absolute path also works).
+storeFile=path/to/published-driver-key.jks
+storePassword=REPLACE_ME
+keyAlias=REPLACE_ME
+keyPassword=REPLACE_ME

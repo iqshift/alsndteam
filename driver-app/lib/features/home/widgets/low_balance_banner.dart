@@ -60,19 +60,22 @@ class _LowBalanceBannerState extends State<LowBalanceBanner> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF59E0B).withOpacity(0.08),
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.2), width: 1.5),
+              border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                  width: 1.5),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B).withOpacity(0.12),
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 24),
+                  child: const Icon(Icons.warning_amber_rounded,
+                      color: Color(0xFFD97706), size: 24),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -92,7 +95,8 @@ class _LowBalanceBannerState extends State<LowBalanceBanner> {
                         balance <= 0
                             ? 'رصيدك الحالي ${PriceFormatter.formatWithCurrency(balance)} — لن تستلم طلبات جديدة حتى تشحن محفظتك'
                             : 'رصيدك الحالي ${PriceFormatter.formatWithCurrency(balance)} — ربما لن تصلك بعض الطلبات بسبب انخفاض رصيد محفظتك',
-                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF1E293B)),
+                        style: const TextStyle(
+                            fontSize: 11.5, color: Color(0xFF1E293B)),
                       ),
                     ],
                   ),
@@ -103,10 +107,15 @@ class _LowBalanceBannerState extends State<LowBalanceBanner> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFD97706),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     minimumSize: Size.zero,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    textStyle: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold),
                   ),
                   child: const Text('شحن'),
                 ),

@@ -66,5 +66,21 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>location</string>
+		<string>remote-notification</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يحتاج تطبيق السائق الوصول للموقع الجغرافي لتوجيه وإسناد الطلبات القريبة منك وتتبع المسار للمطعم والزبون.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>يحتاج تطبيق السائق إلى تتبع موقعك في الخلفية لإسناد الطلبات القريبة منك أثناء القيادة والعمل.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>يحتاج تطبيق السائق إلى تتبع موقعك في الخلفية لإسناد الطلبات القريبة منك أثناء القيادة والعمل.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>تستخدم الكاميرا لالتقاط صورة السائق ومسح رمز شحن المحفظة.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>يستخدم التطبيق الصور لاختيار صورة ملف السائق أو إرسال صورة للدعم.</string>
 </dict>
 </plist>

@@ -2,9 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/services/socket_service.dart';
 import 'package:driver_app/core/services/location_service.dart';
+import 'package:driver_app/core/services/notification_service.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
@@ -18,8 +20,9 @@ import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/features/home/screens/support_chat_screen.dart';
 import 'package:driver_app/core/services/update_service.dart';
 
-
-import 'package:driver_app/core/services/notification_service.dart';
+import 'package:driver_app/features/profile/screens/profile_screen.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:driver_app/core/services/new_order_sound_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -28,20 +31,40 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isAvailable = false;
+  bool _initializing = false;
+  bool _changingAvailability = false;
+  bool _syncingLocation = false;
+  String? _trackingError;
+  String? _notificationError;
+  late LocationService _locationService;
+  late SocketService _socketService;
+  Timer? _orderSyncTimer;
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   int _currentIndex = 0;
   String? _driverId;
   String? _driverName;
   String? _driverPhotoUrl;
   Timer? _locationPingTimer; // ← يُبقي الموقع محدثاً حتى عند الوقوف
+  StreamSubscription? _fcmSub;
+  StreamSubscription? _notificationTapSub;
+  StreamSubscription? _walletRewardSub;
+  StreamSubscription? _locationSub;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   int _unreadSupportMessagesCount = 0;
+  bool _isGovernorateSupported = true;
+  String? _unsupportedGovDriverTitle;
+  String? _unsupportedGovDriverSub;
+  bool _hasInternet = true;
 
   void _loadUnreadSupportCount() async {
     try {
       final apiService = context.read<ApiService>();
       final messages = await apiService.getSupportMessages();
-      final count = messages.where((m) => m['sender'] == 'admin' && m['isRead'] == false).length;
+      final count = messages
+          .where((m) => m['sender'] == 'admin' && m['isRead'] == false)
+          .length;
       if (mounted) {
         setState(() {
           _unreadSupportMessagesCount = count;
@@ -64,152 +87,386 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _locationService = context.read<LocationService>();
+    _socketService = context.read<SocketService>();
+    WidgetsBinding.instance.addObserver(this);
+    _orderSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _lifecycle == AppLifecycleState.resumed) {
+        context.read<OrderBloc>().add(OrderLoadMyOrders());
+      }
+    });
+    _initConnectivityWatcher();
     _initServices();
     context.read<OrderBloc>().add(OrderLoadMyOrders());
+
+    // الاستماع الفوري للإشعارات وتحديث القائمة تلقائياً دون سحب الشاشة
+    _fcmSub = NotificationService.onNotificationReceived.listen((msg) {
+      if (mounted) {
+        context.read<OrderBloc>().add(OrderLoadMyOrders());
+      }
+    });
+
+    _notificationTapSub = NotificationService.onNotificationTapped.listen(
+      _handleNotificationTap,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final initialTap = NotificationService.takeInitialNotificationTap();
+      if (initialTap != null) {
+        _handleNotificationTap(initialTap);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycle = state;
+    if (state == AppLifecycleState.resumed) {
+      if (_driverId != null) _socketService.connect(_driverId!);
+      context.read<OrderBloc>().add(OrderLoadMyOrders());
+      _initServices();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _fcmSub?.cancel();
+    _notificationTapSub?.cancel();
+    _walletRewardSub?.cancel();
+    _locationSub?.cancel();
+    _connectivitySub?.cancel();
     _locationPingTimer?.cancel();
-    try {
-      final socketService = context.read<SocketService>();
-      socketService.socket?.off('new_support_message', _onNewSupportMessage);
-    } catch (_) {}
+    _orderSyncTimer?.cancel();
+    _locationService.stopTracking();
+    _socketService.socket?.off('new_support_message', _onNewSupportMessage);
+    unawaited(NewOrderSoundService.instance.stopAll());
     super.dispose();
   }
 
-  void _initServices() async {
-    final apiService = context.read<ApiService>();
-    final socketService = context.read<SocketService>();
-    final locationService = context.read<LocationService>();
-
-    try {
-      final profile = await apiService.getProfile();
-      final isAvailable = profile['availabilityStatus'] == 'available';
-      setState(() {
-        _driverId = profile['id'];
-        _driverName = profile['name'];
-        _isAvailable = isAvailable;
-        final photoPath = profile['photo'];
-        if (photoPath != null && photoPath.isNotEmpty) {
-          _driverPhotoUrl = '${AppConstants.socketUrl}$photoPath';
-        }
-      });
-      // ← مزامنة حالة التوفر مع الـ BLoC فور تحميل الـ Profile
-      if (mounted) {
-        context.read<OrderBloc>().add(
-              OrderAvailabilityChanged(isAvailable: isAvailable),
-            );
+  void _handleNotificationTap(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final type = data['type']?.toString();
+    final hasOrderId = (data['orderId'] ?? data['id']) != null;
+    if (type == 'new_order' || hasOrderId) {
+      setState(() => _currentIndex = 0);
+      context.read<OrderBloc>().add(OrderLoadMyOrders());
+      if (_driverId != null) {
+        context.read<SocketService>().connect(_driverId!);
       }
-      socketService.connect(profile['id']);
-      _loadUnreadSupportCount();
-      socketService.socket?.on('new_support_message', _onNewSupportMessage);
+    }
+  }
 
-      // تهيئة ومزامنة الإشعارات - تمرير userId مباشرة لضمان التسجيل
-      final notificationService = NotificationService(apiService);
-      await notificationService.init(userId: profile['id'].toString());
-
-      // الاستماع لمكافآت المحفظة وعرض إشعار منبثق فوري
-      socketService.onWalletReward.listen((data) {
-        if (mounted) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (context) => PopScope(
-              canPop: false,
-              child: AlertDialog(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                title: const Row(
-                  children: [
-                    Icon(Icons.card_giftcard_rounded, color: Color(0xFFE11D48), size: 30),
-                    SizedBox(width: 10),
-                    Text(
-                      'مكافأة جديدة! 🎉',
-                      style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ],
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      data['message'] ?? 'مبروك لقد حصلت على مكافئه',
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'المبلغ المضاف:',
-                            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
-                          ),
-                          Text(
-                            '+${PriceFormatter.formatWithCurrency(data['amount'])}',
-                            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF047857)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                actions: [
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      context.read<WalletBloc>().add(WalletLoadBalance());
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFD81B60),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: const Text('شكراً لك', style: TextStyle(fontFamily: 'Cairo', color: Colors.white)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-      });
+  Future<void> _initConnectivityWatcher() async {
+    final connectivity = Connectivity();
+    try {
+      final result = await connectivity.checkConnectivity();
+      _applyConnectivityResult(result);
     } catch (_) {}
 
-    final hasPermission = await locationService.checkPermission();
-    if (hasPermission) {
-      // إرسال الموقع الحالي فوراً عند فتح التطبيق
+    _connectivitySub = connectivity.onConnectivityChanged.listen((result) {
+      final wasOffline = !_hasInternet;
+      _applyConnectivityResult(result);
+      if (wasOffline && _hasInternet && mounted) {
+        context.read<OrderBloc>().add(OrderLoadMyOrders());
+        context.read<WalletBloc>().add(WalletLoadBalance());
+        _initServices();
+      }
+    });
+  }
+
+  void _applyConnectivityResult(List<ConnectivityResult> result) {
+    final online = result.any((item) => item != ConnectivityResult.none);
+    if (mounted && online != _hasInternet) {
+      setState(() {
+        _hasInternet = online;
+      });
+    }
+  }
+
+  Future<void> _retryAfterNoInternet() async {
+    try {
+      final result = await Connectivity().checkConnectivity();
+      _applyConnectivityResult(result);
+    } catch (_) {}
+    if (!mounted) return;
+    context.read<OrderBloc>().add(OrderLoadMyOrders());
+    context.read<WalletBloc>().add(WalletLoadBalance());
+    _initServices();
+  }
+
+  void _initServices() async {
+    if (!mounted || _initializing || _changingAvailability) return;
+    _initializing = true;
+    try {
+      final apiService = context.read<ApiService>();
+      final socketService = context.read<SocketService>();
+
       try {
-        final currentPos = await locationService.getCurrentPosition();
-        if (currentPos != null) {
-          apiService.updateLocation(currentPos.latitude, currentPos.longitude);
-          socketService.updateLocation(currentPos.latitude, currentPos.longitude);
+        final profile = await apiService.getProfile();
+        if (!mounted || !apiService.isAuthenticated) return;
+        await apiService.saveCachedUser(profile);
+        if (!mounted) return;
+        final isAvailable = ['available', 'on_delivery']
+            .contains(profile['availabilityStatus']);
+        setState(() {
+          _driverId = profile['id'];
+          _driverName = profile['name'];
+          _isAvailable = isAvailable;
+          _isGovernorateSupported = profile['isGovernorateSupported'] ?? true;
+          _unsupportedGovDriverTitle = profile['unsupportedGovDriverTitle'];
+          _unsupportedGovDriverSub = profile['unsupportedGovDriverSub'];
+          final photoPath = profile['photo'];
+          if (photoPath != null && photoPath.isNotEmpty) {
+            _driverPhotoUrl = '${AppConstants.socketUrl}$photoPath';
+          }
+        });
+        // ← مزامنة حالة التوفر مع الـ BLoC فور تحميل الـ Profile
+        if (mounted) {
+          context.read<OrderBloc>().add(
+                OrderAvailabilityChanged(isAvailable: isAvailable),
+              );
         }
+        socketService.connect(profile['id']);
+        _loadUnreadSupportCount();
+        socketService.socket?.off('new_support_message', _onNewSupportMessage);
+        socketService.socket?.on('new_support_message', _onNewSupportMessage);
+
+        // تهيئة ومزامنة الإشعارات - تمرير userId مباشرة لضمان التسجيل
+        final notificationService = NotificationService(apiService);
+        final notificationReady =
+            await notificationService.init(userId: profile['id'].toString());
+        if (!mounted) return;
+        setState(() => _notificationError = notificationReady
+            ? null
+            : 'تنبيهات الطلبات غير جاهزة. تحقق من إعدادات Firebase والإشعارات.');
+
+        // الاستماع لمكافآت المحفظة وعرض إشعار منبثق فوري
+        if (!mounted) return;
+        await _walletRewardSub?.cancel();
+        _walletRewardSub = socketService.onWalletReward.listen((data) {
+          if (mounted) {
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (context) => PopScope(
+                canPop: false,
+                child: AlertDialog(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24)),
+                  title: const Row(
+                    children: [
+                      Icon(Icons.card_giftcard_rounded,
+                          color: Color(0xFFE11D48), size: 30),
+                      SizedBox(width: 10),
+                      Text(
+                        'مكافأة جديدة!',
+                        style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18),
+                      ),
+                    ],
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        data['message'] ?? 'مبروك لقد حصلت على مكافئه',
+                        style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'المبلغ المضاف:',
+                              style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF065F46)),
+                            ),
+                            Text(
+                              '+${PriceFormatter.formatWithCurrency(data['amount'])}',
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 18,
+                                  color: Color(0xFF047857)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        context.read<WalletBloc>().add(WalletLoadBalance());
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFD81B60),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('شكراً لك',
+                          style: TextStyle(
+                              fontFamily: 'Cairo', color: Colors.white)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+        });
       } catch (_) {}
 
-      // ─── Ping دوري كل 5 دقائق حتى عند الوقوف ───
-      // يضمن أن السائق يظل مؤهلاً لاستلام الطلبات حتى لو لم يتحرك
-      _locationPingTimer = Timer.periodic(const Duration(minutes: 5), (_) async {
-        try {
-          final pos = await locationService.getCurrentPosition();
-          if (pos != null) {
-            apiService.updateLocation(pos.latitude, pos.longitude);
-            socketService.updateLocation(pos.latitude, pos.longitude);
-          }
-        } catch (_) {}
-      });
+      if (mounted) await _syncTracking();
+    } finally {
+      _initializing = false;
+    }
+  }
 
-      // بدء الاستماع للتحديثات المستمرة عند الحركة
-      locationService.startTracking();
-      locationService.onLocationUpdate.listen((position) {
-        apiService.updateLocation(position.latitude, position.longitude);
-      });
+  bool get _hasActiveOrder {
+    final state = context.read<OrderBloc>().state;
+    return state is OrderActive && state.activeOrders.isNotEmpty;
+  }
+
+  Future<void> _sendCurrentLocation() async {
+    if (_syncingLocation || !mounted || (!_isAvailable && !_hasActiveOrder)) {
+      return;
+    }
+    _syncingLocation = true;
+    final api = context.read<ApiService>();
+    try {
+      final position = await _locationService.getCurrentPosition();
+      if (!mounted ||
+          !api.isAuthenticated ||
+          (!_isAvailable && !_hasActiveOrder)) {
+        return;
+      }
+      if (position == null) throw StateError('location unavailable');
+      await api.updateLocation(position.latitude, position.longitude);
+      if (mounted) setState(() => _trackingError = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _trackingError =
+            'تعذر تحديث موقعك؛ تحقق من الإنترنت وGPS وصلاحية الموقع.');
+      }
+    } finally {
+      _syncingLocation = false;
+    }
+  }
+
+  Future<void> _syncTracking() async {
+    if (!mounted) return;
+    if (!_isAvailable && !_hasActiveOrder) {
+      _locationPingTimer?.cancel();
+      _locationPingTimer = null;
+      await _locationSub?.cancel();
+      _locationSub = null;
+      _locationService.stopTracking();
+      return;
+    }
+    _locationPingTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) {
+        unawaited(_sendCurrentLocation());
+        if (!_locationService.isTracking &&
+            _lifecycle == AppLifecycleState.resumed) {
+          unawaited(_syncTracking());
+        }
+      }
+    });
+    _locationSub ??= _locationService.onLocationUpdate.listen((position) {
+      if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+      if (_socketService.isConnected) {
+        _socketService.updateLocation(position.latitude, position.longitude);
+      } else {
+        // HTTP heartbeat also works when the socket transport is unavailable.
+        unawaited(_sendCurrentLocation());
+      }
+    }, onError: (Object error) {
+      if (mounted) {
+        setState(() => _trackingError =
+            'توقف تتبع الموقع؛ فعّل GPS وصلاحية الموقع ثم أعد المحاولة.');
+      }
+    });
+    try {
+      if (!await _locationService.startTracking()) {
+        throw StateError('location permission');
+      }
+      await _sendCurrentLocation();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _trackingError =
+            'تتبع الموقع غير متاح. افتح إعدادات الموقع والصلاحيات.');
+      }
+    }
+  }
+
+  Future<void> _changeAvailability(bool value) async {
+    if (_changingAvailability || _initializing || _hasActiveOrder) return;
+    setState(() => _changingAvailability = true);
+    final api = context.read<ApiService>();
+    final orders = context.read<OrderBloc>();
+    try {
+      if (value) {
+        if (!await NotificationService(api).init(userId: _driverId)) {
+          throw StateError('تنبيهات الطلبات غير جاهزة');
+        }
+        final balance = await api.getBalance();
+        if ((double.tryParse(balance['balance'].toString()) ?? 0) <= 0) {
+          throw StateError('يرجى شحن المحفظة قبل فتح فترة العمل');
+        }
+        if (!await NotificationService.requestPermissionExplicitly()) {
+          throw StateError('فعّل الإشعارات لاستقبال تنبيهات الطلبات');
+        }
+        final position = await _locationService.getCurrentPosition();
+        if (position == null) {
+          throw StateError('فعّل GPS وصلاحية الموقع قبل فتح فترة العمل');
+        }
+        await api.updateLocation(position.latitude, position.longitude);
+        if (!mounted) return;
+        if (!await _locationService.startTracking()) {
+          throw StateError('تعذر تشغيل تتبع الموقع');
+        }
+      }
+      if (!mounted || !api.isAuthenticated) return;
+      await api.updateAvailability(value ? 'available' : 'offline');
+      if (!mounted) return;
+      setState(() => _isAvailable = value);
+      orders.add(OrderAvailabilityChanged(isAvailable: value));
+    } catch (_) {
+      // Keep the last confirmed state, then reconcile ambiguous network failures.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+          value
+              ? 'تعذر فتح فترة العمل. تحقق من الرصيد والإنترنت وصلاحيات الموقع والإشعارات.'
+              : 'لم يتم تأكيد إغلاق فترة العمل؛ قد تبقى متاحاً على الخادم. أعد المحاولة.',
+        )));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _changingAvailability = false);
+        await _syncTracking();
+        _initServices();
+      }
     }
   }
 
@@ -235,7 +492,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (state is AuthError) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(state.message)));
+        }
         if (state is AuthUnauthenticated) {
+          context.read<OrderBloc>().add(OrderSessionReset());
+          context.read<WalletBloc>().add(WalletSessionReset());
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -249,20 +512,34 @@ class _HomeScreenState extends State<HomeScreen> {
           centerTitle: false,
           title: Row(
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Theme.of(context).primaryColor.withOpacity(0.2), width: 1.5),
-                ),
-                child: CircleAvatar(
-                  radius: 20,
-                  backgroundColor: Colors.white,
-                  backgroundImage: _driverPhotoUrl != null
-                      ? NetworkImage(_driverPhotoUrl!)
-                      : null,
-                  child: _driverPhotoUrl == null
-                      ? const Icon(Icons.person_rounded, size: 20, color: Color(0xFF94A3B8))
-                      : null,
+              GestureDetector(
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  );
+                  _initServices();
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: Theme.of(context)
+                            .primaryColor
+                            .withValues(alpha: 0.2),
+                        width: 1.5),
+                  ),
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: Colors.white,
+                    backgroundImage: _driverPhotoUrl != null
+                        ? NetworkImage(_driverPhotoUrl!)
+                        : null,
+                    child: _driverPhotoUrl == null
+                        ? const Icon(Icons.person_rounded,
+                            size: 20, color: Color(0xFF94A3B8))
+                        : null,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -271,7 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'مرحباً بك شريكنا المتميز 👋',
+                    'مرحباً بك شريكنا المتميز',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 10,
@@ -297,7 +574,8 @@ class _HomeScreenState extends State<HomeScreen> {
               isLabelVisible: _unreadSupportMessagesCount > 0,
               backgroundColor: const Color(0xFFEF4444),
               child: IconButton(
-                icon: Icon(Icons.support_agent_rounded, color: Theme.of(context).primaryColor),
+                icon: Icon(Icons.support_agent_rounded,
+                    color: Theme.of(context).primaryColor),
                 tooltip: 'الدعم الفني',
                 onPressed: _contactSupport,
               ),
@@ -305,6 +583,11 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
               onPressed: () {
+                if (_hasActiveOrder) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('أكمل الطلب الحالي قبل تسجيل الخروج')));
+                  return;
+                }
                 context.read<AuthBloc>().add(AuthLogoutRequested());
               },
             ),
@@ -322,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: BoxDecoration(
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 20,
                 offset: const Offset(0, -4),
               ),
@@ -333,8 +616,10 @@ class _HomeScreenState extends State<HomeScreen> {
             backgroundColor: Colors.white,
             selectedItemColor: Theme.of(context).primaryColor,
             unselectedItemColor: const Color(0xFF94A3B8),
-            selectedLabelStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
-            unselectedLabelStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
+            selectedLabelStyle: const TextStyle(
+                fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
+            unselectedLabelStyle: const TextStyle(
+                fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
             currentIndex: _currentIndex,
             onTap: (index) => setState(() => _currentIndex = index),
             items: const [
@@ -375,7 +660,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }
-          if (state.lastUpdatedStatus == 'delivered') {
+          if (state.lastUpdatedStatus == 'delivered' ||
+              state.lastUpdatedStatus == 'cancelled') {
+            _initServices();
             context.read<WalletBloc>().add(WalletLoadBalance());
             // ─── إجبار السائق على فحص التحديث فور إتمام التوصيل ───
             UpdateService.checkAndPromptUpdate(context, hasActiveOrder: false);
@@ -384,6 +671,9 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       builder: (context, state) {
         if (state is OrderLoading) {
+          if (!_hasInternet) {
+            return _buildNoInternetView();
+          }
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -399,6 +689,38 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (state.isBusy) const LinearProgressIndicator(),
+                  if (state.isStale)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                          'تفاصيل محفوظة من آخر اتصال. اسحب للتحديث قبل تغيير حالة الطلب.',
+                          style: TextStyle(color: Colors.orange)),
+                    ),
+                  if (_trackingError != null) ...[
+                    Text(_trackingError!,
+                        style: const TextStyle(color: Colors.red)),
+                    TextButton(
+                        onPressed: () async {
+                          await Geolocator.openLocationSettings();
+                        },
+                        child: const Text('إعدادات الموقع')),
+                    TextButton(
+                        onPressed: () async {
+                          await Geolocator.openAppSettings();
+                        },
+                        child: const Text('صلاحيات التطبيق')),
+                  ],
+                  if (_notificationError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_notificationError!,
+                          style: const TextStyle(color: Colors.red)),
+                    ),
+                  if (!_hasInternet) ...[
+                    _buildNoInternetBanner(),
+                    const SizedBox(height: 14),
+                  ],
                   // Low Balance Banner
                   LowBalanceBanner(
                     onTapRecharge: () => setState(() => _currentIndex = 1),
@@ -408,7 +730,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   // Availability Toggle Widget
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 16),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -418,12 +741,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 width: 10,
                                 height: 10,
                                 decoration: BoxDecoration(
-                                  color: _isAvailable ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                                  color: _isAvailable
+                                      ? const Color(0xFF10B981)
+                                      : const Color(0xFF94A3B8),
                                   shape: BoxShape.circle,
                                   boxShadow: _isAvailable
                                       ? [
                                           BoxShadow(
-                                            color: const Color(0xFF10B981).withOpacity(0.4),
+                                            color: const Color(0xFF10B981)
+                                                .withValues(alpha: 0.4),
                                             blurRadius: 8,
                                             spreadRadius: 2,
                                           )
@@ -433,7 +759,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                _isAvailable ? 'متاح لاستلام الطلبات' : 'غير متوفر للعمل',
+                                state.activeOrders.isNotEmpty
+                                    ? 'طلب قيد التوصيل'
+                                    : _isAvailable
+                                        ? 'متاح لاستلام الطلبات'
+                                        : 'غير متوفر للعمل',
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -444,18 +774,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           Switch(
                             value: _isAvailable,
-                            activeColor: const Color(0xFF10B981),
-                            activeTrackColor: const Color(0xFF10B981).withOpacity(0.2),
-                            onChanged: (value) {
-                              setState(() => _isAvailable = value);
-                              // إخبار الـ BLoC لمسح الطلبات المعلقة فوراً عند الإطفاء
-                              context.read<OrderBloc>().add(
-                                    OrderAvailabilityChanged(isAvailable: value),
-                                  );
-                              context.read<ApiService>().updateAvailability(
-                                    value ? 'available' : 'offline',
-                                  );
-                            },
+                            activeThumbColor: const Color(0xFF10B981),
+                            activeTrackColor:
+                                const Color(0xFF10B981).withValues(alpha: 0.2),
+                            onChanged: _changingAvailability ||
+                                    _initializing ||
+                                    state.activeOrders.isNotEmpty
+                                ? null
+                                : _changeAvailability,
                           ),
                         ],
                       ),
@@ -464,7 +790,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 20),
 
                   // Pending Broadcast Cards (الطلبات الواردة المتعددة)
-                  if (state.pendingBroadcasts.isNotEmpty && state.activeOrder == null) ...[
+                  if (state.pendingBroadcasts.isNotEmpty &&
+                      state.activeOrder == null) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
@@ -482,6 +809,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       return PendingOrderCard(
                         key: ValueKey(order['orderId']),
                         order: order,
+                        enabled: !state.isStale && !state.isBusy,
                         onAccept: () {
                           context.read<OrderBloc>().add(
                                 OrderAcceptRequested(orderId: order['orderId']),
@@ -493,7 +821,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               );
                         },
                       );
-                    }).toList(),
+                    }),
                     const SizedBox(height: 10),
                   ],
 
@@ -511,7 +839,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    OrderCard(order: state.activeOrder!),
+                    ...state.activeOrders.map((order) => OrderCard(
+                          order: order,
+                          canUpdate: !state.isStale && !state.isBusy,
+                        )),
                   ] else if (state.pendingBroadcasts.isEmpty) ...[
                     Center(
                       child: Padding(
@@ -522,30 +853,45 @@ class _HomeScreenState extends State<HomeScreen> {
                             Container(
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).primaryColor.withOpacity(0.08),
+                                color: Theme.of(context)
+                                    .primaryColor
+                                    .withValues(alpha: 0.08),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                Icons.two_wheeler_rounded,
+                                _isGovernorateSupported
+                                    ? Icons.two_wheeler_rounded
+                                    : Icons.location_off_rounded,
                                 size: 64,
                                 color: Theme.of(context).primaryColor,
                               ),
                             ),
                             const SizedBox(height: 20),
-                            const Text(
-                              'لا يوجد طلب نشط حالياً',
-                              style: TextStyle(
+                            Text(
+                              _isGovernorateSupported
+                                  ? 'لا يوجد طلب نشط حالياً'
+                                  : (_unsupportedGovDriverTitle ??
+                                      'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
                                 color: Color(0xFF1E293B),
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
+                                fontFamily: 'Cairo',
                               ),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'قم بتفعيل حالة التوفر لتلقي الطلبات الجديدة فوراً',
-                              style: TextStyle(
+                            Text(
+                              _isGovernorateSupported
+                                  ? 'قم بتفعيل حالة التوفر لتلقي الطلبات الجديدة فوراً'
+                                  : (_unsupportedGovDriverSub ??
+                                      'حسابك نشط وجاهز. فور إطلاق خدمة التوصيل في منطقتك ستتمكن من استلام الطلبات مباشرة.'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
                                 color: Color(0xFF94A3B8),
                                 fontSize: 12,
+                                height: 1.5,
+                                fontFamily: 'Cairo',
                               ),
                             ),
                           ],
@@ -559,9 +905,161 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        return const Center(child: Text('خطأ في تحميل البيانات'));
+        if (state is OrderError &&
+            (state.message == noInternetMessage || !_hasInternet)) {
+          return _buildNoInternetView();
+        }
+
+        if (state is OrderError) {
+          return _buildErrorView(state.message);
+        }
+
+        return _buildErrorView('خطأ في تحميل البيانات');
       },
     );
   }
-}
 
+  Widget _buildNoInternetBanner() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(16),
+        border:
+            Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: Color(0xFFD97706)),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'لا يوجد اتصال بالإنترنت',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF92400E),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _retryAfterNoInternet,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('تحديث'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoInternetView() {
+    return RefreshIndicator(
+      onRefresh: _retryAfterNoInternet,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        children: [
+          SizedBox(height: MediaQuery.of(context).size.height * 0.18),
+          Center(
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(26),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.wifi_off_rounded,
+                    size: 68,
+                    color: Color(0xFFEF4444),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const Text(
+                  'لا يوجد اتصال بالإنترنت',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تحقق من الشبكة ثم اضغط تحديث لإعادة تحميل الطلبات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    height: 1.6,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                ElevatedButton.icon(
+                  onPressed: _retryAfterNoInternet,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text(
+                    'تحديث',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 13,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorView(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 58,
+              color: Color(0xFFEF4444),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1E293B),
+              ),
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _retryAfterNoInternet,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('تحديث'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

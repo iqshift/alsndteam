@@ -28,10 +28,12 @@ class _OtpScreenState extends State<OtpScreen> {
             setState(() => _otpSent = true);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('تم إرسال رمز التحقق بنجاح', style: TextStyle(fontFamily: 'Cairo')),
+                content: const Text('تم إرسال رمز التحقق بنجاح',
+                    style: TextStyle(fontFamily: 'Cairo')),
                 backgroundColor: const Color(0xFF10B981),
                 behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             );
           } else if (state is AuthAuthenticated) {
@@ -43,10 +45,12 @@ class _OtpScreenState extends State<OtpScreen> {
           } else if (state is AuthError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message, style: const TextStyle(fontFamily: 'Cairo')),
+                content: Text(state.message,
+                    style: const TextStyle(fontFamily: 'Cairo')),
                 backgroundColor: const Color(0xFFEF4444),
                 behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             );
           }
@@ -64,7 +68,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF5C73FF).withOpacity(0.06),
+                        color: const Color(0xFF5C73FF).withValues(alpha: 0.06),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -94,7 +98,6 @@ class _OtpScreenState extends State<OtpScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
-
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -107,7 +110,8 @@ class _OtpScreenState extends State<OtpScreen> {
                               keyboardType: TextInputType.phone,
                               decoration: const InputDecoration(
                                 labelText: 'رقم الهاتف',
-                                prefixIcon: Icon(Icons.phone_iphone_rounded, color: Color(0xFF64748B)),
+                                prefixIcon: Icon(Icons.phone_iphone_rounded,
+                                    color: Color(0xFF64748B)),
                               ),
                             ),
                             const SizedBox(height: 24),
@@ -118,12 +122,21 @@ class _OtpScreenState extends State<OtpScreen> {
                                       ? null
                                       : () {
                                           if (_phoneController.text.isEmpty) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
                                               SnackBar(
-                                                content: const Text('يرجى إدخال رقم الهاتف أولاً', style: TextStyle(fontFamily: 'Cairo')),
-                                                backgroundColor: const Color(0xFFEF4444),
-                                                behavior: SnackBarBehavior.floating,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                                content: const Text(
+                                                    'يرجى إدخال رقم الهاتف أولاً',
+                                                    style: TextStyle(
+                                                        fontFamily: 'Cairo')),
+                                                backgroundColor:
+                                                    const Color(0xFFEF4444),
+                                                behavior:
+                                                    SnackBarBehavior.floating,
+                                                shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            12)),
                                               ),
                                             );
                                             return;
@@ -135,14 +148,17 @@ class _OtpScreenState extends State<OtpScreen> {
                                               );
                                         },
                                   style: ElevatedButton.styleFrom(
-                                    shadowColor: const Color(0xFF5C73FF).withOpacity(0.3),
+                                    shadowColor: const Color(0xFF5C73FF)
+                                        .withValues(alpha: 0.3),
                                     elevation: 8,
                                   ),
                                   child: state is AuthLoading
                                       ? const SizedBox(
                                           width: 24,
                                           height: 24,
-                                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                          child: CircularProgressIndicator(
+                                              color: Colors.white,
+                                              strokeWidth: 2.5),
                                         )
                                       : const Text('إرسال رمز التحقق'),
                                 );
@@ -152,7 +168,10 @@ class _OtpScreenState extends State<OtpScreen> {
                             Text(
                               'تم إرسال رمز التحقق في رسالة نصية إلى:\n${_phoneController.text}',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B), fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF1E293B),
+                                  fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 24),
                             TextField(
@@ -180,12 +199,21 @@ class _OtpScreenState extends State<OtpScreen> {
                                       ? null
                                       : () {
                                           if (_otpController.text.length < 4) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
                                               SnackBar(
-                                                content: const Text('يرجى إدخال رمز تحقق صالح', style: TextStyle(fontFamily: 'Cairo')),
-                                                backgroundColor: const Color(0xFFEF4444),
-                                                behavior: SnackBarBehavior.floating,
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                                content: const Text(
+                                                    'يرجى إدخال رمز تحقق صالح',
+                                                    style: TextStyle(
+                                                        fontFamily: 'Cairo')),
+                                                backgroundColor:
+                                                    const Color(0xFFEF4444),
+                                                behavior:
+                                                    SnackBarBehavior.floating,
+                                                shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            12)),
                                               ),
                                             );
                                             return;
@@ -199,14 +227,17 @@ class _OtpScreenState extends State<OtpScreen> {
                                         },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: const Color(0xFF10B981),
-                                    shadowColor: const Color(0xFF10B981).withOpacity(0.3),
+                                    shadowColor: const Color(0xFF10B981)
+                                        .withValues(alpha: 0.3),
                                     elevation: 8,
                                   ),
                                   child: state is AuthLoading
                                       ? const SizedBox(
                                           width: 24,
                                           height: 24,
-                                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                          child: CircularProgressIndicator(
+                                              color: Colors.white,
+                                              strokeWidth: 2.5),
                                         )
                                       : const Text('تأكيد وتسجيل الدخول'),
                                 );

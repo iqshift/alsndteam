@@ -31,12 +31,33 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
         });
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('خطأ في اختيار الصورة: $e', style: const TextStyle(fontFamily: 'Cairo')),
-          backgroundColor: const Color(0xFFEF4444),
-        ),
-      );
+      if (source == ImageSource.camera) {
+        try {
+          final galleryFile = await _picker.pickImage(
+            source: ImageSource.gallery,
+            maxWidth: 500,
+            maxHeight: 500,
+            imageQuality: 80,
+          );
+          if (galleryFile != null) {
+            setState(() {
+              _imageFile = File(galleryFile.path);
+            });
+            return;
+          }
+        } catch (_) {}
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'تعذر فتح الكاميرا أو منح الصلاحية. يمكنك اختيار صورة من المعرض.',
+                style: TextStyle(fontFamily: 'Cairo')),
+            backgroundColor: Color(0xFFEF4444),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
@@ -58,7 +79,8 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('فشل في رفع الصورة: $e', style: const TextStyle(fontFamily: 'Cairo')),
+            content: Text('فشل في رفع الصورة: $e',
+                style: const TextStyle(fontFamily: 'Cairo')),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
           ),
@@ -128,10 +150,14 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: Colors.white,
-                        border: Border.all(color: const Color(0xFF5C73FF).withOpacity(0.15), width: 4),
+                        border: Border.all(
+                            color:
+                                const Color(0xFF5C73FF).withValues(alpha: 0.15),
+                            width: 4),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF5C73FF).withOpacity(0.08),
+                            color:
+                                const Color(0xFF5C73FF).withValues(alpha: 0.08),
                             blurRadius: 20,
                             offset: const Offset(0, 10),
                           )
@@ -179,7 +205,7 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
                 ElevatedButton(
                   onPressed: _uploading ? null : _uploadAndProceed,
                   style: ElevatedButton.styleFrom(
-                    shadowColor: const Color(0xFF5C73FF).withOpacity(0.3),
+                    shadowColor: const Color(0xFF5C73FF).withValues(alpha: 0.3),
                     elevation: 8,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
@@ -187,7 +213,8 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
                       ? const SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2.5),
                         )
                       : const Text(
                           'تأكيد الصورة والاستمرار',
@@ -240,12 +267,15 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF5C73FF).withOpacity(0.08),
+                    color: const Color(0xFF5C73FF).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: Color(0xFF5C73FF)),
+                  child: const Icon(Icons.camera_alt_rounded,
+                      color: Color(0xFF5C73FF)),
                 ),
-                title: const Text('التقاط صورة بالكاميرا', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
+                title: const Text('التقاط صورة بالكاميرا',
+                    style: TextStyle(
+                        fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
                 onTap: () {
                   Navigator.pop(context);
                   _pickImage(ImageSource.camera);
@@ -256,12 +286,15 @@ class _UploadPhotoScreenState extends State<UploadPhotoScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withOpacity(0.08),
+                    color: const Color(0xFF10B981).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFF10B981)),
+                  child: const Icon(Icons.photo_library_rounded,
+                      color: Color(0xFF10B981)),
                 ),
-                title: const Text('اختيار من معرض الصور', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
+                title: const Text('اختيار من معرض الصور',
+                    style: TextStyle(
+                        fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
                 onTap: () {
                   Navigator.pop(context);
                   _pickImage(ImageSource.gallery);

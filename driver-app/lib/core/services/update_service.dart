@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:open_file/open_file.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:driver_app/core/config/constants.dart';
@@ -11,8 +11,8 @@ class UpdateService {
 
   /// مقارنة نسختين بصيغة X.Y.Z
   static int compareVersions(String v1, String v2) {
-    final a = v1.split('.').map(int.parse).toList();
-    final b = v2.split('.').map(int.parse).toList();
+    final a = _versionParts(v1);
+    final b = _versionParts(v2);
     for (int i = 0; i < 3; i++) {
       final ai = i < a.length ? a[i] : 0;
       final bi = i < b.length ? b[i] : 0;
@@ -20,6 +20,14 @@ class UpdateService {
       if (ai > bi) return 1;
     }
     return 0;
+  }
+
+  static List<int> _versionParts(String value) {
+    return value
+        .split('.')
+        .map((part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')))
+        .map((part) => part ?? 0)
+        .toList();
   }
 
   /// جلب بيانات النسخة من السيرفر
@@ -36,58 +44,22 @@ class UpdateService {
   }
 
   /// التحقق من وجود تحديث ثم عرض نافذة التحديث إذا لزم
-  static Future<void> checkAndPromptUpdate(BuildContext context, {bool hasActiveOrder = false}) async {
+  static Future<void> checkAndPromptUpdate(BuildContext context,
+      {bool hasActiveOrder = false}) async {
     // إذا كان السائق لديه طلب قيد التوصيل، نتخطي الفحص فوراً حتى ينهي الطلب
     if (hasActiveOrder) return;
 
-    while (true) {
+    var forceRetryCount = 0;
+    while (forceRetryCount < 3) {
       final data = await checkUpdate();
-      
-      // إذا انقطع الإنترنت أو توقف السيرفر وكان التحديث إجبارياً
       if (data == null) {
-        if (!context.mounted) return;
-        
-        // عرض نافذة تفيد بفشل الاتصال وتجبر السائق على إعادة المحاولة
-        final retry = await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => WillPopScope(
-            onWillPop: () async => false,
-            child: AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: const Row(
-                children: [
-                  Icon(Icons.wifi_off_rounded, color: Color(0xFFEF4444)),
-                  SizedBox(width: 10),
-                  Text('خطأ في الاتصال', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 18)),
-                ],
-              ),
-              content: const Text(
-                'يتطلب التطبيق اتصالاً نشطاً بالإنترنت للتحقق من النسخة وتحديثات النظام الأساسية للاستمرار.',
-                style: TextStyle(fontFamily: 'Cairo', fontSize: 14),
-              ),
-              actions: [
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD81B60),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: const Text('إعادة المحاولة', style: TextStyle(fontFamily: 'Cairo', color: Colors.white)),
-                ),
-              ],
-            ),
-          ),
-        );
-        
-        if (retry != true) return;
-        continue; // إعادة المحاولة مجدداً
+        return;
       }
 
       final minRequired = data['minRequiredVersion']?.toString() ?? '1.0.0';
-      final current = AppConstants.currentAppVersion;
-      final downloadUrl = data['downloadUrl']?.toString() ??
-          AppConstants.apkDownloadUrl;
+      const current = AppConstants.currentAppVersion;
+      final downloadUrl =
+          data['downloadUrl']?.toString() ?? AppConstants.apkDownloadUrl;
       final message = data['updateMessage']?.toString() ??
           'يرجى تحديث التطبيق للاستمرار في العمل';
       final forceUpdate = data['forceUpdate'] == true;
@@ -106,9 +78,10 @@ class UpdateService {
           forceUpdate: forceUpdate,
         ),
       );
-      
+
       // إذا كان التحديث إجبارياً، لا نخرج من الحلقة التكرارية حتى يقوم بالتثبيت أو إغلاق التطبيق
       if (forceUpdate) {
+        forceRetryCount++;
         await Future.delayed(const Duration(seconds: 1));
         continue;
       }
@@ -188,7 +161,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       await Future.delayed(const Duration(milliseconds: 500));
 
       // ─── فتح نافذة التثبيت الرسمية من Android ───
-      final result = await OpenFile.open(savePath);
+      final result = await OpenFilex.open(savePath);
       if (result.type != ResultType.done) {
         setState(() {
           _error = 'فشل فتح ملف التثبيت: ${result.message}';
@@ -206,8 +179,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async => !widget.forceUpdate,
+    return PopScope(
+      canPop: !widget.forceUpdate,
       child: Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
@@ -317,7 +290,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text(
                       'لاحقاً',
-                      style: TextStyle(fontFamily: 'Cairo', color: Color(0xFF64748B)),
+                      style: TextStyle(
+                          fontFamily: 'Cairo', color: Color(0xFF64748B)),
                     ),
                   ),
                 ],

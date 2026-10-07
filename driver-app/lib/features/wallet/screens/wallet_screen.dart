@@ -36,7 +36,8 @@ class _WalletScreenState extends State<WalletScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('إذن الكاميرا مطلوب لمسح الـ QR code', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text('إذن الكاميرا مطلوب لمسح الـ QR code',
+              style: TextStyle(fontFamily: 'Cairo')),
           backgroundColor: Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
         ),
@@ -59,20 +60,24 @@ class _WalletScreenState extends State<WalletScreen> {
           if (state is WalletRechargeSuccess) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('تم شحن الرصيد بنجاح', style: TextStyle(fontFamily: 'Cairo')),
+                content: const Text('تم شحن الرصيد بنجاح',
+                    style: TextStyle(fontFamily: 'Cairo')),
                 backgroundColor: const Color(0xFF10B981),
                 behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             );
             _codeController.clear();
           } else if (state is WalletError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message, style: const TextStyle(fontFamily: 'Cairo')),
+                content: Text(state.message,
+                    style: const TextStyle(fontFamily: 'Cairo')),
                 backgroundColor: const Color(0xFFEF4444),
                 behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             );
           }
@@ -105,7 +110,9 @@ class _WalletScreenState extends State<WalletScreen> {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          Theme.of(context).primaryColor.withOpacity(0.85),
+                          Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.85),
                           Theme.of(context).primaryColor,
                         ],
                         begin: Alignment.topLeft,
@@ -114,7 +121,9 @@ class _WalletScreenState extends State<WalletScreen> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: Theme.of(context).primaryColor.withOpacity(0.3),
+                          color: Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.3),
                           blurRadius: 20,
                           offset: const Offset(0, 10),
                         )
@@ -168,7 +177,7 @@ class _WalletScreenState extends State<WalletScreen> {
                             hintText: 'أدخل كود الشحن المكون من 12 رقماً',
                             suffixIcon: IconButton(
                               icon: Icon(
-                                Icons.qr_code_scanner_rounded, 
+                                Icons.qr_code_scanner_rounded,
                                 color: Theme.of(context).primaryColor,
                                 size: 26,
                               ),
@@ -189,7 +198,8 @@ class _WalletScreenState extends State<WalletScreen> {
                           }
                         },
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 16),
                           backgroundColor: Theme.of(context).primaryColor,
                         ),
                         child: const Text('تعبئة'),
@@ -220,7 +230,9 @@ class _WalletScreenState extends State<WalletScreen> {
                             Container(
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).primaryColor.withOpacity(0.06),
+                                color: Theme.of(context)
+                                    .primaryColor
+                                    .withValues(alpha: 0.06),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
@@ -232,7 +244,9 @@ class _WalletScreenState extends State<WalletScreen> {
                             const SizedBox(height: 16),
                             const Text(
                               'لا توجد معاملات بعد',
-                              style: TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  color: Color(0xFF94A3B8),
+                                  fontWeight: FontWeight.bold),
                             ),
                           ],
                         ),
@@ -263,7 +277,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444).withOpacity(0.1),
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -291,12 +305,15 @@ class _WalletScreenState extends State<WalletScreen> {
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text(
                         'إعادة المحاولة',
-                        style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).primaryColor,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ],
@@ -313,8 +330,11 @@ class _WalletScreenState extends State<WalletScreen> {
 
   Widget _buildTransactionTile(Map<String, dynamic> tx) {
     final isRecharge = tx['type'] == 'recharge';
-    final color = isRecharge ? const Color(0xFF10B981) : const Color(0xFFEF4444);
-    final icon = isRecharge ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded;
+    final color =
+        isRecharge ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+    final icon = isRecharge
+        ? Icons.add_circle_outline_rounded
+        : Icons.remove_circle_outline_rounded;
     final label = isRecharge ? 'شحن رصيد' : 'خصم عمولة';
     final txId = tx['id']?.toString() ?? '';
     final isExpanded = _expandedTxIds.contains(txId);
@@ -345,7 +365,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: color.withOpacity(0.08),
+                      color: color.withValues(alpha: 0.08),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(icon, color: color, size: 22),
@@ -365,10 +385,9 @@ class _WalletScreenState extends State<WalletScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          intl.DateFormat('yyyy-MM-dd HH:mm').format(
-                            DateTime.parse(tx['createdAt']),
-                          ),
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                          _formatTransactionDate(tx['createdAt']),
+                          style: const TextStyle(
+                              fontSize: 11, color: Color(0xFF94A3B8)),
                         ),
                       ],
                     ),
@@ -385,11 +404,12 @@ class _WalletScreenState extends State<WalletScreen> {
                           color: color,
                         ),
                       ),
-                      if (isRecharge) ...[
+                      if (tx['balanceAfter'] != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           'الرصيد: ${PriceFormatter.formatWithCurrency(tx['balanceAfter'])}',
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          style: const TextStyle(
+                              fontSize: 11, color: Color(0xFF64748B)),
                         ),
                       ],
                     ],
@@ -397,7 +417,8 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               ),
               if (isExpanded && order != null) ...[
-                const Divider(height: 20, thickness: 1, color: Color(0xFFE2E8F0)),
+                const Divider(
+                    height: 20, thickness: 1, color: Color(0xFFE2E8F0)),
                 Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 4),
                   child: Column(
@@ -405,7 +426,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     children: [
                       _buildDetailRow(
                         'رقم الطلب:',
-                        '#${order['orderNumber'] ?? order['id'].toString().substring(0, 8)}',
+                        '#${order['orderNumber'] ?? _shortOrderId(order['id'])}',
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
@@ -415,17 +436,20 @@ class _WalletScreenState extends State<WalletScreen> {
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'سعر التوصيل:',
-                        PriceFormatter.formatWithCurrency(order['deliveryPrice']),
+                        PriceFormatter.formatWithCurrency(
+                            order['deliveryPrice']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'عمولة التوصيل:',
-                        PriceFormatter.formatWithCurrency(order['driverDeduction']),
+                        PriceFormatter.formatWithCurrency(
+                            order['driverDeduction']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
                         'عمولة المتجر:',
-                        PriceFormatter.formatWithCurrency(order['restaurantCommission']),
+                        PriceFormatter.formatWithCurrency(
+                            order['restaurantCommission']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
@@ -472,5 +496,17 @@ class _WalletScreenState extends State<WalletScreen> {
         ),
       ],
     );
+  }
+
+  String _formatTransactionDate(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return 'غير متوفر';
+    return intl.DateFormat('yyyy-MM-dd HH:mm').format(parsed);
+  }
+
+  String _shortOrderId(dynamic value) {
+    final id = value?.toString() ?? '';
+    if (id.isEmpty) return 'غير متوفر';
+    return id.length > 8 ? id.substring(0, 8) : id;
   }
 }
