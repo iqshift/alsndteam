@@ -6,9 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 class _Api extends ApiService {
   List<dynamic> orders = [];
   int statusWrites = 0;
+  int orderReads = 0;
 
   @override
-  Future<List<dynamic>> getMyOrders() async => orders;
+  Future<List<dynamic>> getMyOrders() async {
+    orderReads++;
+    return orders;
+  }
 
   @override
   Future<List<dynamic>> getPendingBroadcasts() async => [];
@@ -78,5 +82,24 @@ void main() {
     await _waitFor(bloc, (s) => s.orderHistory.any((o) => o['id'] == 'a'));
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(api.statusWrites, 1);
+  });
+
+  test('background refreshes coalesce but a requested refresh runs', () async {
+    final api = _Api()
+      ..orders = [
+        {'id': 'a', 'status': 'assigned'},
+      ];
+    final bloc = OrderBloc(apiService: api, socketService: _Socket());
+    addTearDown(bloc.close);
+
+    bloc.add(OrderLoadMyOrders());
+    await _waitFor(bloc, (s) => s.activeOrder?['id'] == 'a');
+    bloc.add(OrderLoadMyOrders());
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(api.orderReads, 1);
+
+    bloc.add(OrderLoadMyOrders(force: true));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(api.orderReads, 2);
   });
 }

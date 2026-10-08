@@ -48,7 +48,10 @@ class _WalletScreenState extends State<WalletScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<WalletBloc>().add(WalletLoadBalance());
+    final wallet = context.read<WalletBloc>();
+    if (wallet.state is WalletInitial || wallet.state is WalletError) {
+      wallet.add(WalletLoadBalance());
+    }
   }
 
   @override

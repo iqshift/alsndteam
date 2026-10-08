@@ -12,7 +12,12 @@ abstract class OrderEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-class OrderLoadMyOrders extends OrderEvent {}
+class OrderLoadMyOrders extends OrderEvent {
+  final bool force;
+  OrderLoadMyOrders({this.force = false});
+  @override
+  List<Object?> get props => [force];
+}
 
 class OrderSessionReset extends OrderEvent {}
 
@@ -157,6 +162,8 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _isDriverAvailable = false;
   bool _reloadQueued = false;
+  DateTime? _lastOrdersLoadStarted;
+  static const minimumBackgroundRefreshInterval = Duration(seconds: 3);
 
   OrderBloc(
       {required ApiService apiService, required SocketService socketService})
@@ -185,7 +192,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
   void _reload() {
     if (_reloadQueued || isClosed) return;
     _reloadQueued = true;
-    add(OrderLoadMyOrders());
+    add(OrderLoadMyOrders(force: true));
   }
 
   List<dynamic> _orders(OrderActive? current) => [
@@ -241,11 +248,21 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       _socketService.setOrderRooms(const []);
       emit(OrderInitial());
     } else if (event is OrderLoadMyOrders) {
+      final now = DateTime.now();
+      if (!event.force &&
+          current != null &&
+          !current.isStale &&
+          _lastOrdersLoadStarted != null &&
+          now.difference(_lastOrdersLoadStarted!) <
+              minimumBackgroundRefreshInterval) {
+        return;
+      }
+      _lastOrdersLoadStarted = now;
       _reloadQueued = true;
       if (current == null) emit(OrderLoading());
       try {
-        final orders = await _apiService.getMyOrders()
-            .timeout(const Duration(seconds: 8));
+        final orders =
+            await _apiService.getMyOrders().timeout(const Duration(seconds: 8));
         if (!valid()) return;
         _socketService.setOrderRooms(
             _snapshot(orders).activeOrders.map((o) => o['id'].toString()));
@@ -254,7 +271,8 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         // Publish the confirmed journey even when the broadcasts endpoint fails.
         emit(_snapshot(orders));
         try {
-          final pending = await _apiService.getPendingBroadcasts()
+          final pending = await _apiService
+              .getPendingBroadcasts()
               .timeout(const Duration(seconds: 3));
           if (valid()) {
             emit(_snapshot(orders,

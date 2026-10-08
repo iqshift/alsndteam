@@ -44,6 +44,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _orderSyncTimer;
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   int _currentIndex = 0;
+  bool _walletTabBuilt = false;
+  bool _historyTabBuilt = false;
   String? _driverId;
   String? _driverName;
   String? _driverPhotoUrl;
@@ -119,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) StartupProbe.usefulFrame('home');
       if (mounted) unawaited(_checkUpdateAfterOrders());
+      if (mounted) context.read<WalletBloc>().add(WalletLoadBalance());
     });
     _locationService = context.read<LocationService>();
     _socketService = context.read<SocketService>();
@@ -135,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // الاستماع الفوري للإشعارات وتحديث القائمة تلقائياً دون سحب الشاشة
     _fcmSub = NotificationService.onNotificationReceived.listen((msg) {
       if (mounted) {
-        context.read<OrderBloc>().add(OrderLoadMyOrders());
+        context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
       }
     });
 
@@ -158,9 +161,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) StartupProbe.mark('home_resume_frame');
       });
-      if (_driverId != null) _socketService.connect(_driverId!);
+      if (_driverId != null && !_socketService.isConnected) {
+        _socketService.connect(_driverId!);
+      }
       context.read<OrderBloc>().add(OrderLoadMyOrders());
-      _initServices();
       unawaited(_checkUpdateAfterOrders());
     }
   }
@@ -186,8 +190,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final type = data['type']?.toString();
     final hasOrderId = (data['orderId'] ?? data['id']) != null;
     if (type == 'new_order' || hasOrderId) {
-      setState(() => _currentIndex = 0);
-      context.read<OrderBloc>().add(OrderLoadMyOrders());
+      _selectTab(0);
+      context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
       if (_driverId != null) {
         context.read<SocketService>().connect(_driverId!);
       }
@@ -202,13 +206,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {}
 
     _connectivitySub = connectivity.onConnectivityChanged.listen((result) {
-      final wasOffline = !_hasInternet;
       _applyConnectivityResult(result);
-      if (wasOffline && _hasInternet && mounted) {
-        context.read<OrderBloc>().add(OrderLoadMyOrders());
-        context.read<WalletBloc>().add(WalletLoadBalance());
-        _initServices();
-      }
     });
   }
 
@@ -227,9 +225,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _applyConnectivityResult(result);
     } catch (_) {}
     if (!mounted) return;
-    context.read<OrderBloc>().add(OrderLoadMyOrders());
+    context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
     context.read<WalletBloc>().add(WalletLoadBalance());
-    _initServices();
+  }
+
+  void _selectTab(int index) {
+    if (!mounted) return;
+    setState(() {
+      _currentIndex = index;
+      if (index == 1) _walletTabBuilt = true;
+      if (index == 2) _historyTabBuilt = true;
+    });
   }
 
   void _initServices() async {
@@ -636,8 +642,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           index: _currentIndex,
           children: [
             _buildHomeTab(),
-            const WalletScreen(),
-            const OrderHistoryScreen(),
+            _walletTabBuilt ? const WalletScreen() : const SizedBox.shrink(),
+            _historyTabBuilt
+                ? const OrderHistoryScreen()
+                : const SizedBox.shrink(),
           ],
         ),
         bottomNavigationBar: Container(
@@ -660,7 +668,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             unselectedLabelStyle: const TextStyle(
                 fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
             currentIndex: _currentIndex,
-            onTap: (index) => setState(() => _currentIndex = index),
+            onTap: _selectTab,
             items: const [
               BottomNavigationBarItem(
                 icon: Icon(Icons.home_rounded),
@@ -725,7 +733,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (state is OrderActive) {
           return RefreshIndicator(
             onRefresh: () async {
-              context.read<OrderBloc>().add(OrderLoadMyOrders());
+              context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
               context.read<WalletBloc>().add(WalletLoadBalance());
             },
             child: SingleChildScrollView(
@@ -768,7 +776,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ],
                   // Low Balance Banner
                   LowBalanceBanner(
-                    onTapRecharge: () => setState(() => _currentIndex = 1),
+                    onTapRecharge: () => _selectTab(1),
                   ),
                   const SizedBox(height: 14),
 

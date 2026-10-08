@@ -158,7 +158,7 @@ class _DriverAppState extends State<DriverApp> {
             verifyConnection: _verifyConnection,
             onRecovered: () {
               if (context.read<AuthBloc>().state is AuthAuthenticated) {
-                context.read<OrderBloc>().add(OrderLoadMyOrders());
+                context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
                 context.read<WalletBloc>().add(WalletLoadBalance());
               }
             },
