@@ -399,7 +399,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _syncingLocation = true;
     final api = context.read<ApiService>();
     try {
-      final position = await _locationService.getCurrentPosition();
+      final position = await _locationService.getCurrentPosition(
+          activeTrip: _hasActiveOrder);
       if (!mounted ||
           !api.isAuthenticated ||
           (!_isAvailable && !_hasActiveOrder)) {
@@ -452,7 +453,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     });
     try {
-      if (!await _locationService.startTracking()) {
+      if (!await _locationService.startTracking(activeTrip: _hasActiveOrder)) {
         throw StateError('location permission');
       }
       await _sendCurrentLocation();
@@ -696,6 +697,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return BlocConsumer<OrderBloc, OrderState>(
       listener: (context, state) {
         if (state is OrderActive) {
+          final activeTrip = state.activeOrders.isNotEmpty;
+          if (_locationService.isTracking &&
+              _locationService.activeTripMode != activeTrip) {
+            unawaited(_locationService.startTracking(activeTrip: activeTrip));
+          }
           if (!state.isStale && !_firstConfirmedOrdersFrame) {
             _firstConfirmedOrdersFrame = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
