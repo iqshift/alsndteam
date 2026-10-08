@@ -14,24 +14,33 @@ void main() {
     final changes = StreamController<bool>.broadcast();
     var reachable = false;
     var recovered = 0;
+    final navigatorKey = GlobalKey<NavigatorState>();
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider(
-          create: (_) => OrderBloc(
-            apiService: ApiService(),
-            socketService: SocketService(),
-          ),
-          child: InternetConnectionGuard(
+      BlocProvider(
+        create: (_) => OrderBloc(
+          apiService: ApiService(),
+          socketService: SocketService(),
+        ),
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          builder: (_, child) => InternetConnectionGuard(
+            navigatorKey: navigatorKey,
             connectionChanges: changes.stream,
             checkTransport: () async => reachable,
             verifyConnection: () async => reachable,
             onRecovered: () => recovered++,
-            child: const Scaffold(body: Text('المحتوى')),
+            child: child!,
           ),
+          home: const Scaffold(body: Text('المحتوى')),
         ),
       ),
     );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('لا يوجد اتصال بالإنترنت'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.text('لا يوجد اتصال بالإنترنت'), findsOneWidget);
 
@@ -42,12 +51,13 @@ void main() {
 
     reachable = true;
     await tester.tap(find.text('إعادة المحاولة'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('لا يوجد اتصال بالإنترنت'), findsNothing);
     expect(recovered, 1);
 
     changes.add(false);
     await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('لا يوجد اتصال بالإنترنت'), findsOneWidget);
     await changes.close();
   });

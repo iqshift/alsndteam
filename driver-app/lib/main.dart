@@ -73,6 +73,7 @@ class DriverApp extends StatefulWidget {
 class _DriverAppState extends State<DriverApp> {
   late Color _primaryColor;
   final Connectivity _connectivity = Connectivity();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   Future<bool> _checkTransport() async {
     final result = await _connectivity.checkConnectivity();
@@ -149,7 +150,9 @@ class _DriverAppState extends State<DriverApp> {
         child: MaterialApp(
           title: 'كابتن السند',
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
           builder: (context, child) => InternetConnectionGuard(
+            navigatorKey: _navigatorKey,
             connectionChanges: _connectivity.onConnectivityChanged.map(
               (results) =>
                   results.any((item) => item != ConnectivityResult.none),

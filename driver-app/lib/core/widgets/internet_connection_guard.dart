@@ -9,6 +9,7 @@ class InternetConnectionGuard extends StatefulWidget {
   const InternetConnectionGuard({
     super.key,
     required this.child,
+    required this.navigatorKey,
     required this.connectionChanges,
     required this.checkTransport,
     required this.verifyConnection,
@@ -16,6 +17,7 @@ class InternetConnectionGuard extends StatefulWidget {
   });
 
   final Widget child;
+  final GlobalKey<NavigatorState> navigatorKey;
   final Stream<bool> connectionChanges;
   final Future<bool> Function() checkTransport;
   final Future<bool> Function() verifyConnection;
@@ -34,6 +36,8 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
   bool _serviceUnavailable = false;
   bool _transportConnected = true;
   int _connectionRevision = 0;
+  DialogRoute<void>? _dialogRoute;
+  final ValueNotifier<int> _dialogRevision = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -88,17 +92,48 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
   void _showOffline({bool serviceUnavailable = false}) {
     if (!mounted) return;
     if (!_offline || _serviceUnavailable != serviceUnavailable) {
-      setState(() {
-        _offline = true;
-        _serviceUnavailable = serviceUnavailable;
-      });
+      _offline = true;
+      _serviceUnavailable = serviceUnavailable;
+      _syncDialog();
     }
+  }
+
+  void _syncDialog() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final navigator = widget.navigatorKey.currentState;
+      if (navigator == null) return;
+      if (_offline && _dialogRoute == null) {
+        final route = DialogRoute<void>(
+          context: navigator.context,
+          barrierDismissible: false,
+          builder: (_) => ValueListenableBuilder<int>(
+            valueListenable: _dialogRevision,
+            builder: (_, __, ___) => _buildDialog(),
+          ),
+        );
+        _dialogRoute = route;
+        navigator.push(route).whenComplete(() {
+          if (!mounted) return;
+          if (identical(_dialogRoute, route)) _dialogRoute = null;
+          if (_offline) _syncDialog();
+        });
+      } else if (!_offline && _dialogRoute != null) {
+        final route = _dialogRoute!;
+        _dialogRoute = null;
+        if (route.isActive) navigator.removeRoute(route);
+      } else if (_dialogRoute != null) {
+        _dialogRevision.value++;
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _retry() async {
     if (_checking) return;
     final revision = _connectionRevision;
-    setState(() => _checking = true);
+    _checking = true;
+    _syncDialog();
     bool hasTransport = false;
     bool reachable = false;
     try {
@@ -112,11 +147,10 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
       hasTransport = false;
       reachable = false;
     }
-    setState(() {
-      _checking = false;
-      _offline = !reachable;
-      _serviceUnavailable = hasTransport && !reachable;
-    });
+    _checking = false;
+    _offline = !reachable;
+    _serviceUnavailable = hasTransport && !reachable;
+    _syncDialog();
     if (reachable) widget.onRecovered();
   }
 
@@ -124,7 +158,56 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
+    final route = _dialogRoute;
+    final navigator = widget.navigatorKey.currentState;
+    if (route != null && navigator != null && route.isActive) {
+      navigator.removeRoute(route);
+    }
+    _dialogRevision.dispose();
     super.dispose();
+  }
+
+  Widget _buildDialog() {
+    return PopScope(
+      canPop: false,
+      child: Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off_rounded,
+                  size: 52, color: Color(0xFFEF4444)),
+              const SizedBox(height: 16),
+              Text(
+                _serviceUnavailable
+                    ? 'تعذر الاتصال بالخدمة'
+                    : 'لا يوجد اتصال بالإنترنت',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text('تحقق من اتصالك ثم أعد المحاولة.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: _checking ? null : _retry,
+                icon: _checking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh_rounded),
+                label: Text(_checking ? 'جارٍ التحقق' : 'إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -136,55 +219,7 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
               state.isStale &&
               state.actionError == noInternetMessage),
       listener: (_, __) => _showOffline(serviceUnavailable: true),
-      child: Stack(
-        children: [
-          widget.child,
-          if (_offline) ...[
-            const ModalBarrier(dismissible: false, color: Colors.black54),
-            Center(
-              child: Dialog(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.wifi_off_rounded,
-                          size: 52, color: Color(0xFFEF4444)),
-                      const SizedBox(height: 16),
-                      Text(
-                        _serviceUnavailable
-                            ? 'تعذر الاتصال بالخدمة'
-                            : 'لا يوجد اتصال بالإنترنت',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('تحقق من اتصالك ثم أعد المحاولة.',
-                          textAlign: TextAlign.center),
-                      const SizedBox(height: 20),
-                      ElevatedButton.icon(
-                        onPressed: _checking ? null : _retry,
-                        icon: _checking
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.refresh_rounded),
-                        label:
-                            Text(_checking ? 'جارٍ التحقق' : 'إعادة المحاولة'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      child: widget.child,
     );
   }
 }
