@@ -3,14 +3,17 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
 
 class ApiService {
+  static const _launchProfileKey = 'driver_launch_profile_v1';
   static const String baseUrl = AppConstants.baseUrl;
   late final Dio _dio;
   String? _accessToken;
   String? _refreshToken;
+  String? _cachedDriverId;
   final FlutterSecureStorage _secureStorage;
   Future<String?>? _refreshFuture;
   int _sessionGeneration = 0;
@@ -120,8 +123,7 @@ class ApiService {
   }
 
   Future<void> saveCachedOrders(List<dynamic> orders) async {
-    final user = await getCachedUser();
-    final id = user?['id']?.toString();
+    final id = _cachedDriverId ?? (await getCachedUser())?['id']?.toString();
     if (id == null || id.isEmpty) return;
     await _secureStorage.write(
         key: 'driver_orders',
@@ -139,12 +141,12 @@ class ApiService {
 
   Future<List<dynamic>> getCachedOrders() async {
     try {
-      final user = await getCachedUser();
+      final id = _cachedDriverId ?? (await getCachedUser())?['id']?.toString();
       final raw = await _secureStorage.read(key: 'driver_orders');
-      if (raw == null || user?['id'] == null) return [];
+      if (raw == null || id == null) return [];
       final data = jsonDecode(raw);
       if (data is Map &&
-          data['userId'] == user!['id'] &&
+          data['userId']?.toString() == id &&
           data['orders'] is List) {
         return List<dynamic>.from(data['orders']);
       }
@@ -168,12 +170,21 @@ class ApiService {
 
   Future<void> loadTokens() async {
     try {
-      final accessTimer = Stopwatch()..start();
-      _accessToken = await _secureStorage.read(key: 'access_token');
-      StartupProbe.duration('secure_access_token_read', accessTimer.elapsed);
-      final refreshTimer = Stopwatch()..start();
-      _refreshToken = await _secureStorage.read(key: 'refresh_token');
-      StartupProbe.duration('secure_refresh_token_read', refreshTimer.elapsed);
+      Future<String?> timedRead(String key) async {
+        final timer = Stopwatch()..start();
+        try {
+          return await _secureStorage.read(key: key);
+        } finally {
+          StartupProbe.duration('secure_${key}_read', timer.elapsed);
+        }
+      }
+
+      final tokens = await Future.wait([
+        timedRead('access_token'),
+        timedRead('refresh_token'),
+      ]);
+      _accessToken = tokens[0];
+      _refreshToken = tokens[1];
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to load auth tokens: $e');
     }
@@ -184,24 +195,19 @@ class ApiService {
       readCachedSession() async {
     final timer = Stopwatch()..start();
     try {
-      try {
-        final readTimer = Stopwatch()..start();
-        final values = await _secureStorage.readAll();
-        StartupProbe.duration('secure_all_keys_read', readTimer.elapsed);
-        _accessToken = values['access_token'];
-        _refreshToken = values['refresh_token'];
-        if (!isAuthenticated) return (hasToken: false, profile: null);
-        return (
-          hasToken: true,
-          profile: _decodeCachedUser(values['user_profile'])
-        );
-      } catch (_) {
-        // A bad unrelated cached value must not prevent access to credentials.
-        StartupProbe.mark('secure_read_all_fallback');
-        await loadTokens();
-      }
+      await loadTokens();
       if (!isAuthenticated) return (hasToken: false, profile: null);
-      return (hasToken: true, profile: await getCachedUser());
+      final prefs = await SharedPreferences.getInstance();
+      final launchProfile =
+          _decodeCachedUser(prefs.getString(_launchProfileKey));
+      if (launchProfile != null) {
+        _cachedDriverId = launchProfile['id']?.toString();
+        return (hasToken: true, profile: launchProfile);
+      }
+      // Migrate existing installations once; detailed profile stays encrypted.
+      final profile = await getCachedUser();
+      if (profile != null) await _saveLaunchProfile(profile);
+      return (hasToken: true, profile: profile);
     } finally {
       StartupProbe.duration('cached_session_total', timer.elapsed);
     }
@@ -211,6 +217,7 @@ class ApiService {
     _sessionGeneration++;
     _accessToken = null;
     _refreshToken = null;
+    _cachedDriverId = null;
     _refreshFuture = null;
     try {
       await _secureStorage.delete(key: 'access_token');
@@ -219,6 +226,12 @@ class ApiService {
       await _secureStorage.delete(key: 'driver_orders');
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to clear auth storage: $e');
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_launchProfileKey);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to clear launch profile: $e');
     }
   }
 
@@ -231,9 +244,28 @@ class ApiService {
           'user': user,
         }),
       );
+      await _saveLaunchProfile(user);
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to cache user profile: $e');
     }
+  }
+
+  Future<void> _saveLaunchProfile(Map<String, dynamic> user) async {
+    final id = user['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    _cachedDriverId = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _launchProfileKey,
+        jsonEncode({
+          'id': id,
+          'name': user['name'],
+          'photo': user['photo'],
+          'availabilityStatus': user['availabilityStatus'],
+          'isGovernorateSupported': user['isGovernorateSupported'],
+          'unsupportedGovDriverTitle': user['unsupportedGovDriverTitle'],
+          'unsupportedGovDriverSub': user['unsupportedGovDriverSub'],
+        }));
   }
 
   Future<Map<String, dynamic>?> getCachedUser() async {
