@@ -24,6 +24,7 @@ import 'package:driver_app/features/profile/screens/profile_screen.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:driver_app/core/services/new_order_sound_service.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
+import 'package:driver_app/core/services/home_tab_store.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _walletTabBuilt = false;
   bool _historyTabBuilt = false;
+  bool _tabSelectedByUser = false;
   String? _driverId;
   String? _driverName;
   String? _driverPhotoUrl;
@@ -125,6 +127,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _locationService = context.read<LocationService>();
     _socketService = context.read<SocketService>();
+    final authState = context.read<AuthBloc>().state;
+    if (authState is AuthAuthenticated) {
+      _driverName = authState.user['name']?.toString();
+      final photo = authState.user['photo']?.toString();
+      if (photo != null && photo.isNotEmpty) {
+        _driverPhotoUrl = '${AppConstants.socketUrl}$photo';
+      }
+    }
+    unawaited(_restoreTab());
     WidgetsBinding.instance.addObserver(this);
     _orderSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _lifecycle == AppLifecycleState.resumed) {
@@ -133,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _initConnectivityWatcher();
     _initServices();
+    context.read<OrderBloc>().add(OrderRestoreCached());
     context.read<OrderBloc>().add(OrderLoadMyOrders());
 
     // الاستماع الفوري للإشعارات وتحديث القائمة تلقائياً دون سحب الشاشة
@@ -231,11 +243,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _selectTab(int index) {
     if (!mounted) return;
+    _tabSelectedByUser = true;
     setState(() {
       _currentIndex = index;
       if (index == 1) _walletTabBuilt = true;
       if (index == 2) _historyTabBuilt = true;
     });
+    unawaited(HomeTabStore.write(index));
+  }
+
+  Future<void> _restoreTab() async {
+    try {
+      final index = await HomeTabStore.read();
+      if (!mounted || _tabSelectedByUser || index == 0) return;
+      setState(() {
+        _currentIndex = index;
+        _walletTabBuilt = index == 1;
+        _historyTabBuilt = index == 2;
+      });
+    } catch (_) {}
   }
 
   void _initServices() async {
@@ -536,157 +562,177 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<AuthBloc, AuthState>(
-      listener: (context, state) {
-        if (state is AuthError) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(state.message)));
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_currentIndex != 0) {
+          _selectTab(0);
+          return;
         }
-        if (state is AuthUnauthenticated) {
-          context.read<OrderBloc>().add(OrderSessionReset());
-          context.read<WalletBloc>().add(WalletSessionReset());
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-            (route) => false,
-          );
-        }
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(
+            content: Text('للعودة إلى الخلفية استخدم زر الرئيسية في الهاتف'),
+          ));
       },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7FE),
-        appBar: AppBar(
-          centerTitle: false,
-          title: Row(
-            children: [
-              GestureDetector(
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                  );
-                  _initServices();
-                },
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: Theme.of(context)
-                            .primaryColor
-                            .withValues(alpha: 0.2),
-                        width: 1.5),
-                  ),
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: Colors.white,
-                    backgroundImage: _driverPhotoUrl != null
-                        ? NetworkImage(_driverPhotoUrl!)
-                        : null,
-                    child: _driverPhotoUrl == null
-                        ? const Icon(Icons.person_rounded,
-                            size: 20, color: Color(0xFF94A3B8))
-                        : null,
+      child: BlocListener<AuthBloc, AuthState>(
+        listener: (context, state) {
+          if (state is AuthError) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(state.message)));
+          }
+          if (state is AuthUnauthenticated) {
+            context.read<OrderBloc>().add(OrderSessionReset());
+            context.read<WalletBloc>().add(WalletSessionReset());
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+              (route) => false,
+            );
+          }
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF4F7FE),
+          appBar: AppBar(
+            centerTitle: false,
+            title: Row(
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                    );
+                    _initServices();
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.2),
+                          width: 1.5),
+                    ),
+                    child: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: Colors.white,
+                      backgroundImage: _driverPhotoUrl != null
+                          ? NetworkImage(_driverPhotoUrl!)
+                          : null,
+                      child: _driverPhotoUrl == null
+                          ? const Icon(Icons.person_rounded,
+                              size: 20, color: Color(0xFF94A3B8))
+                          : null,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'مرحباً بك شريكنا المتميز',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                    Text(
+                      _driverName ?? 'شريك التوصيل',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            actions: [
+              Badge(
+                label: Text('$_unreadSupportMessagesCount'),
+                isLabelVisible: _unreadSupportMessagesCount > 0,
+                backgroundColor: const Color(0xFFEF4444),
+                child: IconButton(
+                  icon: Icon(Icons.support_agent_rounded,
+                      color: Theme.of(context).primaryColor),
+                  tooltip: 'الدعم الفني',
+                  onPressed: _contactSupport,
+                ),
               ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'مرحباً بك شريكنا المتميز',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 10,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                  Text(
-                    _driverName ?? 'شريك التوصيل',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                ],
+              IconButton(
+                icon:
+                    const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
+                onPressed: () {
+                  if (_hasActiveOrder) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('أكمل الطلب الحالي قبل تسجيل الخروج')));
+                    return;
+                  }
+                  context.read<AuthBloc>().add(AuthLogoutRequested());
+                },
               ),
             ],
           ),
-          actions: [
-            Badge(
-              label: Text('$_unreadSupportMessagesCount'),
-              isLabelVisible: _unreadSupportMessagesCount > 0,
-              backgroundColor: const Color(0xFFEF4444),
-              child: IconButton(
-                icon: Icon(Icons.support_agent_rounded,
-                    color: Theme.of(context).primaryColor),
-                tooltip: 'الدعم الفني',
-                onPressed: _contactSupport,
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
-              onPressed: () {
-                if (_hasActiveOrder) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('أكمل الطلب الحالي قبل تسجيل الخروج')));
-                  return;
-                }
-                context.read<AuthBloc>().add(AuthLogoutRequested());
-              },
-            ),
-          ],
-        ),
-        body: IndexedStack(
-          index: _currentIndex,
-          children: [
-            _buildHomeTab(),
-            _walletTabBuilt ? const WalletScreen() : const SizedBox.shrink(),
-            _historyTabBuilt
-                ? const OrderHistoryScreen()
-                : const SizedBox.shrink(),
-          ],
-        ),
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 20,
-                offset: const Offset(0, -4),
-              ),
+          body: IndexedStack(
+            index: _currentIndex,
+            children: [
+              _buildHomeTab(),
+              _walletTabBuilt ? const WalletScreen() : const SizedBox.shrink(),
+              _historyTabBuilt
+                  ? const OrderHistoryScreen()
+                  : const SizedBox.shrink(),
             ],
           ),
-          child: BottomNavigationBar(
-            elevation: 0,
-            backgroundColor: Colors.white,
-            selectedItemColor: Theme.of(context).primaryColor,
-            unselectedItemColor: const Color(0xFF94A3B8),
-            selectedLabelStyle: const TextStyle(
-                fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
-            unselectedLabelStyle: const TextStyle(
-                fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11),
-            currentIndex: _currentIndex,
-            onTap: _selectTab,
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded),
-                activeIcon: Icon(Icons.home_rounded),
-                label: 'الرئيسية',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.account_balance_wallet_rounded),
-                activeIcon: Icon(Icons.account_balance_wallet_rounded),
-                label: 'المحفظة',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.history_rounded),
-                activeIcon: Icon(Icons.history_rounded),
-                label: 'السجل',
-              ),
-            ],
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 20,
+                  offset: const Offset(0, -4),
+                ),
+              ],
+            ),
+            child: BottomNavigationBar(
+              elevation: 0,
+              backgroundColor: Colors.white,
+              selectedItemColor: Theme.of(context).primaryColor,
+              unselectedItemColor: const Color(0xFF94A3B8),
+              selectedLabelStyle: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11),
+              unselectedLabelStyle: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11),
+              currentIndex: _currentIndex,
+              onTap: _selectTab,
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_rounded),
+                  activeIcon: Icon(Icons.home_rounded),
+                  label: 'الرئيسية',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.account_balance_wallet_rounded),
+                  activeIcon: Icon(Icons.account_balance_wallet_rounded),
+                  label: 'المحفظة',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.history_rounded),
+                  activeIcon: Icon(Icons.history_rounded),
+                  label: 'السجل',
+                ),
+              ],
+            ),
           ),
         ),
       ),

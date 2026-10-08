@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:driver_app/core/services/home_tab_store.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
 
@@ -230,6 +231,7 @@ class ApiService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_launchProfileKey);
+      await HomeTabStore.clear();
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to clear launch profile: $e');
     }

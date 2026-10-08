@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Adapter implements HttpClientAdapter {
   int refreshes = 0;
@@ -43,6 +44,7 @@ void main() {
 
   test('concurrent expired requests share one refresh and both complete',
       () async {
+    SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({
       'access_token': 'old',
       'refresh_token': 'old-refresh',

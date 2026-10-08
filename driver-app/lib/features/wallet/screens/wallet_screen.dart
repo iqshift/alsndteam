@@ -46,15 +46,6 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    final wallet = context.read<WalletBloc>();
-    if (wallet.state is WalletInitial || wallet.state is WalletError) {
-      wallet.add(WalletLoadBalance());
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FE),

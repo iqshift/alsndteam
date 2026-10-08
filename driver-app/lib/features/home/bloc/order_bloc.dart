@@ -19,6 +19,8 @@ class OrderLoadMyOrders extends OrderEvent {
   List<Object?> get props => [force];
 }
 
+class OrderRestoreCached extends OrderEvent {}
+
 class OrderSessionReset extends OrderEvent {}
 
 class OrderNewBroadcastReceived extends OrderEvent {
@@ -247,6 +249,11 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       _isDriverAvailable = false;
       _socketService.setOrderRooms(const []);
       emit(OrderInitial());
+    } else if (event is OrderRestoreCached) {
+      if (state is! OrderInitial) return;
+      final cached = await _apiService.getCachedOrders();
+      if (!valid()) return;
+      if (cached.isNotEmpty) emit(_snapshot(cached, stale: true));
     } else if (event is OrderLoadMyOrders) {
       final now = DateTime.now();
       if (!event.force &&

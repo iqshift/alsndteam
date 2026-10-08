@@ -102,4 +102,21 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(api.orderReads, 2);
   });
+
+  test('restored journey stays read-only until server reload', () async {
+    final api = _Api()
+      ..orders = [
+        {'id': 'a', 'status': 'assigned'},
+      ];
+    final bloc = OrderBloc(apiService: api, socketService: _Socket());
+    addTearDown(bloc.close);
+
+    bloc.add(OrderRestoreCached());
+    final cached = await _waitFor(bloc, (s) => s.isStale);
+    expect(cached.activeOrder?['id'], 'a');
+    bloc.add(OrderUpdateStatus(orderId: 'a', status: 'arrived_at_restaurant'));
+    await _waitFor(bloc, (s) => !s.isStale);
+    expect(api.statusWrites, 0);
+    expect(api.orderReads, 1);
+  });
 }
