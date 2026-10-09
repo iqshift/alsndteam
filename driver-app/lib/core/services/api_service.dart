@@ -196,7 +196,23 @@ class ApiService {
       readCachedSession() async {
     final timer = Stopwatch()..start();
     try {
-      await loadTokens();
+      try {
+        final readTimer = Stopwatch()..start();
+        final values = await _secureStorage.readAll();
+        StartupProbe.duration('secure_all_keys_read', readTimer.elapsed);
+        _accessToken = values['access_token'];
+        _refreshToken = values['refresh_token'];
+        if (isAuthenticated) {
+          final profile = _decodeCachedUser(values['user_profile']);
+          if (profile != null) {
+            _cachedDriverId = profile['id']?.toString();
+            return (hasToken: true, profile: profile);
+          }
+        }
+      } catch (_) {
+        // A damaged unrelated cache entry must not block the credentials.
+        await loadTokens();
+      }
       if (!isAuthenticated) return (hasToken: false, profile: null);
       final prefs = await SharedPreferences.getInstance();
       final launchProfile =

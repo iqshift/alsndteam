@@ -98,6 +98,6 @@ void main() {
     final nextSession = await ApiService().readCachedSession();
     expect(nextSession.hasToken, true);
     expect(nextSession.profile?['name'], 'سائق');
-    expect(nextSession.profile?.containsKey('phone'), false);
+    expect(nextSession.profile?['phone'], '07700000000');
   });
 }
