@@ -58,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _notificationTapSub;
   StreamSubscription? _walletRewardSub;
   StreamSubscription? _locationSub;
+  StreamSubscription<ServiceStatus>? _locationStatusSub;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   int _unreadSupportMessagesCount = 0;
   bool _isGovernorateSupported = true;
@@ -129,6 +130,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _locationService = context.read<LocationService>();
     _socketService = context.read<SocketService>();
+    _locationStatusSub = Geolocator.getServiceStatusStream().listen((status) {
+      if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+      if (status == ServiceStatus.disabled) {
+        setState(() => _trackingError =
+            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
+      } else if (status == ServiceStatus.enabled) {
+        unawaited(_syncTracking());
+      }
+    }, onError: (Object _) {});
     final authState = context.read<AuthBloc>().state;
     if (authState is AuthAuthenticated) {
       _driverName = authState.user['name']?.toString();
@@ -178,6 +188,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_driverId != null && !_socketService.isConnected) {
         _socketService.connect(_driverId!);
       }
+      if (_trackingError != null && (_isAvailable || _hasActiveOrder)) {
+        unawaited(_syncTracking());
+      }
       context.read<OrderBloc>().add(OrderLoadMyOrders());
       unawaited(_checkUpdateAfterOrders());
     }
@@ -190,6 +203,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _notificationTapSub?.cancel();
     _walletRewardSub?.cancel();
     _locationSub?.cancel();
+    _locationStatusSub?.cancel();
     _connectivitySub?.cancel();
     _locationPingTimer?.cancel();
     _orderSyncTimer?.cancel();
@@ -465,6 +479,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _locationSub?.cancel();
       _locationSub = null;
       _locationService.stopTracking();
+      if (mounted && _trackingError != null) {
+        setState(() => _trackingError = null);
+      }
       return;
     }
     _locationPingTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
@@ -478,6 +495,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _locationSub ??= _locationService.onLocationUpdate.listen((position) {
       if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+      if (_trackingError != null) setState(() => _trackingError = null);
       if (_socketService.isConnected) {
         _socketService.updateLocation(position.latitude, position.longitude);
       } else {
