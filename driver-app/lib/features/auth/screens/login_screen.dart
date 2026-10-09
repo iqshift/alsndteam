@@ -17,13 +17,29 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _sessionWarningShown = false;
+
+  void _showSessionWarning(String warning) {
+    if (!mounted || _sessionWarningShown) return;
+    _sessionWarningShown = true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(warning, style: const TextStyle(fontFamily: 'Cairo')),
+      backgroundColor: const Color(0xFFEF4444),
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
 
   @override
   void initState() {
     super.initState();
     StartupProbe.mark('login_init');
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) StartupProbe.usefulFrame('login');
+      if (!mounted) return;
+      StartupProbe.usefulFrame('login');
+      final authState = context.read<AuthBloc>().state;
+      if (authState is AuthUnauthenticated && authState.warning != null) {
+        _showSessionWarning(authState.warning!);
+      }
     });
   }
 
@@ -62,6 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 margin: const EdgeInsets.all(16),
               ),
             );
+          } else if (state is AuthUnauthenticated && state.warning != null) {
+            _showSessionWarning(state.warning!);
           }
         },
         child: GestureDetector(

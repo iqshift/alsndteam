@@ -71,12 +71,19 @@ class AuthLoading extends AuthState {}
 
 class AuthAuthenticated extends AuthState {
   final Map<String, dynamic> user;
-  AuthAuthenticated({required this.user});
+  final String? actionError;
+  AuthAuthenticated({required this.user, this.actionError});
   @override
-  List<Object?> get props => [user];
+  List<Object?> get props => [user, actionError];
 }
 
-class AuthUnauthenticated extends AuthState {}
+class AuthUnauthenticated extends AuthState {
+  final String? warning;
+  AuthUnauthenticated({this.warning});
+
+  @override
+  List<Object?> get props => [warning];
+}
 
 class AuthError extends AuthState {
   final String message;
@@ -98,6 +105,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final SocketService _socketService;
   final LocationService? _locationService;
   StreamSubscription<void>? _expiredSub;
+  bool _logoutInProgress = false;
 
   AuthBloc({
     required ApiService apiService,
@@ -114,9 +122,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthOtpVerifyRequested>(_onOtpVerify);
     on<AuthLogoutRequested>(_onLogout);
     on<AuthSessionExpired>((event, emit) async {
+      if (state is AuthUnauthenticated) return;
       _locationService?.stopTracking();
       _socketService.disconnect();
       await DriverForegroundService.stop();
+      if (state is AuthUnauthenticated) return;
       emit(AuthUnauthenticated());
     });
     _expiredSub =
@@ -217,24 +227,43 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _onLogout(
       AuthLogoutRequested event, Emitter<AuthState> emit) async {
+    if (_logoutInProgress || state is AuthUnauthenticated) return;
+    final authenticatedUser =
+        state is AuthAuthenticated ? (state as AuthAuthenticated).user : null;
+    _logoutInProgress = true;
     try {
-      await _apiService.updateAvailability('offline');
-    } catch (_) {
-      emit(AuthError(
-          message:
-              'تعذر تأكيد إغلاق فترة العمل. تحقق من الاتصال وأعد تسجيل الخروج.'));
-      return;
+      try {
+        await _apiService.updateAvailability('offline');
+      } catch (_) {
+        if (!_apiService.isAuthenticated) {
+          emit(AuthUnauthenticated(
+              warning:
+                  'انتهت جلسة الدخول ولم نتأكد من إغلاق فترة العمل. سجّل الدخول وتحقق من حالة التوفر.'));
+        } else if (authenticatedUser != null) {
+          emit(AuthAuthenticated(
+              user: authenticatedUser,
+              actionError:
+                  'تعذر تأكيد إغلاق فترة العمل. تحقق من الاتصال وأعد تسجيل الخروج.'));
+        } else {
+          emit(AuthError(
+              message:
+                  'تعذر تأكيد إغلاق فترة العمل. تحقق من الاتصال وأعد تسجيل الخروج.'));
+        }
+        return;
+      }
+      await NotificationService(_apiService).unregisterCurrentDevice();
+      _locationService?.stopTracking();
+      try {
+        await DriverForegroundService.stop();
+      } catch (_) {}
+      try {
+        _socketService.disconnect();
+      } catch (_) {}
+      await _apiService.logout();
+      emit(AuthUnauthenticated());
+    } finally {
+      _logoutInProgress = false;
     }
-    await NotificationService(_apiService).unregisterCurrentDevice();
-    _locationService?.stopTracking();
-    try {
-      await DriverForegroundService.stop();
-    } catch (_) {}
-    try {
-      _socketService.disconnect();
-    } catch (_) {}
-    await _apiService.logout();
-    emit(AuthUnauthenticated());
   }
 
   @override
