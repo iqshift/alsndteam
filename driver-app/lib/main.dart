@@ -81,13 +81,6 @@ class _DriverAppState extends State<DriverApp> {
     return result.any((item) => item != ConnectivityResult.none);
   }
 
-  Future<bool> _verifyConnection() async {
-    await widget.apiService
-        .getPublicSettings()
-        .timeout(const Duration(seconds: 5));
-    return true;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -159,7 +152,6 @@ class _DriverAppState extends State<DriverApp> {
                   results.any((item) => item != ConnectivityResult.none),
             ),
             checkTransport: _checkTransport,
-            verifyConnection: _verifyConnection,
             onRecovered: () {
               if (context.read<AuthBloc>().state is AuthAuthenticated) {
                 context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));

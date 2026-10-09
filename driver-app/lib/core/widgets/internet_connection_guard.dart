@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// Displays one app-wide dialog while the network or the service is unreachable.
+/// Displays one app-wide dialog only while the phone has no network transport.
 class InternetConnectionGuard extends StatefulWidget {
   const InternetConnectionGuard({
     super.key,
@@ -12,7 +10,6 @@ class InternetConnectionGuard extends StatefulWidget {
     required this.navigatorKey,
     required this.connectionChanges,
     required this.checkTransport,
-    required this.verifyConnection,
     required this.onRecovered,
   });
 
@@ -20,7 +17,6 @@ class InternetConnectionGuard extends StatefulWidget {
   final GlobalKey<NavigatorState> navigatorKey;
   final Stream<bool> connectionChanges;
   final Future<bool> Function() checkTransport;
-  final Future<bool> Function() verifyConnection;
   final VoidCallback onRecovered;
 
   @override
@@ -33,7 +29,6 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
   StreamSubscription<bool>? _subscription;
   bool _offline = false;
   bool _checking = false;
-  bool _serviceUnavailable = false;
   bool _transportConnected = true;
   int _connectionRevision = 0;
   DialogRoute<void>? _dialogRoute;
@@ -89,11 +84,10 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
     }
   }
 
-  void _showOffline({bool serviceUnavailable = false}) {
+  void _showOffline() {
     if (!mounted) return;
-    if (!_offline || _serviceUnavailable != serviceUnavailable) {
+    if (!_offline) {
       _offline = true;
-      _serviceUnavailable = serviceUnavailable;
       _syncDialog();
     }
   }
@@ -135,23 +129,19 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
     _checking = true;
     _syncDialog();
     bool hasTransport = false;
-    bool reachable = false;
     try {
       hasTransport = await widget.checkTransport();
-      if (hasTransport) reachable = await widget.verifyConnection();
     } catch (_) {
-      reachable = false;
+      hasTransport = false;
     }
     if (!mounted) return;
     if (revision != _connectionRevision && !_transportConnected) {
       hasTransport = false;
-      reachable = false;
     }
     _checking = false;
-    _offline = !reachable;
-    _serviceUnavailable = hasTransport && !reachable;
+    _offline = !hasTransport;
     _syncDialog();
-    if (reachable) widget.onRecovered();
+    if (hasTransport) widget.onRecovered();
   }
 
   @override
@@ -179,12 +169,10 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
               const Icon(Icons.wifi_off_rounded,
                   size: 52, color: Color(0xFFEF4444)),
               const SizedBox(height: 16),
-              Text(
-                _serviceUnavailable
-                    ? 'تعذر الاتصال بالخدمة'
-                    : 'لا يوجد اتصال بالإنترنت',
+              const Text(
+                'لا يوجد اتصال بالإنترنت',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 18,
                     fontWeight: FontWeight.bold),
@@ -212,14 +200,6 @@ class _InternetConnectionGuardState extends State<InternetConnectionGuard>
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<OrderBloc, OrderState>(
-      listenWhen: (_, state) =>
-          (state is OrderError && state.message == noInternetMessage) ||
-          (state is OrderActive &&
-              state.isStale &&
-              state.actionError == noInternetMessage),
-      listener: (_, __) => _showOffline(serviceUnavailable: true),
-      child: widget.child,
-    );
+    return widget.child;
   }
 }

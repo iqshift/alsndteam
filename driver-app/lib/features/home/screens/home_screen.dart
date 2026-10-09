@@ -432,13 +432,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           (!_isAvailable && !_hasActiveOrder)) {
         return;
       }
-      if (position == null) throw StateError('location unavailable');
-      await api.updateLocation(position.latitude, position.longitude);
-      if (mounted) setState(() => _trackingError = null);
+      if (position == null) {
+        setState(() => _trackingError =
+            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
+        return;
+      }
+      if (_trackingError != null) setState(() => _trackingError = null);
+      // A failed upload does not mean the phone's location permission is broken.
+      try {
+        await api.updateLocation(position.latitude, position.longitude);
+      } catch (_) {}
     } catch (_) {
       if (mounted) {
         setState(() => _trackingError =
-            'تعذر تحديث موقعك؛ تحقق من الإنترنت وGPS وصلاحية الموقع.');
+            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
       }
     } finally {
       _syncingLocation = false;
@@ -754,7 +761,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               if (mounted) StartupProbe.mark('orders_confirmed_frame');
             });
           }
-          if (state.actionError != null) {
+          if (state.actionError != null &&
+              state.actionError != noInternetMessage) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -795,12 +803,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (state.isBusy) const LinearProgressIndicator(),
-                  if (state.isStale)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text(
-                          'تفاصيل محفوظة من آخر اتصال. اسحب للتحديث قبل تغيير حالة الطلب.',
-                          style: TextStyle(color: Colors.orange)),
+                  if (state.isStale && _hasInternet)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          if (state.actionError == null)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          else
+                            const Icon(Icons.sync_problem_rounded,
+                                size: 16, color: Color(0xFF64748B)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              state.actionError == null
+                                  ? 'جارٍ تحديث الطلبات تلقائياً'
+                                  : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
+                              style: const TextStyle(
+                                  color: Color(0xFF64748B), fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   if (_trackingError != null) ...[
                     Text(_trackingError!,
@@ -810,11 +838,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           await Geolocator.openLocationSettings();
                         },
                         child: const Text('إعدادات الموقع')),
-                    TextButton(
-                        onPressed: () async {
-                          await Geolocator.openAppSettings();
-                        },
-                        child: const Text('صلاحيات التطبيق')),
                   ],
                   if (_notificationError != null)
                     Padding(
@@ -822,10 +845,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: Text(_notificationError!,
                           style: const TextStyle(color: Colors.red)),
                     ),
-                  if (!_hasInternet) ...[
-                    _buildNoInternetBanner(),
-                    const SizedBox(height: 14),
-                  ],
                   // Low Balance Banner
                   LowBalanceBanner(
                     onTapRecharge: () => _selectTab(1),
@@ -882,7 +901,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             activeThumbColor: const Color(0xFF10B981),
                             activeTrackColor:
                                 const Color(0xFF10B981).withValues(alpha: 0.2),
-                            onChanged: _changingAvailability ||
+                            onChanged: state.isStale ||
+                                    _changingAvailability ||
                                     _initializing ||
                                     state.activeOrders.isNotEmpty
                                 ? null
@@ -948,6 +968,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           order: order,
                           canUpdate: !state.isStale && !state.isBusy,
                         )),
+                  ] else if (state.pendingBroadcasts.isEmpty &&
+                      state.isStale) ...[
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 60),
+                        child: Text(
+                          state.actionError == null
+                              ? 'جارٍ التحقق من الطلبات'
+                              : 'تعذر التحقق من الطلبات حالياً',
+                          style: const TextStyle(
+                              color: Color(0xFF64748B), fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    ),
                   ] else if (state.pendingBroadcasts.isEmpty) ...[
                     Center(
                       child: Padding(
@@ -1021,39 +1055,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
         return _buildErrorView('خطأ في تحميل البيانات');
       },
-    );
-  }
-
-  Widget _buildNoInternetBanner() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.wifi_off_rounded, color: Color(0xFFD97706)),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'لا يوجد اتصال بالإنترنت',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF92400E),
-              ),
-            ),
-          ),
-          TextButton.icon(
-            onPressed: _retryAfterNoInternet,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('تحديث'),
-          ),
-        ],
-      ),
     );
   }
 
