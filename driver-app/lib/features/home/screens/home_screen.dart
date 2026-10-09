@@ -37,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isAvailable = false;
   bool _initializing = false;
   bool _changingAvailability = false;
+  int _availabilityRevision = 0;
   bool _syncingLocation = false;
   String? _trackingError;
   String? _notificationError;
@@ -68,6 +69,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _updateCheckPending = false;
   bool _updateCheckCompleted = false;
   bool _firstConfirmedOrdersFrame = false;
+  String? _lastSwitchBlockReason;
+
+  bool _canChangeAvailability(OrderActive state) {
+    final reason = state.activeOrders.isNotEmpty
+        ? 'active_order'
+        : _changingAvailability
+            ? 'availability_request'
+            : !_isAvailable && state.isStale
+                ? 'orders_unconfirmed'
+                : !_isAvailable && _driverId == null
+                    ? 'profile_not_ready'
+                    : 'ready';
+    if (reason != _lastSwitchBlockReason) {
+      _lastSwitchBlockReason = reason;
+      StartupProbe.mark('availability_switch_$reason');
+    }
+    return reason == 'ready';
+  }
 
   Future<void> _checkUpdateAfterOrders() async {
     if (_updateCheckPending || _updateCheckCompleted || !mounted) return;
@@ -283,6 +302,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _initServices() async {
     if (!mounted || _initializing || _changingAvailability) return;
     _initializing = true;
+    final availabilityRevision = _availabilityRevision;
     try {
       final apiService = context.read<ApiService>();
       final socketService = context.read<SocketService>();
@@ -295,10 +315,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!mounted) return;
         final isAvailable = ['available', 'on_delivery']
             .contains(profile['availabilityStatus']);
+        final updateAvailability = !_changingAvailability &&
+            availabilityRevision == _availabilityRevision;
         setState(() {
           _driverId = profile['id'];
           _driverName = profile['name'];
-          _isAvailable = isAvailable;
+          if (updateAvailability) _isAvailable = isAvailable;
           _isGovernorateSupported = profile['isGovernorateSupported'] ?? true;
           _unsupportedGovDriverTitle = profile['unsupportedGovDriverTitle'];
           _unsupportedGovDriverSub = profile['unsupportedGovDriverSub'];
@@ -308,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
         });
         // ← مزامنة حالة التوفر مع الـ BLoC فور تحميل الـ Profile
-        if (mounted) {
+        if (mounted && updateAvailability) {
           context.read<OrderBloc>().add(
                 OrderAvailabilityChanged(isAvailable: isAvailable),
               );
@@ -535,7 +557,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _changeAvailability(bool value) async {
-    if (_changingAvailability || _initializing || _hasActiveOrder) return;
+    final orderState = context.read<OrderBloc>().state;
+    if (_changingAvailability ||
+        _hasActiveOrder ||
+        (value &&
+            (orderState is! OrderActive ||
+                orderState.isStale ||
+                _driverId == null))) {
+      return;
+    }
+    _availabilityRevision++;
     setState(() => _changingAvailability = true);
     final api = context.read<ApiService>();
     final orders = context.read<OrderBloc>();
@@ -969,12 +1000,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             activeThumbColor: const Color(0xFF10B981),
                             activeTrackColor:
                                 const Color(0xFF10B981).withValues(alpha: 0.2),
-                            onChanged: state.isStale ||
-                                    _changingAvailability ||
-                                    _initializing ||
-                                    state.activeOrders.isNotEmpty
-                                ? null
-                                : _changeAvailability,
+                            onChanged: _canChangeAvailability(state)
+                                ? _changeAvailability
+                                : null,
                           ),
                         ],
                       ),
