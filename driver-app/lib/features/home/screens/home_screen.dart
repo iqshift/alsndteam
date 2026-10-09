@@ -444,8 +444,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _syncingLocation = true;
     final api = context.read<ApiService>();
     try {
-      final position = await _locationService.getCurrentPosition(
-          activeTrip: _hasActiveOrder);
+      final positionTimer = Stopwatch()..start();
+      late final Position? position;
+      try {
+        position = await _locationService.getCurrentPosition(
+            activeTrip: _hasActiveOrder);
+      } finally {
+        StartupProbe.duration(
+            'background_location_position', positionTimer.elapsed);
+      }
       if (!mounted ||
           !api.isAuthenticated ||
           (!_isAvailable && !_hasActiveOrder)) {
@@ -459,7 +466,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_trackingError != null) setState(() => _trackingError = null);
       // A failed upload does not mean the phone's location permission is broken.
       try {
-        await api.updateLocation(position.latitude, position.longitude);
+        final uploadTimer = Stopwatch()..start();
+        try {
+          await api.updateLocation(position.latitude, position.longitude);
+        } finally {
+          StartupProbe.duration(
+              'background_location_upload', uploadTimer.elapsed);
+        }
       } catch (_) {}
     } catch (_) {
       if (mounted) {
@@ -557,23 +570,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             NotificationService.requestPermissionExplicitly)) {
           throw StateError('فعّل الإشعارات لاستقبال تنبيهات الطلبات');
         }
-        final position = await measured(
-            'current_position', _locationService.getCurrentPosition);
-        if (position == null) {
-          throw StateError('فعّل GPS وصلاحية الموقع قبل فتح فترة العمل');
-        }
-        await measured('location_upload',
-            () => api.updateLocation(position.latitude, position.longitude));
-        if (!mounted) return;
-        if (!await measured('tracking_start', _locationService.startTracking)) {
-          throw StateError('تعذر تشغيل تتبع الموقع');
-        }
       }
       if (!mounted || !api.isAuthenticated) return;
       await measured('server_confirmation',
           () => api.updateAvailability(value ? 'available' : 'offline'));
       if (!mounted) return;
       setState(() => _isAvailable = value);
+      StartupProbe.mark('${prefix}_confirmed');
       orders.add(OrderAvailabilityChanged(isAvailable: value));
       _availabilityCacheWrite = _availabilityCacheWrite
           .then((_) => _cacheConfirmedAvailability(api, value));
@@ -585,7 +588,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
           value
-              ? 'تعذر فتح فترة العمل. تحقق من الرصيد والإنترنت وصلاحيات الموقع والإشعارات.'
+              ? 'تعذر فتح فترة العمل. تحقق من الرصيد والإنترنت والإشعارات.'
               : 'لم يتم تأكيد إغلاق فترة العمل؛ قد تبقى متاحاً على الخادم. أعد المحاولة.',
         )));
       }
