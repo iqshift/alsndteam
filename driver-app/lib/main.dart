@@ -19,6 +19,7 @@ import 'package:driver_app/core/services/startup_probe.dart';
 void main() async {
   StartupProbe.start();
   WidgetsFlutterBinding.ensureInitialized();
+  StartupProbe.enableNativeLogging();
   StartupProbe.mark('flutter_binding_ready');
 
   // 0. تهيئة Foreground Service (يجب قبل أي شيء آخر)
