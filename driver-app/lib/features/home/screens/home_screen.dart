@@ -40,6 +40,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _syncingLocation = false;
   String? _trackingError;
   String? _notificationError;
+  bool _notificationsReady = false;
+  Future<void> _availabilityCacheWrite = Future<void>.value();
   late LocationService _locationService;
   late SocketService _socketService;
   Timer? _orderSyncTimer;
@@ -307,9 +309,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final notificationReady =
             await notificationService.init(userId: profile['id'].toString());
         if (!mounted) return;
-        setState(() => _notificationError = notificationReady
-            ? null
-            : 'تنبيهات الطلبات غير جاهزة. تحقق من إعدادات Firebase والإشعارات.');
+        setState(() {
+          _notificationsReady = notificationReady;
+          _notificationError = notificationReady
+              ? null
+              : 'تنبيهات الطلبات غير جاهزة. تحقق من إعدادات Firebase والإشعارات.';
+        });
 
         // الاستماع لمكافآت المحفظة وعرض إشعار منبثق فوري
         if (!mounted) return;
@@ -503,35 +508,61 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _changingAvailability = true);
     final api = context.read<ApiService>();
     final orders = context.read<OrderBloc>();
+    var reconcileNeeded = false;
+    final total = Stopwatch()..start();
+    final prefix = value ? 'availability_open' : 'availability_close';
+    Future<T> measured<T>(String step, Future<T> Function() operation) async {
+      final timer = Stopwatch()..start();
+      try {
+        return await operation();
+      } finally {
+        StartupProbe.duration('${prefix}_$step', timer.elapsed);
+      }
+    }
+
     try {
       if (value) {
-        if (!await NotificationService(api).init(userId: _driverId)) {
-          throw StateError('تنبيهات الطلبات غير جاهزة');
+        if (!_notificationsReady) {
+          final ready = await measured('notification_init',
+              () => NotificationService(api).init(userId: _driverId));
+          if (!ready) throw StateError('تنبيهات الطلبات غير جاهزة');
+          setState(() {
+            _notificationsReady = true;
+            _notificationError = null;
+          });
         }
-        final balance = await api.getBalance();
+        final balance = await measured('balance', api.getBalance);
         if ((double.tryParse(balance['balance'].toString()) ?? 0) <= 0) {
           throw StateError('يرجى شحن المحفظة قبل فتح فترة العمل');
         }
-        if (!await NotificationService.requestPermissionExplicitly()) {
+        if (!await measured('notification_permission',
+            NotificationService.requestPermissionExplicitly)) {
           throw StateError('فعّل الإشعارات لاستقبال تنبيهات الطلبات');
         }
-        final position = await _locationService.getCurrentPosition();
+        final position = await measured(
+            'current_position', _locationService.getCurrentPosition);
         if (position == null) {
           throw StateError('فعّل GPS وصلاحية الموقع قبل فتح فترة العمل');
         }
-        await api.updateLocation(position.latitude, position.longitude);
+        await measured('location_upload',
+            () => api.updateLocation(position.latitude, position.longitude));
         if (!mounted) return;
-        if (!await _locationService.startTracking()) {
+        if (!await measured('tracking_start', _locationService.startTracking)) {
           throw StateError('تعذر تشغيل تتبع الموقع');
         }
       }
       if (!mounted || !api.isAuthenticated) return;
-      await api.updateAvailability(value ? 'available' : 'offline');
+      await measured('server_confirmation',
+          () => api.updateAvailability(value ? 'available' : 'offline'));
       if (!mounted) return;
       setState(() => _isAvailable = value);
       orders.add(OrderAvailabilityChanged(isAvailable: value));
+      _availabilityCacheWrite = _availabilityCacheWrite
+          .then((_) => _cacheConfirmedAvailability(api, value));
+      unawaited(_availabilityCacheWrite);
     } catch (_) {
       // Keep the last confirmed state, then reconcile ambiguous network failures.
+      reconcileNeeded = true;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
@@ -541,11 +572,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         )));
       }
     } finally {
+      StartupProbe.duration('${prefix}_total', total.elapsed);
       if (mounted) {
         setState(() => _changingAvailability = false);
-        await _syncTracking();
-        _initServices();
+        unawaited(_syncTracking());
+        // A timed-out write may still have reached the server.
+        if (reconcileNeeded) _initServices();
       }
+    }
+  }
+
+  Future<void> _cacheConfirmedAvailability(ApiService api, bool value) async {
+    try {
+      final profile = await api.getCachedUser();
+      if (profile == null) return;
+      profile['availabilityStatus'] = value ? 'available' : 'offline';
+      await api.saveCachedUser(profile);
+    } catch (_) {
+      // The next profile refresh repairs the optional launch cache.
     }
   }
 
