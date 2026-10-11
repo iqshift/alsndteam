@@ -217,8 +217,15 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final infoColor =
+        isDark ? const Color(0xFF64DCD1) : const Color(0xFF008F89);
+    final mutedTextColor =
+        isDark ? const Color(0xFFB9C5D4) : const Color(0xFF64748B);
+    final panelBorderColor =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10);
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FE),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text(
           'دردشة الدعم الفني',
@@ -233,19 +240,18 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-            color: const Color(0xFF5C73FF).withValues(alpha: 0.08),
-            child: const Row(
+            color: infoColor.withValues(alpha: isDark ? 0.12 : 0.10),
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.lock_outline_rounded,
-                    size: 14, color: Color(0xFF5C73FF)),
-                SizedBox(width: 6),
+                Icon(Icons.lock_outline_rounded, size: 14, color: infoColor),
+                const SizedBox(width: 6),
                 Text(
                   'المحادثة آمنة ومشفرة مع الإدارة مباشرة',
                   style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 11,
-                      color: Color(0xFF5C73FF),
+                      color: infoColor,
                       fontWeight: FontWeight.w600),
                 ),
               ],
@@ -255,8 +261,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           // Message List
           Expanded(
             child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(color: Color(0xFF5C73FF)))
+                ? Center(child: CircularProgressIndicator(color: infoColor))
                 : _messages.isEmpty
                     ? Center(
                         child: Column(
@@ -265,7 +270,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             Container(
                               padding: const EdgeInsets.all(20),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: infoColor.withValues(alpha: 0.10),
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
@@ -274,24 +279,25 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                   )
                                 ],
                               ),
-                              child: const Icon(Icons.forum_rounded,
-                                  size: 40, color: Color(0xFF5C73FF)),
+                              child: Icon(Icons.forum_rounded,
+                                  size: 40, color: infoColor),
                             ),
                             const SizedBox(height: 16),
-                            const Text(
+                            Text(
                               'لا توجد رسائل بعد',
                               style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E293B)),
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'اكتب رسالة في الأسفل للتواصل مع الدعم الفني',
                               style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontSize: 12,
-                                  color: Color(0xFF64748B)),
+                                  color: mutedTextColor),
                             ),
                           ],
                         ),
@@ -322,7 +328,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               decoration: BoxDecoration(
                                 color: isMe
                                     ? Theme.of(context).primaryColor
-                                    : Colors.white,
+                                    : Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.only(
                                   topLeft: const Radius.circular(16),
                                   topRight: const Radius.circular(16),
@@ -366,13 +372,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                                 if (loadingProgress == null) {
                                                   return child;
                                                 }
-                                                return const SizedBox(
+                                                return SizedBox(
                                                   width: 120,
                                                   height: 120,
                                                   child: Center(
                                                     child:
                                                         CircularProgressIndicator(
-                                                      color: Color(0xFF5C73FF),
+                                                      color: infoColor,
                                                       strokeWidth: 2,
                                                     ),
                                                   ),
@@ -395,7 +401,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                             fontSize: 14,
                                             color: isMe
                                                 ? Colors.white
-                                                : const Color(0xFF1E293B),
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface,
                                             fontWeight: FontWeight.w600,
                                             height: 1.4,
                                           ),
@@ -424,8 +432,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                color: Theme.of(context).cardColor,
+                border: Border(top: BorderSide(color: panelBorderColor)),
               ),
               child: Row(
                 children: [
@@ -485,7 +493,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
+              border: Border(top: BorderSide(color: panelBorderColor)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.04),
@@ -498,14 +507,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    icon:
-                        const Icon(Icons.attach_file, color: Color(0xFF64748B)),
+                    icon: Icon(Icons.attach_file, color: mutedTextColor),
                     onPressed: _sending ? null : _pickImage,
                   ),
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: Theme.of(context).scaffoldBackgroundColor,
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: TextField(
@@ -513,15 +521,18 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         maxLines: null,
                         style:
                             const TextStyle(fontFamily: 'Cairo', fontSize: 14),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
+                          filled: false,
                           hintText: 'اكتب رسالتك هنا...',
                           hintStyle: TextStyle(
                               fontFamily: 'Cairo',
-                              color: Color(0xFF94A3B8),
+                              color: mutedTextColor,
                               fontSize: 13),
-                          contentPadding: EdgeInsets.symmetric(
+                          contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 10),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                         ),
                       ),
                     ),

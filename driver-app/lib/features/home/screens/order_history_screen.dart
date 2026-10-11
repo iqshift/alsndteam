@@ -10,7 +10,7 @@ class OrderHistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FE),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: BlocBuilder<OrderBloc, OrderState>(
         builder: (context, state) {
           if (state is! OrderActive) {
@@ -37,10 +37,10 @@ class OrderHistoryScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'لا يوجد طلبات سابقة في السجل',
                       style: TextStyle(
-                          color: Color(0xFF1E293B),
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 16,
                           fontWeight: FontWeight.bold),
                     ),
@@ -60,7 +60,7 @@ class OrderHistoryScreen extends StatelessWidget {
             itemCount: state.orderHistory.length,
             itemBuilder: (context, index) {
               final order = state.orderHistory[index];
-              return _buildOrderTile(order);
+              return _buildOrderTile(context, order);
             },
           );
         },
@@ -68,7 +68,7 @@ class OrderHistoryScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderTile(Map<String, dynamic> order) {
+  Widget _buildOrderTile(BuildContext context, Map<String, dynamic> order) {
     final status = order['status'] ?? '';
     final isDelivered = status == 'delivered';
     final statusColor =
@@ -99,10 +99,10 @@ class OrderHistoryScreen extends StatelessWidget {
                 children: [
                   Text(
                     order['restaurant']?['name'] ?? 'غير معروف',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
-                      color: Color(0xFF1E293B),
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),

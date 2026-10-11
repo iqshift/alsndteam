@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/core/utils/price_formatter.dart';
+import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
+import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/profile/widgets/driver_policy_bottom_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -147,7 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _showImagePickerModal() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).cardColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -167,13 +169,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'تغيير صورة الملف الشخصي',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -254,7 +256,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text(
           'الملف الشخصي والتقارير',
@@ -282,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
@@ -379,11 +381,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 14),
                     Text(
                       _profile?['name'] ?? 'شريك التوصيل',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFF1E293B),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -440,13 +442,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 24),
 
               // ─── قسم التقارير المالية والإحصائيات ───
-              const Text(
+              Text(
                 'تقارير الأداء والأرباح الصافية',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 12),
@@ -455,7 +457,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(16),
                   border:
                       Border.all(color: Colors.grey.withValues(alpha: 0.15)),
@@ -487,7 +489,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                               color: const Color(0xFF10B981)
@@ -520,11 +522,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(height: 12),
                             Text(
                               '$_completedOrdersCount',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 24,
                                 fontWeight: FontWeight.w900,
-                                color: Color(0xFF1E293B),
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -549,7 +551,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                               color: primaryColor.withValues(alpha: 0.2)),
@@ -611,7 +613,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(20),
                   border:
                       Border.all(color: Colors.grey.withValues(alpha: 0.12)),
@@ -699,6 +701,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           size: 16, color: Color(0xFF94A3B8)),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.logout_rounded,
+                      color: Color(0xFFEF4444)),
+                  title: const Text('تسجيل الخروج',
+                      style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFEF4444))),
+                  onTap: () {
+                    final orders = context.read<OrderBloc>().state;
+                    if (orders is OrderActive &&
+                        orders.activeOrders.isNotEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('أكمل الطلب الحالي قبل تسجيل الخروج')));
+                      return;
+                    }
+                    context.read<AuthBloc>().add(AuthLogoutRequested());
+                  },
                 ),
               ),
             ],

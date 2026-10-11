@@ -10,6 +10,7 @@ import 'package:driver_app/core/services/startup_probe.dart';
 
 class ApiService {
   static const _launchProfileKey = 'driver_launch_profile_v1';
+  static const _ordersCacheVersion = 1;
   static const String baseUrl = AppConstants.baseUrl;
   late final Dio _dio;
   String? _accessToken;
@@ -41,6 +42,13 @@ class ApiService {
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 15),
         ));
+
+    _refreshDio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        StartupProbe.request(options.method, options.path);
+        handler.next(options);
+      },
+    ));
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
@@ -129,15 +137,10 @@ class ApiService {
     await _secureStorage.write(
         key: 'driver_orders',
         value: jsonEncode({
+          'version': _ordersCacheVersion,
           'userId': id,
           'orders': orders,
         }));
-    _refreshDio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) {
-        StartupProbe.request(options.method, options.path);
-        handler.next(options);
-      },
-    ));
   }
 
   Future<List<dynamic>> getCachedOrders() async {
@@ -147,6 +150,7 @@ class ApiService {
       if (raw == null || id == null) return [];
       final data = jsonDecode(raw);
       if (data is Map &&
+          data['version'] == _ordersCacheVersion &&
           data['userId']?.toString() == id &&
           data['orders'] is List) {
         return List<dynamic>.from(data['orders']);

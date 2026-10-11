@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -11,6 +12,7 @@ import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
 import 'package:driver_app/features/home/widgets/pending_order_card.dart';
+import 'package:driver_app/features/home/widgets/driver_location_map.dart';
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/wallet/screens/wallet_screen.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
@@ -25,6 +27,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:driver_app/core/services/new_order_sound_service.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
 import 'package:driver_app/core/services/home_tab_store.dart';
+import 'package:driver_app/core/services/driver_theme_controller.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -33,13 +36,43 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+class _RoundedTopEdgePainter extends CustomPainter {
+  final Color color;
+
+  const _RoundedTopEdgePainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const radius = 20.0;
+    final path = Path()
+      ..moveTo(0, radius)
+      ..quadraticBezierTo(0, 0, radius, 0)
+      ..lineTo(size.width - radius, 0)
+      ..quadraticBezierTo(size.width, 0, size.width, radius);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RoundedTopEdgePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isAvailable = false;
   bool _initializing = false;
+  bool _retryProfileAfterInitialization = false;
   bool _changingAvailability = false;
   int _availabilityRevision = 0;
   bool _syncingLocation = false;
-  String? _trackingError;
+  bool _syncingTracking = false;
+  bool _locationPromptOpen = false;
+  bool _locationPromptShown = false;
   String? _notificationError;
   bool _notificationsReady = false;
   Future<void> _availabilityCacheWrite = Future<void>.value();
@@ -55,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _driverName;
   String? _driverPhotoUrl;
   Timer? _locationPingTimer; // ← يُبقي الموقع محدثاً حتى عند الوقوف
+  Timer? _locationRetryTimer;
   StreamSubscription? _fcmSub;
   StreamSubscription? _notificationTapSub;
   StreamSubscription? _walletRewardSub;
@@ -152,9 +186,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _locationStatusSub = Geolocator.getServiceStatusStream().listen((status) {
       if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
       if (status == ServiceStatus.disabled) {
-        setState(() => _trackingError =
-            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
+        _retryLocationSilently();
+        unawaited(_showLocationSettingsDialog());
       } else if (status == ServiceStatus.enabled) {
+        _locationPromptShown = false;
         unawaited(_syncTracking());
       }
     }, onError: (Object _) {});
@@ -207,7 +242,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_driverId != null && !_socketService.isConnected) {
         _socketService.connect(_driverId!);
       }
-      if (_trackingError != null && (_isAvailable || _hasActiveOrder)) {
+      _retryMissingProfile();
+      if (_isAvailable || _hasActiveOrder) {
         unawaited(_syncTracking());
       }
       context.read<OrderBloc>().add(OrderLoadMyOrders());
@@ -225,6 +261,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _locationStatusSub?.cancel();
     _connectivitySub?.cancel();
     _locationPingTimer?.cancel();
+    _locationRetryTimer?.cancel();
     _orderSyncTimer?.cancel();
     _locationService.stopTracking();
     _socketService.socket?.off('new_support_message', _onNewSupportMessage);
@@ -259,11 +296,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _applyConnectivityResult(List<ConnectivityResult> result) {
     final online = result.any((item) => item != ConnectivityResult.none);
+    final wasOffline = !_hasInternet;
     if (mounted && online != _hasInternet) {
       setState(() {
         _hasInternet = online;
       });
     }
+    if (online && wasOffline) _retryMissingProfile();
   }
 
   Future<void> _retryAfterNoInternet() async {
@@ -272,6 +311,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _applyConnectivityResult(result);
     } catch (_) {}
     if (!mounted) return;
+    _retryMissingProfile();
     context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
     context.read<WalletBloc>().add(WalletLoadBalance());
   }
@@ -297,6 +337,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _historyTabBuilt = index == 2;
       });
     } catch (_) {}
+  }
+
+  void _retryMissingProfile() {
+    if (!mounted || _driverId != null) return;
+    if (_initializing) {
+      _retryProfileAfterInitialization = true;
+    } else {
+      _initServices();
+    }
   }
 
   void _initServices() async {
@@ -451,12 +500,89 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) await _syncTracking();
     } finally {
       _initializing = false;
+      if (_retryProfileAfterInitialization && mounted && _driverId == null) {
+        _retryProfileAfterInitialization = false;
+        _initServices();
+      } else {
+        _retryProfileAfterInitialization = false;
+      }
     }
   }
 
   bool get _hasActiveOrder {
     final state = context.read<OrderBloc>().state;
     return state is OrderActive && state.activeOrders.isNotEmpty;
+  }
+
+  Future<void> _showLocationSettingsDialog(
+      {bool permissionIssue = false}) async {
+    if (!mounted || _locationPromptOpen || _locationPromptShown) return;
+    _locationPromptOpen = true;
+    _locationPromptShown = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تفعيل الموقع'),
+          content: Text(permissionIssue
+              ? 'السماح بالوصول إلى الموقع مطلوب أثناء استقبال الطلبات.'
+              : 'خدمة الموقع مغلقة. فعّلها ليتمكن التطبيق من تحديد موقعك.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('لاحقاً'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                if (permissionIssue) {
+                  await Geolocator.openAppSettings();
+                } else {
+                  await Geolocator.openLocationSettings();
+                }
+              },
+              child: const Text('فتح الإعدادات'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _locationPromptOpen = false;
+    }
+  }
+
+  void _retryLocationSilently() {
+    if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+    _locationRetryTimer ??= Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted || _lifecycle != AppLifecycleState.resumed) return;
+      if (_locationService.isTracking) {
+        unawaited(_sendCurrentLocation());
+      } else {
+        unawaited(_syncTracking());
+      }
+    });
+  }
+
+  void _locationReady() {
+    _locationRetryTimer?.cancel();
+    _locationRetryTimer = null;
+    _locationPromptShown = false;
+  }
+
+  Future<void> _handleLocationFailure() async {
+    _retryLocationSilently();
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await _showLocationSettingsDialog();
+      } else if (![
+        LocationPermission.always,
+        LocationPermission.whileInUse,
+      ].contains(await Geolocator.checkPermission())) {
+        await _showLocationSettingsDialog(permissionIssue: true);
+      }
+    } catch (_) {
+      // A temporary GPS failure is retried without showing an error.
+    }
   }
 
   Future<void> _sendCurrentLocation() async {
@@ -481,11 +607,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
       if (position == null) {
-        setState(() => _trackingError =
-            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
+        unawaited(_handleLocationFailure());
         return;
       }
-      if (_trackingError != null) setState(() => _trackingError = null);
+      _locationReady();
       // A failed upload does not mean the phone's location permission is broken.
       try {
         final uploadTimer = Stopwatch()..start();
@@ -497,62 +622,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       } catch (_) {}
     } catch (_) {
-      if (mounted) {
-        setState(() => _trackingError =
-            'الموقع غير متاح. تحقق من تشغيل GPS وصلاحية الموقع.');
-      }
+      if (mounted) unawaited(_handleLocationFailure());
     } finally {
       _syncingLocation = false;
     }
   }
 
   Future<void> _syncTracking() async {
-    if (!mounted) return;
-    if (!_isAvailable && !_hasActiveOrder) {
-      _locationPingTimer?.cancel();
-      _locationPingTimer = null;
-      await _locationSub?.cancel();
-      _locationSub = null;
-      _locationService.stopTracking();
-      if (mounted && _trackingError != null) {
-        setState(() => _trackingError = null);
-      }
-      return;
-    }
-    _locationPingTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) {
-        unawaited(_sendCurrentLocation());
-        if (!_locationService.isTracking &&
-            _lifecycle == AppLifecycleState.resumed) {
-          unawaited(_syncTracking());
-        }
-      }
-    });
-    _locationSub ??= _locationService.onLocationUpdate.listen((position) {
-      if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
-      if (_trackingError != null) setState(() => _trackingError = null);
-      if (_socketService.isConnected) {
-        _socketService.updateLocation(position.latitude, position.longitude);
-      } else {
-        // HTTP heartbeat also works when the socket transport is unavailable.
-        unawaited(_sendCurrentLocation());
-      }
-    }, onError: (Object error) {
-      if (mounted) {
-        setState(() => _trackingError =
-            'توقف تتبع الموقع؛ فعّل GPS وصلاحية الموقع ثم أعد المحاولة.');
-      }
-    });
+    if (!mounted || _syncingTracking) return;
+    _syncingTracking = true;
     try {
-      if (!await _locationService.startTracking(activeTrip: _hasActiveOrder)) {
-        throw StateError('location permission');
+      if (!_isAvailable && !_hasActiveOrder) {
+        _locationPingTimer?.cancel();
+        _locationPingTimer = null;
+        _locationRetryTimer?.cancel();
+        _locationRetryTimer = null;
+        await _locationSub?.cancel();
+        _locationSub = null;
+        _locationService.stopTracking();
+        _locationPromptShown = false;
+        return;
       }
-      await _sendCurrentLocation();
-    } catch (_) {
-      if (mounted) {
-        setState(() => _trackingError =
-            'تتبع الموقع غير متاح. افتح إعدادات الموقع والصلاحيات.');
+      _locationPingTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) {
+          unawaited(_sendCurrentLocation());
+          if (!_locationService.isTracking &&
+              _lifecycle == AppLifecycleState.resumed) {
+            unawaited(_syncTracking());
+          }
+        }
+      });
+      _locationSub ??= _locationService.onLocationUpdate.listen((position) {
+        if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+        _locationReady();
+        if (_socketService.isConnected) {
+          _socketService.updateLocation(position.latitude, position.longitude);
+        } else {
+          // HTTP heartbeat also works when the socket transport is unavailable.
+          unawaited(_sendCurrentLocation());
+        }
+      }, onError: (Object error) {
+        if (mounted) unawaited(_handleLocationFailure());
+      });
+      try {
+        if (!await _locationService.startTracking(
+            activeTrip: _hasActiveOrder)) {
+          throw StateError('location permission');
+        }
+        await _sendCurrentLocation();
+      } catch (_) {
+        if (mounted) unawaited(_handleLocationFailure());
       }
+    } finally {
+      _syncingTracking = false;
     }
   }
 
@@ -665,6 +787,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headerIconBackground = BoxDecoration(
+      color: isDark ? DriverThemeController.darkSurface : Colors.white,
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.16)
+            : const Color(0xFFE2E8F0),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.1),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -699,8 +838,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
         },
         child: Scaffold(
-          backgroundColor: const Color(0xFFF4F7FE),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          extendBodyBehindAppBar: _currentIndex == 0,
+          extendBody: _currentIndex == 0,
           appBar: AppBar(
+            backgroundColor: _currentIndex == 0 ? Colors.transparent : null,
+            surfaceTintColor: _currentIndex == 0 ? Colors.transparent : null,
+            shadowColor: Colors.transparent,
+            elevation: 0,
             centerTitle: false,
             title: Row(
               children: [
@@ -735,28 +880,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'مرحباً بك شريكنا المتميز',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10,
-                        color: Color(0xFF64748B),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'مرحباً بك شريكنا المتميز',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 10,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
-                    ),
-                    Text(
-                      _driverName ?? 'شريك التوصيل',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF1E293B),
+                      Text(
+                        _driverName ?? 'شريك التوصيل',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -765,80 +916,269 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 label: Text('$_unreadSupportMessagesCount'),
                 isLabelVisible: _unreadSupportMessagesCount > 0,
                 backgroundColor: const Color(0xFFEF4444),
-                child: IconButton(
-                  icon: Icon(Icons.support_agent_rounded,
-                      color: Theme.of(context).primaryColor),
-                  tooltip: 'الدعم الفني',
-                  onPressed: _contactSupport,
+                child: DecoratedBox(
+                  decoration: headerIconBackground,
+                  child: IconButton(
+                    icon: Icon(Icons.support_agent_rounded,
+                        color: Theme.of(context).primaryColor),
+                    tooltip: 'الدعم الفني',
+                    onPressed: _contactSupport,
+                  ),
                 ),
               ),
-              IconButton(
-                icon:
-                    const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
-                onPressed: () {
-                  if (_hasActiveOrder) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('أكمل الطلب الحالي قبل تسجيل الخروج')));
-                    return;
-                  }
-                  context.read<AuthBloc>().add(AuthLogoutRequested());
-                },
+              const SizedBox(width: 6),
+              DecoratedBox(
+                decoration: headerIconBackground,
+                child: IconButton(
+                  icon: Icon(Icons.history_rounded,
+                      color: _currentIndex == 2
+                          ? Theme.of(context).primaryColor
+                          : isDark
+                              ? Colors.white
+                              : const Color(0xFF475569)),
+                  tooltip: 'السجل',
+                  onPressed: () => _selectTab(2),
+                ),
+              ),
+              const SizedBox(width: 6),
+              DecoratedBox(
+                decoration: headerIconBackground,
+                child: IconButton(
+                  icon: Icon(
+                    isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                    color: isDark
+                        ? const Color(0xFFFFD166)
+                        : const Color(0xFF475569),
+                  ),
+                  tooltip: isDark ? 'الوضع المضيء' : 'الوضع المظلم',
+                  onPressed: () async {
+                    try {
+                      await context.read<DriverThemeController>().toggle();
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('تعذر حفظ إعداد المظهر')),
+                        );
+                      }
+                    }
+                  },
+                ),
               ),
             ],
           ),
           body: IndexedStack(
             index: _currentIndex,
             children: [
-              _buildHomeTab(),
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: DriverLocationMap(
+                      locationService: _locationService,
+                      visible: _currentIndex == 0,
+                      onLocationUnavailable: () =>
+                          unawaited(_handleLocationFailure()),
+                    ),
+                  ),
+                  Positioned(
+                    top:
+                        MediaQuery.paddingOf(context).top + kToolbarHeight + 76,
+                    left: 16,
+                    right: 16,
+                    child: LowBalanceBanner(
+                      onTapRecharge: () => _selectTab(1),
+                    ),
+                  ),
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: kToolbarHeight),
+                      child: _buildHomeTab(),
+                    ),
+                  ),
+                ],
+              ),
               _walletTabBuilt ? const WalletScreen() : const SizedBox.shrink(),
               _historyTabBuilt
                   ? const OrderHistoryScreen()
                   : const SizedBox.shrink(),
             ],
           ),
-          bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 20,
-                  offset: const Offset(0, -4),
-                ),
-              ],
+          bottomNavigationBar: _buildBottomBar(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColor =
+        (isDark ? DriverThemeController.darkBackground : Colors.white)
+            .withValues(alpha: _currentIndex == 0 ? 0.88 : 1);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: backgroundColor,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: CustomPaint(
+        foregroundPainter: _RoundedTopEdgePainter(
+          isDark ? Colors.white : DriverThemeController.darkBackground,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildBottomDestination(
+                      icon: Icons.home_rounded,
+                      label: 'الرئيسية',
+                      index: 0,
+                    ),
+                  ),
+                  BlocBuilder<OrderBloc, OrderState>(
+                    builder: (context, state) =>
+                        _buildAvailabilityButton(state),
+                  ),
+                  Expanded(
+                    child: _buildBottomDestination(
+                      icon: Icons.account_balance_wallet_rounded,
+                      label: 'المحفظة',
+                      index: 1,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: BottomNavigationBar(
-              elevation: 0,
-              backgroundColor: Colors.white,
-              selectedItemColor: Theme.of(context).primaryColor,
-              unselectedItemColor: const Color(0xFF94A3B8),
-              selectedLabelStyle: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11),
-              unselectedLabelStyle: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11),
-              currentIndex: _currentIndex,
-              onTap: _selectTab,
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.home_rounded),
-                  activeIcon: Icon(Icons.home_rounded),
-                  label: 'الرئيسية',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.account_balance_wallet_rounded),
-                  activeIcon: Icon(Icons.account_balance_wallet_rounded),
-                  label: 'المحفظة',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.history_rounded),
-                  activeIcon: Icon(Icons.history_rounded),
-                  label: 'السجل',
-                ),
-              ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomDestination({
+    required IconData icon,
+    required String label,
+    required int index,
+  }) {
+    final selected = _currentIndex == index;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = selected
+        ? (isDark ? const Color(0xFF39D6C8) : const Color(0xFF008F89))
+        : (isDark ? Colors.white70 : const Color(0xFF4A5A6B));
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _selectTab(index),
+      child: SizedBox(
+        height: 56,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24, color: color),
+            const SizedBox(height: 2),
+            Text(label,
+                style: TextStyle(
+                    color: color,
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAvailabilityButton(OrderState state) {
+    final canChange = state is OrderActive && _canChangeAvailability(state);
+    final checking = state is! OrderActive;
+    final label = _changingAvailability
+        ? 'جارٍ التحديث'
+        : checking
+            ? 'جارٍ التحقق'
+            : _isAvailable
+                ? 'مفتوح'
+                : 'مغلق';
+    return Semantics(
+      button: true,
+      enabled: canChange,
+      label: 'فترة العمل: $label',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(30),
+        onTap: canChange ? () => _changeAvailability(!_isAvailable) : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          width: 142,
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: _isAvailable
+                ? const Color(0xFF00AFA5)
+                : const Color(0xFF414A5C),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(
+              color: _isAvailable
+                  ? const Color(0xFF6BFFEA)
+                  : Colors.white.withValues(alpha: 0.22),
             ),
+            boxShadow: _isAvailable
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF00D9C8).withValues(alpha: 0.48),
+                      blurRadius: 18,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Stack(
+            children: [
+              AnimatedAlign(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeInOut,
+                alignment:
+                    _isAvailable ? Alignment.centerRight : Alignment.centerLeft,
+                child: SizedBox(
+                  width: 86,
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800)),
+                ),
+              ),
+              AnimatedAlign(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeInOut,
+                alignment:
+                    _isAvailable ? Alignment.centerLeft : Alignment.centerRight,
+                child: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: Colors.white,
+                  child: _changingAvailability
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(Icons.power_settings_new_rounded,
+                          size: 20,
+                          color: _isAvailable
+                              ? const Color(0xFF008F86)
+                              : const Color(0xFF555E70)),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -849,6 +1189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return BlocConsumer<OrderBloc, OrderState>(
       listener: (context, state) {
         if (state is OrderActive) {
+          if (!state.isStale) _retryMissingProfile();
           final activeTrip = state.activeOrders.isNotEmpty;
           if (_locationService.isTracking &&
               _locationService.activeTripMode != activeTrip) {
@@ -882,7 +1223,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       },
       builder: (context, state) {
-        if (state is OrderLoading) {
+        if (state is OrderInitial || state is OrderLoading) {
           if (!_hasInternet) {
             return _buildNoInternetView();
           }
@@ -890,253 +1231,172 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
 
         if (state is OrderActive) {
-          return RefreshIndicator(
-            onRefresh: () async {
-              context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
-              context.read<WalletBloc>().add(WalletLoadBalance());
-            },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (state.isBusy) const LinearProgressIndicator(),
-                  if (state.isStale && _hasInternet)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          if (state.actionError == null)
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          else
-                            const Icon(Icons.sync_problem_rounded,
-                                size: 16, color: Color(0xFF64748B)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              state.actionError == null
-                                  ? 'جارٍ تحديث الطلبات تلقائياً'
-                                  : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
-                              style: const TextStyle(
-                                  color: Color(0xFF64748B), fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (_trackingError != null) ...[
-                    Text(_trackingError!,
-                        style: const TextStyle(color: Colors.red)),
-                    TextButton(
-                        onPressed: () async {
-                          await Geolocator.openLocationSettings();
-                        },
-                        child: const Text('إعدادات الموقع')),
-                  ],
-                  if (_notificationError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(_notificationError!,
-                          style: const TextStyle(color: Colors.red)),
-                    ),
-                  // Low Balance Banner
-                  LowBalanceBanner(
-                    onTapRecharge: () => _selectTab(1),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Availability Toggle Widget
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
+          final hasOffers =
+              state.activeOrder != null || state.pendingBroadcasts.isNotEmpty;
+          if (!hasOffers &&
+              !state.isStale &&
+              _isGovernorateSupported &&
+              _notificationError == null) {
+            return const SizedBox.shrink();
+          }
+          final panel = Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height:
+                  hasOffers ? MediaQuery.sizeOf(context).height * 0.58 : 135,
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
+                  context.read<WalletBloc>().add(WalletLoadBalance());
+                },
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.isBusy) const LinearProgressIndicator(),
+                      if (state.isStale && _hasInternet)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
                             children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: _isAvailable
-                                      ? const Color(0xFF10B981)
-                                      : const Color(0xFF94A3B8),
-                                  shape: BoxShape.circle,
-                                  boxShadow: _isAvailable
-                                      ? [
-                                          BoxShadow(
-                                            color: const Color(0xFF10B981)
-                                                .withValues(alpha: 0.4),
-                                            blurRadius: 8,
-                                            spreadRadius: 2,
-                                          )
-                                        ]
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                state.activeOrders.isNotEmpty
-                                    ? 'طلب قيد التوصيل'
-                                    : _isAvailable
-                                        ? 'متاح لاستلام الطلبات'
-                                        : 'غير متوفر للعمل',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E293B),
+                              if (state.actionError == null)
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              else
+                                const Icon(Icons.sync_problem_rounded,
+                                    size: 16, color: Color(0xFF64748B)),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  state.actionError == null
+                                      ? 'جارٍ تحديث الطلبات تلقائياً'
+                                      : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
+                                  style: const TextStyle(
+                                      color: Color(0xFF64748B), fontSize: 12),
                                 ),
                               ),
                             ],
                           ),
-                          Switch(
-                            value: _isAvailable,
-                            activeThumbColor: const Color(0xFF10B981),
-                            activeTrackColor:
-                                const Color(0xFF10B981).withValues(alpha: 0.2),
-                            onChanged: _canChangeAvailability(state)
-                                ? _changeAvailability
-                                : null,
+                        ),
+                      if (_notificationError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(_notificationError!,
+                              style: const TextStyle(color: Colors.red)),
+                        ),
+                      // Pending Broadcast Cards (الطلبات الواردة المتعددة)
+                      if (state.pendingBroadcasts.isNotEmpty &&
+                          state.activeOrder == null) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            'طلبات التوصيل المتاحة حالياً',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontFamily: 'Cairo',
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                        const SizedBox(height: 10),
+                        ...state.pendingBroadcasts.map((order) {
+                          return PendingOrderCard(
+                            key: ValueKey(order['orderId']),
+                            order: order,
+                            enabled: !state.isStale && !state.isBusy,
+                            onAccept: () {
+                              context.read<OrderBloc>().add(
+                                    OrderAcceptRequested(
+                                        orderId: order['orderId']),
+                                  );
+                            },
+                            onReject: () {
+                              context.read<OrderBloc>().add(
+                                    OrderRejectRequested(
+                                        orderId: order['orderId']),
+                                  );
+                            },
+                          );
+                        }),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // Active Order
+                      if (state.activeOrder != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            'الطلب الحالي النشط',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        ...state.activeOrders.map((order) => OrderCard(
+                              order: order,
+                              canUpdate: !state.isStale && !state.isBusy,
+                            )),
+                      ] else if (state.pendingBroadcasts.isEmpty &&
+                          state.isStale) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(state.actionError == null
+                                ? 'جارٍ التحقق من الطلبات'
+                                : 'تعذر التحقق من الطلبات حالياً'),
+                          ),
+                        ),
+                      ] else if (state.pendingBroadcasts.isEmpty &&
+                          !_isGovernorateSupported) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              children: [
+                                Text(
+                                  _unsupportedGovDriverTitle ??
+                                      'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
+                                  textAlign: TextAlign.center,
+                                ),
+                                if (_unsupportedGovDriverSub != null)
+                                  Text(_unsupportedGovDriverSub!,
+                                      textAlign: TextAlign.center),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 20),
-
-                  // Pending Broadcast Cards (الطلبات الواردة المتعددة)
-                  if (state.pendingBroadcasts.isNotEmpty &&
-                      state.activeOrder == null) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'طلبات التوصيل المتاحة حالياً',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF1E293B),
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...state.pendingBroadcasts.map((order) {
-                      return PendingOrderCard(
-                        key: ValueKey(order['orderId']),
-                        order: order,
-                        enabled: !state.isStale && !state.isBusy,
-                        onAccept: () {
-                          context.read<OrderBloc>().add(
-                                OrderAcceptRequested(orderId: order['orderId']),
-                              );
-                        },
-                        onReject: () {
-                          context.read<OrderBloc>().add(
-                                OrderRejectRequested(orderId: order['orderId']),
-                              );
-                        },
-                      );
-                    }),
-                    const SizedBox(height: 10),
-                  ],
-
-                  // Active Order
-                  if (state.activeOrder != null) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'الطلب الحالي النشط',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...state.activeOrders.map((order) => OrderCard(
-                          order: order,
-                          canUpdate: !state.isStale && !state.isBusy,
-                        )),
-                  ] else if (state.pendingBroadcasts.isEmpty &&
-                      state.isStale) ...[
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 60),
-                        child: Text(
-                          state.actionError == null
-                              ? 'جارٍ التحقق من الطلبات'
-                              : 'تعذر التحقق من الطلبات حالياً',
-                          style: const TextStyle(
-                              color: Color(0xFF64748B), fontFamily: 'Cairo'),
-                        ),
-                      ),
-                    ),
-                  ] else if (state.pendingBroadcasts.isEmpty) ...[
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 60),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .primaryColor
-                                    .withValues(alpha: 0.08),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _isGovernorateSupported
-                                    ? Icons.two_wheeler_rounded
-                                    : Icons.location_off_rounded,
-                                size: 64,
-                                color: Theme.of(context).primaryColor,
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Text(
-                              _isGovernorateSupported
-                                  ? 'لا يوجد طلب نشط حالياً'
-                                  : (_unsupportedGovDriverTitle ??
-                                      'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFF1E293B),
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _isGovernorateSupported
-                                  ? 'قم بتفعيل حالة التوفر لتلقي الطلبات الجديدة فوراً'
-                                  : (_unsupportedGovDriverSub ??
-                                      'حسابك نشط وجاهز. فور إطلاق خدمة التوصيل في منطقتك ستتمكن من استلام الطلبات مباشرة.'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFF94A3B8),
-                                fontSize: 12,
-                                height: 1.5,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
+          );
+          if (!hasOffers) return panel;
+          final orderKey = state.activeOrder?['id']?.toString() ??
+              state.pendingBroadcasts
+                  .map((order) => order['orderId'].toString())
+                  .join(',');
+          return TweenAnimationBuilder<double>(
+            key: ValueKey('order-panel-$orderKey'),
+            tween: Tween(begin: 1, end: 0),
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeOutCubic,
+            builder: (context, offset, child) => FractionalTranslation(
+              translation: Offset(0, offset),
+              child: child,
+            ),
+            child: panel,
           );
         }
 
@@ -1178,14 +1438,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 22),
-                const Text(
+                Text(
                   'لا يوجد اتصال بالإنترنت',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 19,
                     fontWeight: FontWeight.w900,
-                    color: Color(0xFF1E293B),
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1246,11 +1506,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 18),

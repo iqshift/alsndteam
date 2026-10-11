@@ -240,41 +240,18 @@ class _PendingOrderCardState extends State<PendingOrderCard>
           width: 1.5,
         ),
       ),
-      color:
-          isUrgent ? Colors.red.shade50.withValues(alpha: 0.4) : Colors.white,
+      color: isUrgent
+          ? Color.alphaBlend(
+              Colors.red.withValues(alpha: 0.08), Theme.of(context).cardColor)
+          : Theme.of(context).cardColor,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Bar: Wave badge + Countdown badge
+            // Top Bar: Wave badge
             Row(
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: primaryAccent.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.timer_outlined,
-                          size: 14, color: primaryAccent),
-                      const SizedBox(width: 4),
-                      Text(
-                        'عرض معلق: $_countdown ث',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: primaryAccent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
                 if (widget.order['tier'] != null)
                   Container(
                     padding:
@@ -310,10 +287,10 @@ class _PendingOrderCardState extends State<PendingOrderCard>
                     children: [
                       Text(
                         restaurantName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF1E293B),
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -507,10 +484,10 @@ class _PendingOrderCardState extends State<PendingOrderCard>
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13.5,
-              color: Color(0xFF1E293B),
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),

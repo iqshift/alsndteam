@@ -21,6 +21,9 @@ dependencies:
   # Location
   geolocator: ^11.0.0
   geocoding: ^3.0.0
+  flutter_map: ^8.3.2
+  flutter_map_vector_tiles: ^2.9.1
+  latlong2: ^0.10.1
   # UI
   flutter_localizations:
     sdk: flutter
@@ -56,6 +59,7 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - assets/maps/
     - assets/sounds/
   fonts:
     - family: Cairo

@@ -48,7 +48,7 @@ class _WalletScreenState extends State<WalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FE),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: BlocConsumer<WalletBloc, WalletState>(
         listener: (context, state) {
           if (state is WalletRechargeSuccess) {
@@ -150,14 +150,14 @@ class _WalletScreenState extends State<WalletScreen> {
                   const SizedBox(height: 28),
 
                   // Recharge Section
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
-                      'تعبئة رصيد جديد',
+                      'تعبئة رصيد',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFF1E293B),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -168,7 +168,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         child: TextField(
                           controller: _codeController,
                           decoration: InputDecoration(
-                            hintText: 'أدخل كود الشحن المكون من 12 رقماً',
+                            hintText: 'أدخل كود الشحن',
                             suffixIcon: IconButton(
                               icon: Icon(
                                 Icons.qr_code_scanner_rounded,
@@ -195,6 +195,9 @@ class _WalletScreenState extends State<WalletScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 24, vertical: 16),
                           backgroundColor: Theme.of(context).primaryColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text('تعبئة'),
                       ),
@@ -203,14 +206,14 @@ class _WalletScreenState extends State<WalletScreen> {
                   const SizedBox(height: 32),
 
                   // Transactions
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
                       'سجل المعاملات الأخيرة',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFF1E293B),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -284,11 +287,11 @@ class _WalletScreenState extends State<WalletScreen> {
                     Text(
                       state.message,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
-                        color: Color(0xFF1E293B),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -371,10 +374,10 @@ class _WalletScreenState extends State<WalletScreen> {
                       children: [
                         Text(
                           label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: Color(0xFF1E293B),
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -419,39 +422,46 @@ class _WalletScreenState extends State<WalletScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildDetailRow(
+                        context,
                         'رقم الطلب:',
                         '#${order['orderNumber'] ?? _shortOrderId(order['id'])}',
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'سعر الطلب:',
                         PriceFormatter.formatWithCurrency(order['orderValue']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'سعر التوصيل:',
                         PriceFormatter.formatWithCurrency(
                             order['deliveryPrice']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'عمولة التوصيل:',
                         PriceFormatter.formatWithCurrency(
                             order['driverDeduction']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'عمولة المتجر:',
                         PriceFormatter.formatWithCurrency(
                             order['restaurantCommission']),
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'اسم المتجر:',
                         '${order['restaurant']?['name'] ?? 'غير متوفر'}',
                       ),
                       const SizedBox(height: 6),
                       _buildDetailRow(
+                        context,
                         'منطقة التوصيل:',
                         '${order['zone']?['name'] ?? 'غير متوفر'}',
                       ),
@@ -466,7 +476,7 @@ class _WalletScreenState extends State<WalletScreen> {
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _buildDetailRow(BuildContext context, String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -481,10 +491,10 @@ class _WalletScreenState extends State<WalletScreen> {
         ),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF1E293B),
+            color: Theme.of(context).colorScheme.onSurface,
             fontFamily: 'Cairo',
           ),
         ),
