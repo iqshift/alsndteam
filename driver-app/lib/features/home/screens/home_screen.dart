@@ -12,7 +12,6 @@ import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
 import 'package:driver_app/features/home/widgets/pending_order_card.dart';
-import 'package:driver_app/features/home/widgets/driver_location_map.dart';
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/wallet/screens/wallet_screen.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
@@ -787,23 +786,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final headerIconBackground = BoxDecoration(
-      color: isDark ? DriverThemeController.darkSurface : Colors.white,
-      shape: BoxShape.circle,
-      border: Border.all(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.16)
-            : const Color(0xFFE2E8F0),
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.1),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ],
-    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -839,13 +821,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         },
         child: Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          extendBodyBehindAppBar: _currentIndex == 0,
-          extendBody: _currentIndex == 0,
           appBar: AppBar(
-            backgroundColor: _currentIndex == 0 ? Colors.transparent : null,
-            surfaceTintColor: _currentIndex == 0 ? Colors.transparent : null,
-            shadowColor: Colors.transparent,
-            elevation: 0,
             centerTitle: false,
             title: Row(
               children: [
@@ -916,88 +892,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 label: Text('$_unreadSupportMessagesCount'),
                 isLabelVisible: _unreadSupportMessagesCount > 0,
                 backgroundColor: const Color(0xFFEF4444),
-                child: DecoratedBox(
-                  decoration: headerIconBackground,
-                  child: IconButton(
-                    icon: Icon(Icons.support_agent_rounded,
-                        color: Theme.of(context).primaryColor),
-                    tooltip: 'الدعم الفني',
-                    onPressed: _contactSupport,
-                  ),
+                child: IconButton(
+                  icon: Icon(Icons.support_agent_rounded,
+                      color: Theme.of(context).primaryColor),
+                  tooltip: 'الدعم الفني',
+                  onPressed: _contactSupport,
                 ),
               ),
-              const SizedBox(width: 6),
-              DecoratedBox(
-                decoration: headerIconBackground,
-                child: IconButton(
-                  icon: Icon(Icons.history_rounded,
-                      color: _currentIndex == 2
-                          ? Theme.of(context).primaryColor
-                          : isDark
-                              ? Colors.white
-                              : const Color(0xFF475569)),
-                  tooltip: 'السجل',
-                  onPressed: () => _selectTab(2),
-                ),
+              IconButton(
+                icon: Icon(Icons.history_rounded,
+                    color: _currentIndex == 2
+                        ? Theme.of(context).primaryColor
+                        : const Color(0xFF64748B)),
+                tooltip: 'السجل',
+                onPressed: () => _selectTab(2),
               ),
-              const SizedBox(width: 6),
-              DecoratedBox(
-                decoration: headerIconBackground,
-                child: IconButton(
-                  icon: Icon(
-                    isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                    color: isDark
-                        ? const Color(0xFFFFD166)
-                        : const Color(0xFF475569),
-                  ),
-                  tooltip: isDark ? 'الوضع المضيء' : 'الوضع المظلم',
-                  onPressed: () async {
-                    try {
-                      await context.read<DriverThemeController>().toggle();
-                    } catch (_) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('تعذر حفظ إعداد المظهر')),
-                        );
-                      }
+              IconButton(
+                icon: Icon(
+                  Theme.of(context).brightness == Brightness.dark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFFFFD166)
+                      : const Color(0xFF64748B),
+                ),
+                tooltip: Theme.of(context).brightness == Brightness.dark
+                    ? 'الوضع المضيء'
+                    : 'الوضع المظلم',
+                onPressed: () async {
+                  try {
+                    await context.read<DriverThemeController>().toggle();
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تعذر حفظ إعداد المظهر')),
+                      );
                     }
-                  },
-                ),
+                  }
+                },
               ),
             ],
           ),
           body: IndexedStack(
             index: _currentIndex,
             children: [
-              Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned.fill(
-                    child: DriverLocationMap(
-                      locationService: _locationService,
-                      visible: _currentIndex == 0,
-                      onLocationUnavailable: () =>
-                          unawaited(_handleLocationFailure()),
-                    ),
-                  ),
-                  Positioned(
-                    top:
-                        MediaQuery.paddingOf(context).top + kToolbarHeight + 76,
-                    left: 16,
-                    right: 16,
-                    child: LowBalanceBanner(
-                      onTapRecharge: () => _selectTab(1),
-                    ),
-                  ),
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: kToolbarHeight),
-                      child: _buildHomeTab(),
-                    ),
-                  ),
-                ],
-              ),
+              _buildHomeTab(),
               _walletTabBuilt ? const WalletScreen() : const SizedBox.shrink(),
               _historyTabBuilt
                   ? const OrderHistoryScreen()
@@ -1013,8 +952,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildBottomBar() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final backgroundColor =
-        (isDark ? DriverThemeController.darkBackground : Colors.white)
-            .withValues(alpha: _currentIndex == 0 ? 0.88 : 1);
+        isDark ? DriverThemeController.darkBackground : Colors.white;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         systemNavigationBarColor: backgroundColor,
@@ -1231,172 +1169,187 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
 
         if (state is OrderActive) {
-          final hasOffers =
-              state.activeOrder != null || state.pendingBroadcasts.isNotEmpty;
-          if (!hasOffers &&
-              !state.isStale &&
-              _isGovernorateSupported &&
-              _notificationError == null) {
-            return const SizedBox.shrink();
-          }
-          final panel = Align(
-            alignment: Alignment.bottomCenter,
-            child: SizedBox(
-              height:
-                  hasOffers ? MediaQuery.sizeOf(context).height * 0.58 : 135,
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
-                  context.read<WalletBloc>().add(WalletLoadBalance());
-                },
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (state.isBusy) const LinearProgressIndicator(),
-                      if (state.isStale && _hasInternet)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            children: [
-                              if (state.actionError == null)
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              else
-                                const Icon(Icons.sync_problem_rounded,
-                                    size: 16, color: Color(0xFF64748B)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  state.actionError == null
-                                      ? 'جارٍ تحديث الطلبات تلقائياً'
-                                      : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
-                                  style: const TextStyle(
-                                      color: Color(0xFF64748B), fontSize: 12),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (_notificationError != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(_notificationError!,
-                              style: const TextStyle(color: Colors.red)),
-                        ),
-                      // Pending Broadcast Cards (الطلبات الواردة المتعددة)
-                      if (state.pendingBroadcasts.isNotEmpty &&
-                          state.activeOrder == null) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            'طلبات التوصيل المتاحة حالياً',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontFamily: 'Cairo',
+          return RefreshIndicator(
+            onRefresh: () async {
+              context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
+              context.read<WalletBloc>().add(WalletLoadBalance());
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (state.isBusy) const LinearProgressIndicator(),
+                  if (state.isStale && _hasInternet)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          if (state.actionError == null)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          else
+                            const Icon(Icons.sync_problem_rounded,
+                                size: 16, color: Color(0xFF64748B)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              state.actionError == null
+                                  ? 'جارٍ تحديث الطلبات تلقائياً'
+                                  : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
+                              style: const TextStyle(
+                                  color: Color(0xFF64748B), fontSize: 12),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  if (_notificationError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_notificationError!,
+                          style: const TextStyle(color: Colors.red)),
+                    ),
+                  LowBalanceBanner(onTapRecharge: () => _selectTab(1)),
+                  const SizedBox(height: 14),
+                  // Pending Broadcast Cards (الطلبات الواردة المتعددة)
+                  if (state.pendingBroadcasts.isNotEmpty &&
+                      state.activeOrder == null) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        'طلبات التوصيل المتاحة حالياً',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontFamily: 'Cairo',
                         ),
-                        const SizedBox(height: 10),
-                        ...state.pendingBroadcasts.map((order) {
-                          return PendingOrderCard(
-                            key: ValueKey(order['orderId']),
-                            order: order,
-                            enabled: !state.isStale && !state.isBusy,
-                            onAccept: () {
-                              context.read<OrderBloc>().add(
-                                    OrderAcceptRequested(
-                                        orderId: order['orderId']),
-                                  );
-                            },
-                            onReject: () {
-                              context.read<OrderBloc>().add(
-                                    OrderRejectRequested(
-                                        orderId: order['orderId']),
-                                  );
-                            },
-                          );
-                        }),
-                        const SizedBox(height: 10),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ...state.pendingBroadcasts.map((order) {
+                      return PendingOrderCard(
+                        key: ValueKey(order['orderId']),
+                        order: order,
+                        enabled: !state.isStale && !state.isBusy,
+                        onAccept: () {
+                          context.read<OrderBloc>().add(
+                                OrderAcceptRequested(orderId: order['orderId']),
+                              );
+                        },
+                        onReject: () {
+                          context.read<OrderBloc>().add(
+                                OrderRejectRequested(orderId: order['orderId']),
+                              );
+                        },
+                      );
+                    }),
+                    const SizedBox(height: 10),
+                  ],
 
-                      // Active Order
-                      if (state.activeOrder != null) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            'الطلب الحالي النشط',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: Theme.of(context).colorScheme.onSurface,
+                  // Active Order
+                  if (state.activeOrder != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        'الطلب الحالي النشط',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ...state.activeOrders.map((order) => OrderCard(
+                          order: order,
+                          canUpdate: !state.isStale && !state.isBusy,
+                        )),
+                  ] else if (state.pendingBroadcasts.isEmpty &&
+                      state.isStale) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(state.actionError == null
+                            ? 'جارٍ التحقق من الطلبات'
+                            : 'تعذر التحقق من الطلبات حالياً'),
+                      ),
+                    ),
+                  ] else if (state.pendingBroadcasts.isEmpty &&
+                      !_isGovernorateSupported) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          children: [
+                            Text(
+                              _unsupportedGovDriverTitle ??
+                                  'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
+                              textAlign: TextAlign.center,
                             ),
-                          ),
+                            if (_unsupportedGovDriverSub != null)
+                              Text(_unsupportedGovDriverSub!,
+                                  textAlign: TextAlign.center),
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        ...state.activeOrders.map((order) => OrderCard(
-                              order: order,
-                              canUpdate: !state.isStale && !state.isBusy,
-                            )),
-                      ] else if (state.pendingBroadcasts.isEmpty &&
-                          state.isStale) ...[
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Text(state.actionError == null
-                                ? 'جارٍ التحقق من الطلبات'
-                                : 'تعذر التحقق من الطلبات حالياً'),
-                          ),
-                        ),
-                      ] else if (state.pendingBroadcasts.isEmpty &&
-                          !_isGovernorateSupported) ...[
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Text(
-                                  _unsupportedGovDriverTitle ??
-                                      'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
-                                  textAlign: TextAlign.center,
-                                ),
-                                if (_unsupportedGovDriverSub != null)
-                                  Text(_unsupportedGovDriverSub!,
-                                      textAlign: TextAlign.center),
-                              ],
+                      ),
+                    ),
+                  ] else if (state.pendingBroadcasts.isEmpty) ...[
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 60),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .primaryColor
+                                    .withValues(alpha: 0.08),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.two_wheeler_rounded,
+                                size: 64,
+                                color: Theme.of(context).primaryColor,
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 20),
+                            Text(
+                              'لا يوجد طلب نشط حالياً',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'قم بتفعيل حالة التوفر لتلقي الطلبات الجديدة فوراً',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Color(0xFF94A3B8),
+                                fontSize: 12,
+                                height: 1.5,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          );
-          if (!hasOffers) return panel;
-          final orderKey = state.activeOrder?['id']?.toString() ??
-              state.pendingBroadcasts
-                  .map((order) => order['orderId'].toString())
-                  .join(',');
-          return TweenAnimationBuilder<double>(
-            key: ValueKey('order-panel-$orderKey'),
-            tween: Tween(begin: 1, end: 0),
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeOutCubic,
-            builder: (context, offset, child) => FractionalTranslation(
-              translation: Offset(0, offset),
-              child: child,
-            ),
-            child: panel,
           );
         }
 
