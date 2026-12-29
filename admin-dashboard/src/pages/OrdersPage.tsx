@@ -325,18 +325,16 @@ export default function OrdersPage() {
             <tr>
               <th>رقم الطلب</th>
               <th>المطعم</th>
-              <th>المنطقة</th>
-              <th>هاتف العميل</th>
+              <th>الملاحظات</th>
               <th>الحالة</th>
-              <th>السعر</th>
               <th>إجراءات</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
+              <tr><td colSpan={5} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={7}>
+              <tr><td colSpan={5}>
                 <div className="empty-state">
                   <div className="empty-state-icon">
                     <PackageIcon size={48} />
@@ -347,6 +345,9 @@ export default function OrdersPage() {
             ) : (
               filtered.map((order) => {
                 const st = statusConfig[order.status] || { label: order.status, color: '#6b7280', bg: '#f3f4f6' };
+                const notes = order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد'
+                  ? order.nearestLandmark.trim()
+                  : '-';
                 return (
                   <tr key={order.id}>
                     <td>
@@ -358,8 +359,7 @@ export default function OrdersPage() {
                       </span>
                     </td>
                     <td><strong>{order.restaurant?.name || '-'}</strong></td>
-                    <td>{order.zone?.name || '-'}</td>
-                    <td><span style={{ direction: 'ltr', display: 'inline-block' }}>{order.customerPhone}</span></td>
+                    <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>{notes}</td>
                     <td>
                       <div>
                         <span className="badge" style={{ color: st.color, background: st.bg }}>{st.label}</span>
@@ -376,7 +376,6 @@ export default function OrdersPage() {
                         )}
                       </div>
                     </td>
-                    <td><strong>{order.deliveryPrice} د.ع</strong></td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         {['searching_driver', 'no_drivers_available'].includes(order.status) && canUpdate && (
@@ -444,22 +443,16 @@ export default function OrdersPage() {
                   <span className="badge" style={{ color: st.color, background: st.bg, fontSize: 11 }}>{st.label}</span>
                 </div>
                 <div className="mobile-order-card-body">
-                  <div className="mobile-order-field">
+                  <div className="mobile-order-field" style={{ gridColumn: 'span 2' }}>
                     <span className="mobile-order-field-label">المطعم</span>
                     <span className="mobile-order-field-value">{order.restaurant?.name || '-'}</span>
                   </div>
-                  <div className="mobile-order-field">
-                    <span className="mobile-order-field-label">المنطقة</span>
-                    <span className="mobile-order-field-value">{order.zone?.name || '-'}</span>
-                  </div>
-                  <div className="mobile-order-field">
-                    <span className="mobile-order-field-label">هاتف العميل</span>
-                    <span className="mobile-order-field-value" style={{ direction: 'ltr', display: 'inline-block' }}>{order.customerPhone}</span>
-                  </div>
-                  <div className="mobile-order-field">
-                    <span className="mobile-order-field-label">سعر التوصيل</span>
-                    <span className="mobile-order-field-value" style={{ color: 'var(--success)' }}>{order.deliveryPrice} د.ع</span>
-                  </div>
+                  {order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد' && (
+                    <div className="mobile-order-field" style={{ gridColumn: 'span 2' }}>
+                      <span className="mobile-order-field-label">الملاحظات</span>
+                      <span className="mobile-order-field-value">{order.nearestLandmark.trim()}</span>
+                    </div>
+                  )}
                   {order.driver && (
                     <div className="mobile-order-field" style={{ gridColumn: 'span 2' }}>
                       <span className="mobile-order-field-label">السائق</span>
@@ -675,32 +668,16 @@ export default function OrdersPage() {
                 <strong>{viewOrder.restaurant?.name || '-'}</strong>
               </div>
               <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>المنطقة</div>
-                <strong>{viewOrder.zone?.name || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>هاتف العميل</div>
-                <strong style={{ direction: 'ltr', display: 'inline-block' }}>{viewOrder.customerPhone}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>عنوان التوصيل</div>
-                <strong>{viewOrder.customerAddress}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>النقطة الدالة</div>
-                <strong>{viewOrder.nearestLandmark || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>سعر التوصيل</div>
-                <strong>{viewOrder.deliveryPrice} د.ع</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
                 <div style={{ color: '#9ca3af', fontSize: 12 }}>خصم السائق</div>
                 <strong>{viewOrder.driverDeduction} د.ع</strong>
               </div>
-              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
-                <div style={{ color: '#9ca3af', fontSize: 12 }}>قيمة الطلب</div>
-                <strong>{viewOrder.orderValue} د.ع</strong>
+              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6, gridColumn: 'span 2' }}>
+                <div style={{ color: '#9ca3af', fontSize: 12 }}>الملاحظات</div>
+                <strong>
+                  {viewOrder.nearestLandmark && viewOrder.nearestLandmark.trim() && viewOrder.nearestLandmark.trim() !== 'لا يوجد'
+                    ? viewOrder.nearestLandmark.trim()
+                    : '-'}
+                </strong>
               </div>
               <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6, gridColumn: 'span 2' }}>
                 <div style={{ color: '#9ca3af', fontSize: 12 }}>الحالة الحالية</div>

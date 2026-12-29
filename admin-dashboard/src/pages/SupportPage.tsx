@@ -675,20 +675,14 @@ export default function SupportPage() {
                   <span style={{ color: 'var(--text-muted)' }}>حالة الطلب:</span>{' '}
                   <strong style={{ color: 'var(--primary)' }}>{translateOrderStatus(selectedChat.activeOrder.status)}</strong>
                 </div>
-                <div>
-                  <span style={{ color: 'var(--text-muted)' }}>هاتف العميل:</span>{' '}
-                  <strong style={{ direction: 'ltr' }}>{selectedChat.activeOrder.customerPhone}</strong>
-                </div>
-                {selectedChat.activeOrder.nearestLandmark && (
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>نقطة دالة:</span>{' '}
-                    <strong>{selectedChat.activeOrder.nearestLandmark}</strong>
-                  </div>
-                )}
-                <div>
-                  <span style={{ color: 'var(--text-muted)' }}>أجرة التوصيل:</span>{' '}
-                  <strong style={{ color: '#10b981' }}>{parseFloat(selectedChat.activeOrder.deliveryPrice).toLocaleString()} د.ع</strong>
-                </div>
+                {selectedChat.activeOrder.nearestLandmark &&
+                  selectedChat.activeOrder.nearestLandmark.trim() &&
+                  selectedChat.activeOrder.nearestLandmark.trim() !== 'لا يوجد' && (
+                    <div>
+                      <span style={{ color: 'var(--text-muted)' }}>الملاحظات:</span>{' '}
+                      <strong>{selectedChat.activeOrder.nearestLandmark.trim()}</strong>
+                    </div>
+                  )}
               </div>
             )}
 
@@ -899,15 +893,16 @@ export default function SupportPage() {
                     ['الحالة', translateOrderStatus(orderDetails.status)],
                     ['السائق', orderDetails.driver?.name || 'لم يُعيّن بعد'],
                     ['هاتف السائق', orderDetails.driver?.phone || '—'],
-                    ['هاتف العميل', orderDetails.customerPhone || '—'],
-                    ['عنوان العميل', orderDetails.customerAddress || '—'],
-                    ['النقطة الدالة', orderDetails.nearestLandmark || '—'],
-                    ['المنطقة', orderDetails.zone?.name || '—'],
-                    ['أجرة التوصيل', `${Number(orderDetails.deliveryPrice).toLocaleString('ar-IQ')} د.ع`],
-                    ['قيمة الطلب', `${Number(orderDetails.orderValue).toLocaleString('ar-IQ')} د.ع`],
+                    [
+                      'الملاحظات',
+                      orderDetails.nearestLandmark &&
+                      orderDetails.nearestLandmark.trim() &&
+                      orderDetails.nearestLandmark.trim() !== 'لا يوجد'
+                        ? orderDetails.nearestLandmark.trim()
+                        : '—',
+                    ],
                     ['خصم السائق', `${Number(orderDetails.driverDeduction).toLocaleString('ar-IQ')} د.ع`],
                     ['عمولة المطعم', `${Number(orderDetails.restaurantCommission).toLocaleString('ar-IQ')} د.ع`],
-                    ['توصيل مجاني', orderDetails.isFreeDelivery ? 'نعم' : 'لا'],
                   ].map(([label, value]) => (
                     <div key={label} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', minWidth: 0 }}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{label}</div>
