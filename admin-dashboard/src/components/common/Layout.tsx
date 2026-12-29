@@ -41,7 +41,6 @@ const navItems = [
   { path: '/orders', label: 'الطلبات والتوصيل', icon: PackageIcon, resource: 'orders', category: 'operational' },
   { path: '/drivers', label: 'السائقون', icon: TruckIcon, resource: 'drivers', category: 'operational' },
   { path: '/tracking', label: 'تتبع الخريطة المباشر', icon: MapPinIcon, resource: 'drivers', category: 'operational' },
-  { path: '/zones', label: 'المناطق والأحياء', icon: MapIcon, resource: 'zones', category: 'operational' },
   { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
   { path: '/registration-requests', label: 'طلبات التسجيل الجديدة', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
   { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions', category: 'operational' },
@@ -205,18 +204,20 @@ export default function Layout() {
 
       // Search orders
       allOrders.forEach((o: any) => {
+        const notes = o.nearestLandmark && o.nearestLandmark.trim() && o.nearestLandmark.trim() !== 'لا يوجد'
+          ? o.nearestLandmark.trim()
+          : '';
         if (
           (o.restaurant?.name || '').toLowerCase().includes(lq) ||
-          (o.customerPhone || '').includes(lq) ||
-          (o.zone?.name || '').toLowerCase().includes(lq) ||
+          notes.toLowerCase().includes(lq) ||
           (String(o.orderNumber) || '').includes(lq)
         ) {
           results.push({
             id: o.id,
             type: 'order',
             title: `طلب #${o.orderNumber || o.id.slice(0, 8)} — ${o.restaurant?.name || ''}`,
-            subtitle: `${o.customerPhone} · ${orderStatusLabel[o.status] || o.status}`,
-            path: '/',
+            subtitle: `${notes ? `${notes} · ` : ''}${orderStatusLabel[o.status] || o.status}`,
+            path: '/orders',
           });
         }
       });

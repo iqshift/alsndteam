@@ -10,7 +10,6 @@ import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:restaurant_app/features/home/screens/order_form_screen.dart';
 import 'package:restaurant_app/features/home/screens/order_tracking_screen.dart';
 import 'package:restaurant_app/features/home/screens/order_history_screen.dart';
-import 'package:restaurant_app/features/home/screens/delivery_prices_screen.dart';
 import 'package:restaurant_app/features/home/screens/settings_screen.dart';
 import 'package:restaurant_app/core/config/constants.dart';
 
@@ -375,9 +374,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ? 'الرئيسية'
                               : _currentIndex == 1
                                   ? 'سجل الطلبات السابقة'
-                                  : _currentIndex == 2
-                                      ? 'دليل أسعار التوصيل'
-                                      : 'إعدادات الحساب والسياسات',
+                                  : 'إعدادات الحساب والسياسات',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -447,7 +444,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   children: [
                     _buildHomeTab(),
                     const OrderHistoryScreen(),
-                    const DeliveryPricesScreen(),
                     const SettingsScreen(),
                   ],
                 ),
@@ -506,11 +502,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   icon: Icon(Icons.history_toggle_off_rounded),
                   activeIcon: Icon(Icons.history_rounded),
                   label: 'سجل الطلبات',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.delivery_dining_outlined),
-                  activeIcon: Icon(Icons.delivery_dining_rounded),
-                  label: 'أسعار التوصيل',
                 ),
                 BottomNavigationBarItem(
                   icon: Icon(Icons.settings_outlined),

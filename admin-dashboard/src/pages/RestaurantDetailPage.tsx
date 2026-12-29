@@ -258,15 +258,15 @@ export default function RestaurantDetailPage() {
 
       const tableRowsHTML = orders.map(o => {
         const oDate = new Date(o.createdAt);
-        const amount = parseFloat(o.orderValue || 0);
+        const notes = o.nearestLandmark && o.nearestLandmark.trim() && o.nearestLandmark.trim() !== 'لا يوجد'
+          ? o.nearestLandmark.trim()
+          : '-';
         return `
           <tr>
-            <td>#${parseInt(String(o.id).replace(/-/g, '').slice(0, 8), 16)}</td>
+            <td>#${o.orderNumber || parseInt(String(o.id).replace(/-/g, '').slice(0, 8), 16)}</td>
             <td>${oDate.toLocaleDateString('ar-IQ')}</td>
             <td style="direction: ltr; text-align: center;">${oDate.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}</td>
-            <td style="direction: ltr;">${o.customerPhone || '-'}</td>
-            <td>${o.zone?.name || '-'}</td>
-            <td><strong>${amount.toLocaleString('en-US')} د.ع</strong></td>
+            <td>${notes}</td>
             <td>${statusLabels[o.status] || o.status}</td>
           </tr>
         `;
@@ -430,9 +430,7 @@ export default function RestaurantDetailPage() {
                 <th>رقم الطلب</th>
                 <th>التاريخ</th>
                 <th>الوقت</th>
-                <th>رقم العميل</th>
-                <th>المنطقة</th>
-                <th>قيمة الطلب</th>
+                <th>الملاحظات</th>
                 <th>الحالة</th>
               </tr>
             </thead>
@@ -602,34 +600,9 @@ export default function RestaurantDetailPage() {
         </div>
       </div>
 
-      {/* Filter Bar & View Selector */}
+      {/* Filter Bar */}
       <div className="card" style={{ marginBottom: 20, padding: '16px 20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          
-          {/* Dropdown Menu on the LEFT (Red Box Area in screenshot) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>عرض:</span>
-            <select
-              value={viewMode}
-              onChange={(e) => setViewMode(e.target.value as 'orders' | 'zones')}
-              className="form-control"
-              style={{
-                fontWeight: 700,
-                fontSize: 14,
-                borderRadius: 10,
-                padding: '8px 16px',
-                cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-                border: '1.5px solid #cbd5e1',
-                background: 'var(--bg-card)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <option value="orders">الطلبات</option>
-              <option value="zones">مناطق التوصيل</option>
-            </select>
-          </div>
-
           {/* Right side controls depending on viewMode */}
           {viewMode === 'orders' ? (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1153,22 +1126,20 @@ export default function RestaurantDetailPage() {
                 <th>رقم الطلب</th>
                 <th>التاريخ</th>
                 <th>الوقت</th>
-                <th>رقم العميل</th>
-                <th>المنطقة / العنوان</th>
-                <th>قيمة الطلب</th>
+                <th>الملاحظات</th>
                 <th>الحالة</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: 50, color: 'var(--text-muted)' }}>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: 50, color: 'var(--text-muted)' }}>
                     جاري التحميل...
                   </td>
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={5}>
                     <div className="empty-state">
                       <div className="empty-state-icon">
                         <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"
@@ -1186,8 +1157,10 @@ export default function RestaurantDetailPage() {
                 orders.map((order, idx) => {
                   const date    = new Date(order.createdAt);
                   const status  = statusConfig[order.status] || { label: order.status, cls: 'badge-gray' };
-                  const amount  = parseFloat(order.orderValue || 0);
                   const displayOrderNum = order.orderNumber ? `#${order.orderNumber}` : `#${order.id.slice(0, 8)}`;
+                  const notes = order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد'
+                    ? order.nearestLandmark.trim()
+                    : '-';
 
                   return (
                     <tr key={order.id || idx}>
@@ -1202,18 +1175,8 @@ export default function RestaurantDetailPage() {
                       </td>
                       <td>{date.toLocaleDateString('en-GB')}</td>
                       <td style={{ direction: 'ltr', textAlign: 'center' }}>{date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</td>
-                      <td>
-                        <span style={{ direction: 'ltr', display: 'inline-block' }}>{order.customerPhone || '-'}</span>
-                      </td>
-                      <td>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>{order.zone?.name || '-'}</div>
-                        {order.customerAddress && (
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{order.customerAddress}</div>
-                        )}
-                      </td>
-                      <td>
-                        <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>{amount.toLocaleString('en-US')}</strong>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginRight: 4 }}>د.ع</span>
+                      <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>
+                        {notes}
                       </td>
                       <td>
                         <span className={`badge ${status.cls}`}>{status.label}</span>
@@ -1255,43 +1218,16 @@ export default function RestaurantDetailPage() {
                 <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>{viewOrder.restaurant?.name || restaurant?.name || '-'}</strong>
               </div>
               <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>حي / منطقة التوصيل</div>
-                <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>{viewOrder.zone?.name || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>هاتف العميل</div>
-                <strong style={{ direction: 'ltr', display: 'inline-block', fontSize: 14 }}>{viewOrder.customerPhone || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>عنوان التوصيل</div>
-                <strong style={{ fontSize: 14 }}>{viewOrder.customerAddress || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>النقطة الدالة</div>
-                <strong style={{ fontSize: 14 }}>{viewOrder.nearestLandmark || '-'}</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>سعر التوصيل للمطعم</div>
-                <strong style={{ fontSize: 14, color: 'var(--primary)' }}>{Number(viewOrder.deliveryPrice || 0).toLocaleString('en-US')} د.ع</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
                 <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>استقطاع السائق</div>
                 <strong style={{ fontSize: 14, color: '#10b981' }}>{Number(viewOrder.driverDeduction || 0).toLocaleString('en-US')} د.ع</strong>
               </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>قيمة الطلب</div>
-                <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>{Number(viewOrder.orderValue || 0).toLocaleString('en-US')} د.ع</strong>
-              </div>
-              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6 }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>نوع التوصيل</div>
-                {viewOrder.isFreeDelivery ? (
-                  <span className="badge badge-purple" style={{ fontSize: 12, fontWeight: 900, background: 'rgba(139, 92, 246, 0.15)', color: '#8b5cf6', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <GiftIcon size={14} />
-                    <span>مجاني للزبون (على المطعم)</span>
-                  </span>
-                ) : (
-                  <strong style={{ fontSize: 13, color: 'var(--text-muted)' }}>عادي (على الزبون)</strong>
-                )}
+              <div style={{ borderBottom: '1px solid var(--border-light)', paddingBottom: 6, gridColumn: 'span 2' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>الملاحظات</div>
+                <strong style={{ fontSize: 14 }}>
+                  {viewOrder.nearestLandmark && viewOrder.nearestLandmark.trim() && viewOrder.nearestLandmark.trim() !== 'لا يوجد'
+                    ? viewOrder.nearestLandmark.trim()
+                    : '-'}
+                </strong>
               </div>
 
               {viewOrder.isFreeDelivery && (
