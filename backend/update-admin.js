@@ -3,15 +3,14 @@ const bcrypt = require('bcryptjs');
 
 async function main() {
   const prisma = new PrismaClient();
-  const hash = await bcrypt.hash('123456', 10);
-  console.log('New hash:', hash);
+  const hash = await bcrypt.hash('123456', 12);
   
   await prisma.admin.update({
-    where: { id: 'c337f023-3f67-4861-ae1d-0c9bd102d324' },
-    data: { passwordHash: hash },
+    where: { phone: '07766898208' },
+    data: { name: 'مصطفى', passwordHash: hash },
   });
   
-  console.log('Password updated');
+  console.log('Admin name updated to مصطفى with password 123456');
   await prisma.$disconnect();
 }
 

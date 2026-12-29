@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Restaurant App</string>
+	<string>زون دليفري</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>restaurant_app</string>
+	<string>ZoneDelivery</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -66,5 +66,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم زون دليفري موقعك عند الضغط على تحديد موقعي لاقتراح موقع المتجر. تُرسل النقطة إلى الخادم عند تأكيد الحفظ لتسهيل وصول المندوبين. يمكنك اختيارها يدوياً دون السماح بالموقع.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>يحتاج تطبيق المطعم إلى الكاميرا لالتقاط صورة غلاف أو شعار للمتجر.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>يحتاج تطبيق المطعم الوصول لمعرض الصور لاختيار شعار وصور متجرك.</string>
 </dict>
 </plist>

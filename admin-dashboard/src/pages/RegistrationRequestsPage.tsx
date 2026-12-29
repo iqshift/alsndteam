@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { restaurantsAPI } from '../services/api';
+import { restaurantsAPI, settingsAPI } from '../services/api';
 import { StoreIcon, CheckCircleIcon, TrashIcon, EyeIcon, MapPinIcon } from '../components/common/Icons';
 import { useSearch } from '../hooks/useSearch';
 import { getMediaUrl } from '../utils/formatters';
@@ -29,7 +29,7 @@ export default function RegistrationRequestsPage() {
   const [restaurants, setRestaurants] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
-  
+
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
@@ -80,37 +80,115 @@ export default function RegistrationRequestsPage() {
     mapRef.current = map;
   };
 
-  const handleApprove = async (r: any) => {
-    const id = typeof r === 'string' ? r : r.id;
-    const targetRest = typeof r === 'string' ? restaurants.find(item => item.id === r) : r;
+  // ─── Modal تفعيل الخطة وإرفاق العقد ───
+  const [activationModalOpen, setActivationModalOpen] = useState(false);
+  const [targetRestaurant, setTargetRestaurant] = useState<any | null>(null);
+  const [planType, setPlanType] = useState<'subscription' | 'commission'>('subscription');
+  const [amount, setAmount] = useState<string>('0');
+  const [restaurantFees, setRestaurantFees] = useState({ subscription: 0, registration: 0 });
+  const [periodDays, setPeriodDays] = useState<number>(30);
 
-    let subscriptionFee: number | undefined = undefined;
-    if (targetRest && targetRest.billingMode === 'subscription') {
-      const feeInput = window.prompt(`الحساب "${targetRest.name}" مسجل بنظام الاشتراك الشهري.\nيرجى إدخال مبلغ سعر الاشتراك (د.ع) لتسجيله في أرباح المنصة:`, '50000');
-      if (feeInput === null) return; // User cancelled
-      const feeNum = Number(feeInput);
-      if (isNaN(feeNum) || feeNum <= 0) {
-        alert('مبلغ الاشتراك غير صحيح، يرجى المحاولة مرة أخرى.');
-        return;
-      }
-      subscriptionFee = feeNum;
+  const getTodayDateStr = () => new Date().toISOString().split('T')[0];
+  const getIn30DaysDateStr = (baseStr?: string) => {
+    const base = baseStr ? new Date(baseStr) : new Date();
+    return new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  };
+
+  const [startsAtDate, setStartsAtDate] = useState<string>(getTodayDateStr());
+  const [expiresAtDate, setExpiresAtDate] = useState<string>(getIn30DaysDateStr());
+  const [contractFile, setContractFile] = useState<File | null>(null);
+  const [contractPreview, setContractPreview] = useState<string | null>(null);
+  const [requireContractImage, setRequireContractImage] = useState(true);
+  const [notes, setNotes] = useState<string>('');
+  const [submittingActivation, setSubmittingActivation] = useState(false);
+
+  const handleApprove = async (r: any) => {
+    const targetRest = typeof r === 'string' ? restaurants.find(item => item.id === r) : r;
+    const today = getTodayDateStr();
+    setTargetRestaurant(targetRest);
+    setPlanType('subscription');
+    setAmount('0');
+    setRestaurantFees({ subscription: 0, registration: 0 });
+    setPeriodDays(30);
+    setStartsAtDate(today);
+    setExpiresAtDate(getIn30DaysDateStr(today));
+    setContractFile(null);
+    setContractPreview(null);
+    try {
+      const { data } = await settingsAPI.getPublic();
+      setRequireContractImage(data?.requireRestaurantContractImage !== false);
+      const subscription = Number(data?.restaurantSubscriptionFee) || 0;
+      const registration = Number(data?.restaurantRegistrationFee) || 0;
+      setRestaurantFees({ subscription, registration });
+      setAmount(String(subscription));
+    } catch {
+      setRequireContractImage(true);
+    }
+    setNotes('');
+    setActivationModalOpen(true);
+  };
+
+  const handlePlanTypeChange = (type: 'subscription' | 'commission') => {
+    setPlanType(type);
+    if (type === 'subscription') {
+      setAmount(String(restaurantFees.subscription));
     } else {
-      if (!window.confirm(`هل أنت متأكد من الموافقة على طلب تسجيل "${targetRest?.name || ''}"؟ سيتم تفعيل الحساب فوراً.`)) return;
+      setAmount(String(restaurantFees.registration));
+    }
+  };
+
+  const handleStartsAtChange = (newStarts: string) => {
+    setStartsAtDate(newStarts);
+    if (newStarts) {
+      setExpiresAtDate(getIn30DaysDateStr(newStarts));
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setContractFile(file);
+      setContractPreview(URL.createObjectURL(file));
+    }
+  };
+
+  const handleConfirmActivation = async () => {
+    if (!targetRestaurant) return;
+    if (requireContractImage && !contractFile) {
+      alert('يجب إرفاق صورة العقد أو إيصال التحويل المالي أولاً لإتمام تفعيل الخطة والحساب!');
+      return;
+    }
+    const numAmount = Number(amount);
+    if (isNaN(numAmount) || numAmount < 0) {
+      alert('يرجى إدخال مبلغ صالح للمثال المالي');
+      return;
     }
 
+    setSubmittingActivation(true);
     try {
-      await restaurantsAPI.updateStatus(id, 'active');
-      if (subscriptionFee) {
-        await restaurantsAPI.update(id, {
-          subscriptionFee: subscriptionFee,
-          subscriptionNotes: 'تفعيل اشتراك عند تفعيل القبول الأول للحساب',
-        });
+      const formData = new FormData();
+      if (contractFile) formData.append('file', contractFile);
+      formData.append('planType', planType);
+      formData.append('amount', numAmount.toString());
+      formData.append('startsAt', startsAtDate);
+      if (planType === 'subscription') {
+        formData.append('expiresAt', expiresAtDate);
       }
-      alert('تمت الموافقة على حساب المطعم وتفعيله بنجاح! 🎉');
+      formData.append('notes', notes);
+
+      await restaurantsAPI.activatePlan(targetRestaurant.id, formData);
+
+      alert(requireContractImage
+        ? 'تم اختيار الخطة وتفعيل حساب المطعم وتسجيل العقد رسمياً في أرباح المنصة!'
+        : 'تم اختيار الخطة وتفعيل حساب المطعم بدون صورة عقد.');
+      setActivationModalOpen(false);
+      setTargetRestaurant(null);
       setSelectedRequest(null);
       loadRequests();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل قبول الطلب');
+      alert(err.response?.data?.message || 'فشل تفعيل الخطة، يرجى التأكد من الصورة والمبلغ');
+    } finally {
+      setSubmittingActivation(false);
     }
   };
 
@@ -128,7 +206,7 @@ export default function RegistrationRequestsPage() {
     if (!rejectingId) return;
     try {
       await restaurantsAPI.reject(rejectingId, rejectReason.trim());
-      alert('تم رفض طلب التسجيل وإرسال الإشعار والتنبيه للمطعم بنجاح ❌');
+      alert('تم رفض طلب التسجيل وإرسال الإشعار والتنبيه للمطعم بنجاح');
       setRejectModalOpen(false);
       setRejectingId(null);
       setRejectReason('');
@@ -438,7 +516,7 @@ export default function RegistrationRequestsPage() {
             onClick={e => e.stopPropagation()}
           >
             <h3 style={{ margin: 0, color: '#ef4444', fontSize: 19, fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 22 }}>❌</span> رفض طلب تسجيل المطعم
+              رفض طلب تسجيل المطعم
             </h3>
             <p style={{ fontSize: 13, color: '#475569', marginTop: 10, marginBottom: 16, lineHeight: 1.6 }}>
               يرجى كتابة سبب الرفض ليتم حفظه وإرساله فورياً للمطعم عبر الإشعار وتوضيحه في شاشة الدخول:
@@ -492,7 +570,220 @@ export default function RegistrationRequestsPage() {
                   boxShadow: '0 4px 12px rgba(239, 68, 68, 0.3)'
                 }}
               >
-                تأكيد الرفض والإرسال 🚀
+                تأكيد الرفض والإرسال
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal تحديد خطة التفعيل وتوثيق العقد ── */}
+      {activationModalOpen && targetRestaurant && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.75)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 99999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+          onClick={() => setActivationModalOpen(false)}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: 24,
+              width: '100%',
+              maxWidth: 580,
+              padding: 28,
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #e2e8f0',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, color: 'var(--primary)', fontSize: 20, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 10 }}>
+              تحديد خطة التفعيل وتوثيق العقد
+            </h3>
+            <p style={{ fontSize: 13, color: '#64748b', marginTop: 6, marginBottom: 20, lineHeight: 1.5 }}>
+              يرجى اختيار خطة تفعيل الحساب لـ <strong style={{ color: '#0f172a' }}>"{targetRestaurant.name}"</strong>{requireContractImage ? ' وإرفاق صورة العقد/إيصال التحويل المالي.' : '. سيتم تفعيل هذا المطعم دون صورة عقد.'}
+            </p>
+
+            {/* اختيار نوع الخطة */}
+            <label style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', display: 'block', marginBottom: 8 }}>
+              اختيار نوع الخطة المالية *
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+              <div
+                onClick={() => handlePlanTypeChange('subscription')}
+                style={{
+                  padding: 14,
+                  borderRadius: 14,
+                  border: `2px solid ${planType === 'subscription' ? 'var(--primary)' : '#e2e8f0'}`,
+                  background: planType === 'subscription' ? 'var(--primary-bg)' : '#ffffff',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: 13.5, color: planType === 'subscription' ? 'var(--primary)' : '#1e293b' }}>
+                  اشتراك شهري ثابت
+                </div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                  عمولة المنصة لكل طلب = <strong style={{ color: '#10b981' }}>0 دينار</strong>
+                </div>
+                <div style={{ fontSize: 11, color: '#334155', marginTop: 4 }}>قيمة الاشتراك المعتمدة: {restaurantFees.subscription.toLocaleString('en-US')} د.ع</div>
+              </div>
+
+              <div
+                onClick={() => handlePlanTypeChange('commission')}
+                style={{
+                  padding: 14,
+                  borderRadius: 14,
+                  border: `2px solid ${planType === 'commission' ? '#2563eb' : '#e2e8f0'}`,
+                  background: planType === 'commission' ? '#eff6ff' : '#ffffff',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: 13.5, color: planType === 'commission' ? '#2563eb' : '#1e293b' }}>
+                  عمولة لكل طلب
+                </div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                  رسم تفعيل أولي + احتساب عمولة المحافظة للطلبات
+                </div>
+                <div style={{ fontSize: 11, color: '#334155', marginTop: 4 }}>رسوم التسجيل المعتمدة: {restaurantFees.registration.toLocaleString('en-US')} د.ع</div>
+              </div>
+            </div>
+
+            {/* الحقول الديناميكية حسب الخطة */}
+            <div style={{ display: 'grid', gridTemplateColumns: planType === 'subscription' ? '1fr 1fr 1fr' : '1fr 1fr', gap: 12, marginBottom: 20 }}>
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 'bold', color: '#64748b', display: 'block', marginBottom: 4 }}>
+                  {planType === 'subscription' ? 'مبلغ الاشتراك (د.ع) *' : 'رسوم التفعيل الأولية (د.ع) *'}
+                </label>
+                <input
+                  type="number"
+                  className="form-input"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0"
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 10, fontSize: 14, fontWeight: 'bold' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 'bold', color: '#64748b', display: 'block', marginBottom: 4 }}>
+                  تاريخ بدء التفعيل *
+                </label>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={startsAtDate}
+                  onChange={(e) => handleStartsAtChange(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 10, fontSize: 13, fontWeight: 'bold' }}
+                />
+              </div>
+
+              {planType === 'subscription' ? (
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 'bold', color: 'var(--primary)', display: 'block', marginBottom: 4 }}>
+                    تاريخ الانتهاء *
+                  </label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={expiresAtDate}
+                    onChange={(e) => setExpiresAtDate(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 10, fontSize: 13, fontWeight: 'bold', borderColor: 'var(--primary)' }}
+                  />
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <label style={{ fontSize: 11, fontWeight: 'bold', color: '#64748b', marginBottom: 4 }}>
+                    صلاحية الاشتراك
+                  </label>
+                  <div style={{ padding: '8px 12px', background: '#eff6ff', borderRadius: 10, color: '#2563eb', fontWeight: 800, fontSize: 12, border: '1px solid #bfdbfe', textAlign: 'center' }}>
+                    دائم (بدون تاريخ انتهاء)
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {requireContractImage && <div style={{ marginBottom: 20, padding: 16, background: '#f8fafc', borderRadius: 16, border: '1px dashed #cbd5e1' }}>
+              <label style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', display: 'block', marginBottom: 6 }}>
+                صورة العقد المبرم أو إيصال التحويل المالي * (إجباري)
+              </label>
+              <p style={{ fontSize: 11, color: '#64748b', margin: 0, marginBottom: 12 }}>
+                لن تكتمل موافقة التفعيل إلا بوجود إثبات العقد أو التحويل ليتم حفظه في سجل أرباح المنصة.
+              </p>
+
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                style={{ fontSize: 12 }}
+              />
+
+              {contractPreview && (
+                <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <img
+                    src={contractPreview}
+                    alt="معاينة العقد"
+                    style={{ width: 90, height: 90, borderRadius: 12, objectFit: 'cover', border: '2px solid var(--primary)' }}
+                  />
+                  <span style={{ fontSize: 12, color: '#10b981', fontWeight: 'bold' }}>تم اختيار ملف الصورة بنجاح</span>
+                </div>
+              )}
+            </div>}
+
+            {/* ملاحظات إضافية */}
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ fontSize: 11, fontWeight: 'bold', color: '#64748b', display: 'block', marginBottom: 4 }}>
+                ملاحظات مخصصة (اختياري)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="مثال: تم الاستلام كاش من صاحب المكتبة..."
+                style={{ width: '100%', padding: '8px 12px', borderRadius: 10, fontSize: 12 }}
+              />
+            </div>
+
+            {/* أزرار الإجراءات */}
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setActivationModalOpen(false)}
+                disabled={submittingActivation}
+                style={{ borderRadius: 10, padding: '8px 18px' }}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleConfirmActivation}
+                disabled={submittingActivation}
+                style={{
+                  borderRadius: 10,
+                  padding: '8px 24px',
+                  fontWeight: 900,
+                  fontSize: 13,
+                  boxShadow: '0 4px 14px rgba(209, 35, 99, 0.35)',
+                }}
+              >
+                {submittingActivation ? 'جاري تفعيل الخطة...' : 'تأكيد وتفعيل الخطة'}
               </button>
             </div>
           </div>

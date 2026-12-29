@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Api extends ApiService {
   List<dynamic> orders = [];
+  List<dynamic> broadcasts = [];
   int statusWrites = 0;
+  int acceptanceWrites = 0;
   int orderReads = 0;
 
   @override
@@ -15,7 +17,16 @@ class _Api extends ApiService {
   }
 
   @override
-  Future<List<dynamic>> getPendingBroadcasts() async => [];
+  Future<List<dynamic>> getPendingBroadcasts() async => broadcasts;
+
+  @override
+  Future<Map<String, dynamic>> acceptOrder(String orderId) async {
+    acceptanceWrites++;
+    broadcasts = broadcasts.where((offer) => offer['orderId'] != orderId).toList();
+    final accepted = <String, dynamic>{'id': orderId, 'status': 'assigned'};
+    orders = [accepted, ...orders];
+    return accepted;
+  }
 
   @override
   Future<void> saveCachedOrders(List<dynamic> orders) async {}
@@ -65,6 +76,53 @@ void main() {
     bloc.add(OrderLoadMyOrders());
     final state = await _waitFor(bloc, (s) => s.activeOrders.length == 2);
     expect(state.activeOrders.map((o) => o['id']), ['a', 'b']);
+  });
+
+  test('a driver with one journey can accept another and update it separately', () async {
+    final api = _Api()
+      ..orders = [
+        {'id': 'a', 'status': 'assigned'},
+      ]
+      ..broadcasts = [
+        {'orderId': 'b'},
+      ];
+    final bloc = OrderBloc(apiService: api, socketService: _Socket());
+    addTearDown(bloc.close);
+
+    bloc.add(OrderLoadMyOrders());
+    await _waitFor(bloc, (state) => state.activeOrders.length == 1);
+    bloc.add(OrderAvailabilityChanged(isAvailable: true));
+    await _waitFor(bloc, (state) => state.pendingBroadcasts.isNotEmpty);
+    bloc.add(OrderAcceptRequested(orderId: 'b'));
+    await _waitFor(bloc, (state) => state.activeOrders.length == 2);
+    expect(api.acceptanceWrites, 1);
+
+    bloc.add(OrderUpdateStatus(orderId: 'b', status: 'arrived_at_restaurant'));
+    final updated = await _waitFor(bloc, (state) =>
+        state.activeOrders.any((order) =>
+            order['id'] == 'b' && order['status'] == 'arrived_at_restaurant'));
+    expect(updated.activeOrders.firstWhere((order) => order['id'] == 'a')['status'], 'assigned');
+    expect(api.statusWrites, 1);
+  });
+
+  test('a driver with two journeys does not see or accept another offer', () async {
+    final api = _Api()
+      ..orders = [
+        {'id': 'a', 'status': 'assigned'},
+        {'id': 'b', 'status': 'assigned'},
+      ]
+      ..broadcasts = [
+        {'orderId': 'c'},
+      ];
+    final bloc = OrderBloc(apiService: api, socketService: _Socket());
+    addTearDown(bloc.close);
+
+    bloc.add(OrderAvailabilityChanged(isAvailable: true));
+    final state = await _waitFor(bloc, (state) => state.activeOrders.length == 2);
+    expect(state.pendingBroadcasts, isEmpty);
+    bloc.add(OrderAcceptRequested(orderId: 'c'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(api.acceptanceWrites, 0);
   });
 
   test('duplicate delivery taps perform one status write', () async {

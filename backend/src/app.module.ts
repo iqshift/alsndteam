@@ -16,13 +16,28 @@ import { EmployeesModule } from './employees/employees.module';
 import { SupportModule } from './support/support.module';
 import { AppVersionModule } from './app-version/app-version.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { GovernoratesModule } from './governorates/governorates.module';
+import { SettlementsModule } from './settlements/settlements.module';
+import { BannersModule } from './banners/banners.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { GovernorateGuard } from './common/guards/governorate.guard';
+import { AdminScopeGuard } from './common/guards/admin-scope.guard';
+
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60000, // 60 ثانية
+        limit: 100, // 100 طلب في الدقيقة كحد عام
+      },
+    ]),
     PrismaModule,
     AuthModule,
     RestaurantsModule,
@@ -39,8 +54,21 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     SupportModule,
     AppVersionModule,
     NotificationsModule,
+    GovernoratesModule,
+    SettlementsModule,
+    BannersModule,
   ],
-  providers: [JwtAuthGuard, RolesGuard, PermissionsGuard],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    JwtAuthGuard,
+    RolesGuard,
+    PermissionsGuard,
+    GovernorateGuard,
+    AdminScopeGuard,
+  ],
 })
 export class AppModule {}
 

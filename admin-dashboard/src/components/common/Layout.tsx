@@ -1,9 +1,10 @@
+import { openGovernorateView } from '../../utils/governorateView';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import io from 'socket.io-client';
 import { useAuth } from '../../hooks/useAuth';
 import { useSearch } from '../../hooks/useSearch';
-import { settingsAPI, ordersAPI, driversAPI, restaurantsAPI, supportAPI, BACKEND_BASE_URL } from '../../services/api';
+import { settingsAPI, ordersAPI, driversAPI, restaurantsAPI, supportAPI, governoratesAPI, BACKEND_BASE_URL } from '../../services/api';
 import {
   PackageIcon,
   TruckIcon,
@@ -23,25 +24,36 @@ import {
   UsersIcon,
   CalendarIcon,
   BellIcon,
+  GlobeIcon,
+  XCircleIcon,
 } from './Icons';
 
 const navItems = [
-  { path: '/', label: 'الطلبات', icon: PackageIcon, resource: 'orders' },
-  { path: '/drivers', label: 'السائقون', icon: TruckIcon, resource: 'drivers' },
-  { path: '/tracking', label: 'تتبع السائقين', icon: MapPinIcon, resource: 'drivers' },
-  { path: '/zones', label: 'المناطق والأحياء', icon: MapIcon, resource: 'zones' },
-  { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants' },
-  { path: '/registration-requests', label: 'طلبات التسجيل', icon: StoreIcon, resource: 'restaurants' },
-  { path: '/platform-revenue', label: 'أرباح المنصة', icon: DollarSignIcon, resource: 'reports' },
-  { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions' },
-  { path: '/wallet', label: 'المحفظة', icon: WalletIcon, resource: 'wallet' },
-  { path: '/employees', label: 'وكلاء الشحن', icon: UsersIcon, resource: 'rechargeAgents' },
-  { path: '/support', label: 'الدعم', icon: MessageIcon, resource: 'support' },
-  { path: '/notifications', label: 'الإشعارات والتنبيهات', icon: BellIcon, resource: 'settings' },
-  { path: '/reports', label: 'التقارير', icon: ChartIcon, resource: 'reports' },
-  { path: '/audit', label: 'سجل التدقيق', icon: ClipboardIcon, resource: 'audit' },
-  { path: '/settings', label: 'الإعدادات', icon: SettingsIcon, resource: 'settings' },
-  { path: '/staff', label: 'الموظفون والمساعدون', icon: UsersIcon, resource: 'staff' },
+  // ─── Super Admin Master System Controls ───
+  { path: '/', label: 'المركز الرئيسي والتقسيم الجغرافي', icon: GlobeIcon, resource: 'zones', category: 'superadmin', superAdminOnly: true },
+  { path: '/settlements', label: 'تسوية أرباح المشرفين', icon: DollarSignIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true },
+  { path: '/settlement-reports', label: 'تقارير وأرشيف التسويات', icon: ClipboardIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true },
+  { path: '/wallet', label: 'المحفظة وكروت الشحن', icon: WalletIcon, resource: 'wallet', category: 'superadmin', superAdminOnly: true },
+  { path: '/employees', label: 'وكلاء الشحن', icon: UsersIcon, resource: 'rechargeAgents', category: 'operational' },
+  { path: '/staff', label: 'الموظفون والمساعدون', icon: UsersIcon, resource: 'staff', category: 'superadmin', superAdminOnly: true },
+
+  // ─── Operational Governorate Scope Items ───
+  { path: '/orders', label: 'الطلبات والتوصيل', icon: PackageIcon, resource: 'orders', category: 'operational' },
+  { path: '/drivers', label: 'السائقون', icon: TruckIcon, resource: 'drivers', category: 'operational' },
+  { path: '/tracking', label: 'تتبع الخريطة المباشر', icon: MapPinIcon, resource: 'drivers', category: 'operational' },
+  { path: '/zones', label: 'المناطق والأحياء', icon: MapIcon, resource: 'zones', category: 'operational' },
+  { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
+  { path: '/registration-requests', label: 'طلبات التسجيل الجديدة', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
+  { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions', category: 'operational' },
+  { path: '/support', label: 'الدعم الفني والرسائل', icon: MessageIcon, resource: 'support', category: 'operational' },
+  { path: '/notifications', label: 'الإشعارات والتنبيهات', icon: BellIcon, resource: 'notifications', category: 'both' },
+  { path: '/banners', label: 'البانرات الإعلانية', icon: GlobeIcon, resource: 'settings', category: 'both' },
+
+  // ─── Financial & General Bottom Items ───
+  { path: '/platform-revenue', label: 'أرباح المنصة', icon: DollarSignIcon, resource: 'reports', category: 'both' },
+  { path: '/reports', label: 'التقارير والتحليلات', icon: ChartIcon, resource: 'reports', category: 'operational' },
+  { path: '/audit', label: 'سجل التدقيق', icon: ClipboardIcon, resource: 'audit', category: 'superadmin' },
+  { path: '/settings', label: 'الإعدادات', icon: SettingsIcon, resource: 'settings', category: 'both' },
 ];
 
 // ─── Status maps ───
@@ -71,12 +83,27 @@ type SearchResult = {
 
 export default function Layout() {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, activeGovernorateId, setSelectedGovernorateId } = useAuth();
+  const isGlobalDashboard = user?.isSuperAdmin === true && activeGovernorateId === 'all';
   const { searchQuery, setSearchQuery } = useSearch();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
   const [unreadSupportCount, setUnreadSupportCount] = useState<number>(0);
+  const [governoratesList, setGovernoratesList] = useState<any[]>([]);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  // ─── Super Admin Governorate Selector Data Fetch ───
+  useEffect(() => {
+    const isSuperAdmin = user?.isSuperAdmin || (user?.role === 'admin' && user?.governorateId === null);
+    if (user && user.role === 'admin' && isSuperAdmin) {
+      governoratesAPI.getAll().then((res) => {
+        if (Array.isArray(res.data)) {
+          setGovernoratesList(res.data);
+        }
+      }).catch(() => {});
+    }
+  }, [user]);
 
   // ─── Unread Support Messages Sync ───
   const fetchUnreadCount = useCallback(async () => {
@@ -258,6 +285,9 @@ export default function Layout() {
   };
 
   const getPageTitle = (pathname: string) => {
+    if (pathname === '/' && !isGlobalDashboard) {
+      return 'الطلبات والتوصيل';
+    }
     const item = navItems.find((i) =>
       i.path === '/' ? pathname === '/' : pathname.startsWith(i.path)
     );
@@ -274,83 +304,132 @@ export default function Layout() {
   };
 
   const typeIcon = (type: string) => {
-    if (type === 'order') return '📦';
-    if (type === 'driver') return '🛵';
-    return '🍽️';
+    if (type === 'order') return <PackageIcon size={16} />;
+    if (type === 'driver') return <TruckIcon size={16} />;
+    return <StoreIcon size={16} />;
   };
 
   return (
     <div className={`app-layout ${theme === 'dark' ? 'dark-theme' : ''}`}>
-      <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+      {/* ─── Mobile Sidebar Overlay ─── */}
+      <div
+        className={`sidebar-overlay ${mobileOpen ? 'visible' : ''}`}
+        onClick={() => setMobileOpen(false)}
+      />
+
+      <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-header">
           {!collapsed && <h2>لوحة التحكم</h2>}
           <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)}>
-            {collapsed ? '☰' : '✕'}
+            {collapsed ? <PackageIcon size={18} /> : <XCircleIcon size={18} />}
           </button>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" style={{ padding: '8px 0' }}>
+
+          {!collapsed && user?.isSuperAdmin && activeGovernorateId !== 'all' && (
+            <div style={{ padding: '0 12px 10px 12px' }}>
+              <button
+                onClick={() => {
+                  setSelectedGovernorateId('all');
+                  navigate('/');
+                }}
+                style={{
+                  width: '100%',
+                  background: 'var(--primary-gradient)',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  boxShadow: '0 3px 10px rgba(37, 99, 235, 0.25)',
+                }}
+              >
+                <GlobeIcon size={15} />
+                العودة للتحكم الشامل
+              </button>
+            </div>
+          )}
+
           {navItems
-            .filter(item => {
-              // Hide staff management from non-master admins
-              if (item.path === '/staff' && user?.role !== 'admin') {
-                return false;
+            .filter((item) => {
+              const isSuperAdmin = Boolean(user?.isSuperAdmin);
+              const isGlobalMode = isSuperAdmin && activeGovernorateId === 'all';
+              const isGovAdmin = user?.governorateId != null && !isSuperAdmin;
+
+              // 1. في وضع السوبر أدمن الشامل (كل المحافظات): إظهار جميع أدوات السوبر أدمن والبنود المشتركة
+              if (isGlobalMode) {
+                return item.category === 'superadmin' || item.category === 'both';
               }
-              return true;
+
+              // 2. في وضع مشرف المحافظة: إظهار العناصر التشغيلية والبنود المشتركة الخاصة بمحافظته
+              if (isGovAdmin) {
+                if ((item as any).superAdminOnly) return false;
+                return item.category === 'operational' || item.category === 'both';
+              }
+
+              // 3. عند دخول السوبر أدمن لمنظار محافظة محددة: إظهار الأدوات التشغيلية والبنود المشتركة
+              return item.category === 'operational' || item.category === 'both';
             })
             .map((item) => {
               const isActive = item.path === '/'
-                ? location.pathname === '/'
-                : location.pathname.startsWith(item.path);
+                ? location.pathname === '/' && isGlobalDashboard
+                : (item.path === '/orders' && location.pathname === '/' && !isGlobalDashboard)
+                  || location.pathname.startsWith(item.path);
               const Icon = item.icon;
               
               const isLocked = user?.role === 'staff' && item.resource && user?.permissions?.[item.resource]?.read !== true;
 
-              if (isLocked) {
-                return (
-                  <div
-                    key={item.path}
-                    className="nav-item locked"
-                    onClick={() => alert('عذراً، أنت غير مخول بالدخول إلى هذا القسم')}
-                    style={{
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px 16px',
-                      borderRadius: 12,
-                      margin: '4px 8px',
-                      color: '#94a3b8',
-                      transition: 'all 0.2s',
-                    }}
-                    title={collapsed ? `${item.label} (مغلق)` : undefined}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <span className="nav-icon" style={{ display: 'flex', color: '#94a3b8' }}><Icon size={20} /></span>
-                      {!collapsed && <span className="nav-label" style={{ fontWeight: 600, fontSize: 13.5 }}>{item.label}</span>}
-                    </div>
-                    {!collapsed && (
-                      <span style={{ color: '#ef4444', display: 'flex' }}>
-                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                        </svg>
-                      </span>
-                    )}
-                  </div>
-                );
-              }
-
               return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`nav-item ${isActive ? 'active' : ''}`}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <span className="nav-icon"><Icon size={20} /></span>
-                  {!collapsed && <span>{item.label}</span>}
-                </Link>
+                <React.Fragment key={item.path}>
+                  {isLocked ? (
+                    <div
+                      className="nav-item locked"
+                      onClick={() => alert('عذراً، أنت غير مخول بالدخول إلى هذا القسم')}
+                      style={{
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '12px 16px',
+                        borderRadius: 12,
+                        margin: '4px 8px',
+                        color: '#94a3b8',
+                        transition: 'all 0.2s',
+                      }}
+                      title={collapsed ? `${item.label} (مغلق)` : undefined}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span className="nav-icon" style={{ display: 'flex', color: '#94a3b8' }}><Icon size={20} /></span>
+                        {!collapsed && <span className="nav-label" style={{ fontWeight: 600, fontSize: 13.5 }}>{item.label}</span>}
+                      </div>
+                      {!collapsed && (
+                        <span style={{ color: '#ef4444', display: 'flex' }}>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                          </svg>
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <Link
+                      to={item.path}
+                      className={`nav-item ${isActive ? 'active' : ''}`}
+                      title={collapsed ? item.label : undefined}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <span className="nav-icon"><Icon size={20} /></span>
+                      {!collapsed && <span>{item.label}</span>}
+                    </Link>
+                  )}
+                </React.Fragment>
               );
             })}
         </nav>
@@ -372,11 +451,89 @@ export default function Layout() {
       </aside>
 
       <main className="main-content">
-        <header className="app-header">
-          <div className="header-left-section">
-            <h1 className="header-title">{getPageTitle(location.pathname)}</h1>
-            <span className="header-date">{getFormattedDate()}</span>
+        <header className="app-header" style={{ position: 'relative' }}>
+          <div className="header-left-section" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* ─── زر القائمة للموبايل ─── */}
+            <button
+              className="mobile-menu-btn"
+              onClick={() => setMobileOpen(true)}
+              aria-label="فتح القائمة"
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div>
+              <h1 className="header-title">{getPageTitle(location.pathname)}</h1>
+              <span className="header-date">{getFormattedDate()}</span>
+            </div>
           </div>
+
+          {/* ─── Super Admin Governorate Switcher (Centered Flex Item) ─── */}
+          {user?.role === 'admin' && (user?.isSuperAdmin || user.governorateId === null) && (
+            <div
+              className="governorate-switcher-pill"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                background: activeGovernorateId === 'all' ? 'var(--bg-card)' : 'var(--primary-bg)',
+                padding: '6px 14px',
+                borderRadius: 24,
+                border: activeGovernorateId === 'all' ? '1.5px solid var(--border)' : '1.5px solid var(--primary)',
+                boxShadow: activeGovernorateId === 'all' ? '0 2px 10px rgba(0,0,0,0.04)' : '0 4px 14px rgba(92, 115, 255, 0.18)',
+                transition: 'all 0.25s ease',
+                margin: '0 auto',
+                zIndex: 10,
+              }}
+            >
+              <div
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: 'var(--primary-bg)',
+                  color: 'var(--primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {activeGovernorateId === 'all' ? <GlobeIcon size={15} /> : <MapPinIcon size={15} />}
+              </div>
+
+              <select
+                value={activeGovernorateId}
+                onChange={(e) => {
+                  if (e.target.value === 'all') setSelectedGovernorateId('all');
+                  else openGovernorateView(e.target.value);
+                }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  outline: 'none',
+                  fontFamily: 'Cairo, sans-serif',
+                  maxWidth: 240,
+                }}
+              >
+                <option value="all" style={{ background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                  عرض كل المحافظات (النطاق الشامل)
+                </option>
+                {governoratesList.map((g) => (
+                  <option key={g.id} value={g.id} style={{ background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                    منظار محافظة: {g.name} ({g.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="header-right-section">
             {/* ─── Global Instant Search ─── */}
@@ -453,7 +610,9 @@ export default function Layout() {
                       color: '#94a3b8',
                       fontSize: 13,
                     }}>
-                      <div style={{ fontSize: 28, marginBottom: 8 }}>🔍</div>
+                      <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'center' }}>
+                        <SearchIcon size={28} />
+                      </div>
                       لا توجد نتائج لـ "<strong>{searchQuery}</strong>"
                     </div>
                   )}
@@ -582,7 +741,9 @@ export default function Layout() {
             <Link to="/profile" className="header-profile" style={{ textDecoration: 'none', cursor: 'pointer' }}>
               <div className="profile-info">
                 <span className="profile-name">{user?.name || 'المدير'}</span>
-                <span className="profile-role">مدير النظام</span>
+                <span className="profile-role">
+                  {user?.governorateId ? 'مدير المحافظة' : user?.role === 'staff' ? 'موظف' : 'مدير النظام'}
+                </span>
               </div>
               <div className="profile-avatar">
                 {user?.name?.charAt(0) || 'A'}
@@ -592,6 +753,50 @@ export default function Layout() {
         </header>
 
         <div className="page-body">
+          {user?.isSuperAdmin && activeGovernorateId !== 'all' && (
+            <div
+              style={{
+                background: 'var(--primary-bg)',
+                border: '1px solid var(--border)',
+                padding: '12px 20px',
+                marginBottom: 20,
+                borderRadius: 12,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                boxShadow: '0 2px 8px rgba(92, 115, 255, 0.08)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <GlobeIcon size={20} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                    أنت الآن تصفح المنظار الخاص بمحافظة: {governoratesList.find((g) => g.id === activeGovernorateId)?.name || 'المحددة'}
+                  </strong>
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--primary)' }}>
+                    جميع البيانات والإحصائيات والجداول تحاكي حالياً نطاق هذه المحافظة.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedGovernorateId('all')}
+                style={{
+                  background: '#ffffff',
+                  color: 'var(--primary)',
+                  border: '1.5px solid var(--primary)',
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
+                }}
+              >
+                <GlobeIcon size={15} />
+                العودة للنطاق الشامل (كل المحافظات)
+              </button>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

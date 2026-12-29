@@ -48,7 +48,8 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     final String formatted = _formatter.format(number);
 
-    int selectionIndex = formatted.length - (newValue.text.length - newValue.selection.baseOffset);
+    int selectionIndex = formatted.length -
+        (newValue.text.length - newValue.selection.baseOffset);
     if (selectionIndex < 0) {
       selectionIndex = 0;
     } else if (selectionIndex > formatted.length) {

@@ -486,7 +486,7 @@ export default function SubscriptionsPage() {
                             </div>
                           </div>
                           {isSelected && (
-                            <span style={{ color: 'var(--primary)', fontWeight: 800, fontSize: 14 }}>✓</span>
+                            <CheckCircleIcon size={16} style={{ color: 'var(--primary)' }} />
                           )}
                         </div>
                       );

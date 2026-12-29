@@ -1,1350 +1,935 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
+import React, { useEffect, useMemo, useState } from 'react';
+import { settingsAPI } from '../services/api';
 
-// ─── SVG Vectors and Icons ───
-const StoreIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    <polyline points="9 22 9 12 15 12 15 22" />
-  </svg>
-);
+type LandingSettings = {
+  platformName?: string;
+  landingHeroTitle?: string;
+  landingHeroSubtitle?: string;
+  landingHeroDescription?: string;
+  landingPrimaryCta?: string;
+  landingSecondaryCta?: string;
+  landingContactPhone?: string;
+  landingContactWhatsapp?: string;
+  landingContactEmail?: string;
+  landingAddress?: string;
+  landingRestaurantAppUrl?: string;
+  landingDriverAppUrl?: string;
+  landingShowDownloadButtons?: boolean;
+  landingDownloadTitle?: string;
+  landingDownloadSubtitle?: string;
+  landingGooglePlayUrl?: string;
+  landingAppStoreUrl?: string;
+  landingGooglePlayBadgeUrl?: string;
+  landingAppStoreBadgeUrl?: string;
+  landingFeatureFast?: string;
+  landingFeatureTracking?: string;
+  landingFeatureSecure?: string;
+  landingFeatureCoverage?: string;
+};
 
-const ScooterIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="6" cy="18" r="3" />
-    <circle cx="18" cy="18" r="3" />
-    <path d="M6 18h12" />
-    <path d="M18 18V9h-4" />
-    <path d="M8 8h3v10" />
-    <path d="M12 5h4" />
-  </svg>
-);
+const defaults: Required<LandingSettings> = {
+  platformName: 'زون دليفري',
+  landingHeroTitle: 'زون دليفري',
+  landingHeroSubtitle: 'منصة توصيل تربط أصحاب الأعمال بسائقي التوصيل بسرعة وأمان',
+  landingHeroDescription:
+    'أرسل طلبات متجرك، تابع السائق لحظة بلحظة، وأدر أسعار التوصيل والمحافظات من لوحة واحدة مصممة للعمل اليومي.',
+  landingPrimaryCta: 'ابدأ الآن',
+  landingSecondaryCta: 'تواصل معنا',
+  landingContactPhone: '07700000000',
+  landingContactWhatsapp: '9647700000000',
+  landingContactEmail: 'support@teamsanad.com',
+  landingAddress: 'العراق',
+  landingRestaurantAppUrl: '',
+  landingDriverAppUrl: '',
+  landingShowDownloadButtons: true,
+  landingDownloadTitle: 'حمّل التطبيق الآن',
+  landingDownloadSubtitle: 'متوفر على Google Play وApp Store',
+  landingGooglePlayUrl: '',
+  landingAppStoreUrl: '',
+  landingGooglePlayBadgeUrl: '/store-badges/Google_Play_Store_badge_EN2.svg',
+  landingAppStoreBadgeUrl: '/store-badges/Download_on_the_App_Store_Badge.svg',
+  landingFeatureFast: 'توصيل أسرع للطلبات داخل المحافظات المدعومة',
+  landingFeatureTracking: 'تتبع مباشر لحالة الطلب والسائق',
+  landingFeatureSecure: 'نظام آمن لإدارة الحسابات والمحافظ المالية',
+  landingFeatureCoverage: 'إدارة مرنة للمحافظات والمناطق والأسعار',
+};
 
-const ChartIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="20" x2="18" y2="10" />
-    <line x1="12" y1="20" x2="12" y2="4" />
-    <line x1="6" y1="20" x2="6" y2="14" />
-  </svg>
-);
-
-const ShieldIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    <polyline points="9 11 11 13 15 9" />
-  </svg>
-);
-
-const WalletIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4" />
-    <path d="M4 6v12a2 2 0 0 0 2 2h14v-4" />
-    <path d="M18 12a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h4v-6h-4z" />
-  </svg>
-);
-
-const MapPinIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const BellIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-  </svg>
-);
-
-const SpeedometerIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polyline points="12 6 12 12 16 14" />
-  </svg>
-);
+const normalizeWhatsapp = (value: string) => {
+  const clean = value.replace(/\D/g, '');
+  if (!clean) return '';
+  if (clean.startsWith('964')) return clean;
+  return clean.startsWith('0') ? `964${clean.slice(1)}` : clean;
+};
 
 export default function HomePage() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const [activeFaq, setActiveFaq] = useState<number | null>(null);
-
-  const toggleFaq = (index: number) => {
-    setActiveFaq(activeFaq === index ? null : index);
-  };
+  const [settings, setSettings] = useState<Required<LandingSettings>>(defaults);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('visible');
-          }
-        });
-      },
-      { threshold: 0.1 }
-    );
-
-    const elements = document.querySelectorAll('.animate-on-scroll');
-    elements.forEach((el) => observer.observe(el));
-
-    return () => {
-      elements.forEach((el) => observer.unobserve(el));
-    };
+    settingsAPI
+      .getPublic()
+      .then(({ data }) => setSettings({ ...defaults, ...(data || {}) }))
+      .catch(() => setSettings(defaults));
   }, []);
 
-  return (
-    <div className="landing-root">
-      {/* Premium CSS Stylesheet */}
-      <style dangerouslySetInnerHTML={{ __html: `
-        @import url('https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;700;800&display=swap');
+  const whatsappUrl = useMemo(() => {
+    const phone = normalizeWhatsapp(settings.landingContactWhatsapp || settings.landingContactPhone);
+    return phone ? `https://wa.me/${phone}` : '#contact';
+  }, [settings.landingContactPhone, settings.landingContactWhatsapp]);
 
-        .landing-root {
-          font-family: 'Readex Pro', sans-serif;
+  const showStoreButtons = settings.landingShowDownloadButtons !== false;
+
+  const featureItems = [
+    { title: 'سرعة', text: settings.landingFeatureFast },
+    { title: 'تتبع', text: settings.landingFeatureTracking },
+    { title: 'أمان', text: settings.landingFeatureSecure },
+    { title: 'توسع', text: settings.landingFeatureCoverage },
+  ];
+
+  const renderStoreBadge = (
+    url: string,
+    badgeUrl: string,
+    fallbackBadgeUrl: string,
+    alt: string,
+    ariaLabel: string
+  ) => {
+    const resolvedBadgeUrl =
+      badgeUrl.includes('a4stage.app/assets/images/Google_Play_Store_badge_EN2.svg')
+        ? defaults.landingGooglePlayBadgeUrl
+        : badgeUrl.includes('a4stage.app/assets/images/Download_on_the_App_Store_Badge.svg')
+          ? defaults.landingAppStoreBadgeUrl
+          : badgeUrl || fallbackBadgeUrl;
+    const image = <img src={resolvedBadgeUrl} alt={alt} />;
+
+    if (url) {
+      return (
+        <a className="zd-store-link" href={url} target="_blank" rel="noreferrer" aria-label={ariaLabel}>
+          {image}
+        </a>
+      );
+    }
+
+    return (
+      <span className="zd-store-link zd-store-link-disabled" aria-disabled="true" title="الرابط غير مضاف من لوحة التحكم">
+        {image}
+      </span>
+    );
+  };
+
+  const renderStoreButtons = () => showStoreButtons ? (
+    <div className="zd-download-block">
+      <div className="zd-download-copy">
+        <strong>{settings.landingDownloadTitle}</strong>
+        <span>{settings.landingDownloadSubtitle}</span>
+      </div>
+      <div className="zd-store-links" aria-label="روابط تحميل التطبيق">
+        {renderStoreBadge(
+          settings.landingGooglePlayUrl,
+          settings.landingGooglePlayBadgeUrl,
+          defaults.landingGooglePlayBadgeUrl,
+          'Get it on Google Play',
+          'تحميل التطبيق من Google Play'
+        )}
+        {renderStoreBadge(
+          settings.landingAppStoreUrl,
+          settings.landingAppStoreBadgeUrl,
+          defaults.landingAppStoreBadgeUrl,
+          'Download on the App Store',
+          'تحميل التطبيق من App Store'
+        )}
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <main className="zd-root">
+      <style>{`
+        .zd-root {
+          --teal: #00a8a8;
+          --teal-dark: #027878;
+          --ink: #071528;
+          --muted: #64748b;
+          --line: #dbe7ef;
           direction: rtl;
-          background-color: #FFFFFF;
-          color: #222222;
           height: 100vh;
+          background: #f8fcff;
+          color: var(--ink);
+          font-family: Cairo, Tahoma, Arial, sans-serif;
           overflow-y: auto;
           overflow-x: hidden;
           scroll-behavior: smooth;
         }
 
-        .landing-root * {
-          box-sizing: border-box;
-          margin: 0;
-          padding: 0;
-          transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
+        .zd-root * { box-sizing: border-box; letter-spacing: 0; }
+        .zd-shell { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 
-        .landing-container {
-          max-width: 1200px;
-          margin: 0 auto;
-          padding: 0 24px;
-        }
-
-        /* ── Header ── */
-        .landing-header {
+        .zd-nav {
           position: sticky;
           top: 0;
-          z-index: 1000;
-          background: rgba(255, 255, 255, 0.85);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border-bottom: 1px solid rgba(0, 0, 0, 0.04);
-          padding: 16px 0;
+          z-index: 20;
+          background: rgba(248, 252, 255, 0.92);
+          border-bottom: 1px solid rgba(219, 231, 239, 0.8);
+          backdrop-filter: blur(18px);
         }
 
-        .header-wrap {
+        .zd-nav-inner {
+          min-height: 72px;
           display: flex;
+          align-items: center;
           justify-content: space-between;
-          align-items: center;
+          gap: 18px;
         }
 
-        .logo-img {
-          height: 44px;
-          object-fit: contain;
-          cursor: pointer;
-        }
-
-        .nav-menu {
-          display: flex;
-          gap: 32px;
-          align-items: center;
-        }
-
-        .nav-link {
-          color: #64748b;
-          font-weight: 600;
-          text-decoration: none;
-          font-size: 14.5px;
-        }
-
-        .nav-link:hover {
-          color: #B1124D;
-        }
-
-        .header-actions {
-          display: flex;
-          gap: 12px;
-          align-items: center;
-        }
-
-        /* ── Buttons ── */
-        .btn-brand-primary {
-          background: #B1124D;
-          color: #FFFFFF;
-          font-weight: 700;
-          font-size: 14px;
-          padding: 12px 28px;
-          border-radius: 50px;
-          border: none;
-          cursor: pointer;
-          text-decoration: none;
+        .zd-brand {
           display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          box-shadow: 0 4px 14px rgba(177, 18, 77, 0.2);
-        }
-
-        .btn-brand-primary:hover {
-          background: #D81B60;
-          transform: translateY(-2px);
-          box-shadow: 0 8px 24px rgba(177, 18, 77, 0.3);
-        }
-
-        .btn-brand-outline {
-          background: transparent;
-          color: #222222;
-          font-weight: 600;
-          font-size: 14px;
-          padding: 12px 26px;
-          border-radius: 50px;
-          border: 1.5px solid #e2e8f0;
-          cursor: pointer;
-          text-decoration: none;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-        }
-
-        .btn-brand-outline:hover {
-          background: #F8F8F8;
-          transform: translateY(-2px);
-        }
-
-        /* ── Premium App Store & Google Play Badges ── */
-        .premium-badge-btn {
-          background: #000000;
-          color: #FFFFFF;
-          border-radius: 12px;
-          padding: 10px 20px;
-          display: inline-flex;
-          align-items: center;
-          gap: 12px;
-          text-decoration: none;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          text-align: right;
-          cursor: pointer;
-        }
-
-        .premium-badge-btn:hover {
-          background: #1c1c1e;
-          transform: translateY(-2px);
-          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-        }
-
-        .badge-btn-text {
-          display: flex;
-          flex-direction: column;
-        }
-
-        .badge-subtitle {
-          font-size: 9px;
-          opacity: 0.7;
-          font-weight: 400;
-        }
-
-        .badge-title {
-          font-size: 14px;
-          font-weight: 700;
-          letter-spacing: 0.5px;
-        }
-
-        /* ── Hero Section ── */
-        .hero-section {
-          padding: 100px 0 120px;
-          background: radial-gradient(circle at 80% 20%, rgba(255, 214, 226, 0.25) 0%, rgba(255, 255, 255, 0) 60%);
-        }
-
-        .hero-grid {
-          display: grid;
-          grid-template-columns: 1.2fr 1fr;
-          gap: 60px;
-          align-items: center;
-        }
-
-        .hero-title {
-          font-size: 56px;
-          font-weight: 800;
-          color: #222222;
-          line-height: 1.2;
-          margin-bottom: 24px;
-        }
-
-        .hero-title span {
-          color: #B1124D;
-        }
-
-        .hero-desc {
-          font-size: 18px;
-          color: #64748b;
-          line-height: 1.8;
-          margin-bottom: 40px;
-          max-width: 520px;
-        }
-
-        .hero-buttons {
-          display: flex;
-          gap: 16px;
-        }
-
-        /* ── 3D Isometric CSS Hero Illustration ── */
-        .hero-illustration-container {
-          position: relative;
-          width: 100%;
-          height: 480px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-
-        .iso-scene {
-          position: relative;
-          width: 380px;
-          height: 380px;
-          transform: rotateX(55deg) rotateZ(-45deg);
-          transform-style: preserve-3d;
-        }
-
-        .iso-plane {
-          position: absolute;
-          width: 100%;
-          height: 100%;
-          background: rgba(255, 255, 255, 0.9);
-          border: 2px dashed rgba(177, 18, 77, 0.15);
-          border-radius: 36px;
-          box-shadow: 0 40px 80px rgba(0, 0, 0, 0.05);
-        }
-
-        .logo-sphere {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%) translateZ(40px);
-          width: 90px;
-          height: 90px;
-          background: #FFFFFF;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
-          border: 1px solid rgba(0, 0, 0, 0.02);
-          animation: sphereFloat 4s ease-in-out infinite;
-        }
-
-        .logo-sphere img {
-          width: 58px;
-          height: 58px;
-          object-fit: contain;
-        }
-
-        @keyframes sphereFloat {
-          0%, 100% { transform: translate(-50%, -50%) translateZ(40px); }
-          50% { transform: translate(-50%, -50%) translateZ(60px); }
-        }
-
-        .iso-card {
-          position: absolute;
-          background: rgba(255, 255, 255, 0.92);
-          border-radius: 16px;
-          padding: 12px 18px;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.8);
-          display: flex;
           align-items: center;
           gap: 10px;
-          font-weight: 700;
-          font-size: 13px;
-          color: #222222;
+          font-weight: 900;
+          color: var(--ink);
+          text-decoration: none;
+          white-space: nowrap;
         }
 
-        .iso-card.restaurant {
-          top: 10%;
-          left: 10%;
-          transform: translateZ(80px);
-          animation: cardFloat 5s ease-in-out infinite;
+        .zd-brand-mark {
+          width: 42px;
+          height: 42px;
+          border-radius: 12px;
+          display: block;
+          object-fit: cover;
+          box-shadow: 0 12px 28px rgba(0, 168, 168, 0.22);
         }
 
-        .iso-card.driver {
-          bottom: 15%;
-          right: 5%;
-          transform: translateZ(90px);
-          animation: cardFloat 6s ease-in-out infinite 0.5s;
-        }
+        .zd-links { display: flex; align-items: center; gap: 22px; }
+        .zd-links a { color: #334155; text-decoration: none; font-weight: 800; font-size: 14px; }
+        .zd-actions { display: flex; align-items: center; gap: 10px; }
 
-        .iso-card.tracking {
-          top: 20%;
-          right: 10%;
-          transform: translateZ(100px);
-          animation: cardFloat 5.5s ease-in-out infinite 1s;
-        }
-
-        .iso-icon-wrap {
-          width: 32px;
-          height: 32px;
+        .zd-btn {
+          min-height: 44px;
           border-radius: 8px;
-          background: #FFD6E2;
-          color: #B1124D;
-          display: flex;
+          border: 1px solid var(--line);
+          padding: 0 18px;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
+          gap: 8px;
+          font-weight: 900;
+          text-decoration: none;
+          cursor: pointer;
+          white-space: nowrap;
         }
 
-        @keyframes cardFloat {
-          0%, 100% { transform: translateY(0) translateZ(80px); }
-          50% { transform: translateY(-10px) translateZ(95px); }
-        }
+        .zd-btn-primary { background: var(--teal); border-color: var(--teal); color: #fff; box-shadow: 0 14px 28px rgba(0, 168, 168, 0.22); }
+        .zd-btn-light { background: #fff; color: var(--ink); }
+        .zd-btn:hover { transform: translateY(-1px); }
 
-        /* ── Platform Ecosystem (Connected Illustration) ── */
-        .ecosystem-section {
-          padding: 100px 0;
-          background: #F8F8F8;
-        }
-
-        .eco-wrap {
-          display: flex;
-          justify-content: space-around;
-          align-items: center;
-          gap: 30px;
-          margin-top: 60px;
+        .zd-hero {
           position: relative;
-          flex-wrap: wrap;
-        }
-
-        .eco-card {
-          background: #FFFFFF;
-          border-radius: 28px;
-          padding: 40px 32px;
-          width: 320px;
-          text-align: center;
-          border: 1px solid rgba(0, 0, 0, 0.03);
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.02);
-          position: relative;
-          z-index: 2;
-        }
-
-        .eco-card:hover {
-          transform: translateY(-8px);
-          box-shadow: 0 20px 40px rgba(177, 18, 77, 0.06);
-        }
-
-        .eco-badge {
-          width: 64px;
-          height: 64px;
-          border-radius: 18px;
-          background: #FFD6E2;
-          color: #B1124D;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          margin: 0 auto 24px;
-        }
-
-        .eco-title {
-          font-size: 20px;
-          font-weight: 700;
-          margin-bottom: 12px;
-        }
-
-        .eco-desc {
-          font-size: 14.5px;
-          color: #64748b;
-          line-height: 1.7;
-        }
-
-        .central-cloud {
-          background: #B1124D;
-          color: #FFFFFF;
-          width: 80px;
-          height: 80px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 28px;
-          box-shadow: 0 10px 30px rgba(177, 18, 77, 0.3);
-          z-index: 3;
-          position: relative;
-        }
-
-        /* ── Features Grid Illustration ── */
-        .features-section {
-          padding: 100px 0;
-        }
-
-        .feature-grid {
+          min-height: calc(100vh - 72px);
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-          gap: 30px;
-          margin-top: 60px;
-        }
-
-        .feature-card {
-          background: #FFFFFF;
-          border: 1.5px solid #F8F8F8;
-          border-radius: 24px;
-          padding: 32px;
-        }
-
-        .feature-card:hover {
-          border-color: #FFD6E2;
-          transform: translateY(-6px);
-          box-shadow: 0 15px 35px rgba(177, 18, 77, 0.04);
-        }
-
-        .feature-icon-circle {
-          width: 56px;
-          height: 56px;
-          border-radius: 14px;
-          background: rgba(177, 18, 77, 0.05);
-          color: #B1124D;
-          display: flex;
           align-items: center;
-          justify-content: center;
-          margin-bottom: 24px;
+          padding: 48px 0 32px;
+          background:
+            linear-gradient(180deg, rgba(255,255,255,0.15), rgba(248,252,255,1)),
+            radial-gradient(circle at 10% 20%, rgba(0, 168, 168, 0.12), transparent 28%),
+            linear-gradient(135deg, #ffffff 0%, #edfaff 100%);
+          overflow: hidden;
         }
 
-        /* ── Workflow Diagram (How It Works) ── */
-        .workflow-section {
-          padding: 100px 0;
-          background: #F8F8F8;
-        }
-
-        .flow-container {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: 60px;
-          position: relative;
-          flex-wrap: wrap;
-          gap: 20px;
-        }
-
-        .flow-step {
-          background: #FFFFFF;
-          border-radius: 20px;
-          padding: 24px;
-          width: 220px;
-          text-align: center;
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.02);
+        .zd-hero-grid {
           position: relative;
           z-index: 2;
-        }
-
-        .flow-step-num {
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          background: #FFD6E2;
-          color: #B1124D;
-          font-weight: 800;
-          display: flex;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(360px, 520px);
+          gap: 54px;
           align-items: center;
-          justify-content: center;
-          margin: 0 auto 16px;
         }
 
-        .flow-step-title {
-          font-size: 16px;
-          font-weight: 700;
-          margin-bottom: 8px;
-        }
-
-        .flow-step-desc {
-          font-size: 13px;
-          color: #64748b;
-          line-height: 1.6;
-        }
-
-        .flow-arrow-svg {
+        .zd-hero-landmark {
           position: absolute;
-          top: 50%;
-          left: 0;
-          width: 100%;
-          height: 40px;
-          z-index: 1;
+          left: max(-90px, -4vw);
+          bottom: -70px;
+          width: min(460px, 34vw);
+          opacity: 0.10;
+          mix-blend-mode: multiply;
+          filter: saturate(0.75) grayscale(0.15);
           pointer-events: none;
         }
 
-        /* ── App Mockups Showcase ── */
-        .mockup-section {
-          padding: 100px 0;
+        .zd-kicker {
+          display: inline-flex;
+          align-items: center;
+          color: var(--teal-dark);
+          background: rgba(0,168,168,0.09);
+          border: 1px solid rgba(0,168,168,0.2);
+          border-radius: 999px;
+          padding: 8px 14px;
+          font-weight: 900;
+          font-size: 13px;
+          margin-bottom: 18px;
         }
 
-        .mockup-wrap {
+        .zd-hero h1 {
+          font-size: clamp(34px, 4.6vw, 64px);
+          line-height: 1.12;
+          margin: 0;
+          font-weight: 1000;
+          color: var(--ink);
+        }
+
+        .zd-hero h1 span {
+          color: var(--teal);
+          display: block;
+          font-size: clamp(25px, 3.1vw, 44px);
+          line-height: 1.25;
+          max-width: 760px;
+          margin-top: 10px;
+        }
+
+        .zd-hero p { color: var(--muted); font-size: clamp(15px, 1.35vw, 19px); line-height: 1.9; margin: 22px 0 0; max-width: 680px; font-weight: 700; }
+        .zd-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+
+        .zd-download-block {
           display: flex;
-          justify-content: center;
-          gap: 40px;
-          margin-top: 60px;
           flex-wrap: wrap;
-        }
-
-        .css-phone {
-          width: 260px;
-          height: 500px;
-          background: #111;
-          border-radius: 40px;
-          border: 8px solid #222;
-          box-shadow: 0 25px 60px rgba(0, 0, 0, 0.15);
-          position: relative;
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-        }
-
-        .css-phone:hover {
-          transform: translateY(-12px) scale(1.02);
-        }
-
-        .phone-notch {
-          width: 110px;
-          height: 20px;
-          background: #222;
-          border-bottom-left-radius: 12px;
-          border-bottom-right-radius: 12px;
-          position: absolute;
-          top: 0;
-          left: 50%;
-          transform: translateX(-50%);
-          z-index: 10;
-        }
-
-        .phone-screen {
-          flex: 1;
-          background: #FFFFFF;
-          padding: 24px 16px 16px;
-          display: flex;
-          flex-direction: column;
-          font-family: inherit;
-        }
-
-        .screen-header {
-          display: flex;
-          justify-content: space-between;
           align-items: center;
-          margin-bottom: 20px;
-          font-weight: 700;
-          font-size: 11px;
-          color: #64748b;
+          gap: 14px;
+          margin-top: 24px;
         }
 
-        .mock-card {
-          background: #F8F8F8;
-          border-radius: 12px;
-          padding: 12px;
-          margin-bottom: 10px;
-          border: 1px solid rgba(0, 0, 0, 0.02);
+        .zd-download-copy {
+          min-width: 170px;
         }
 
-        .mock-title {
-          font-size: 12px;
-          font-weight: 700;
-          color: #222222;
-          margin-bottom: 4px;
-        }
-
-        .mock-txt {
-          font-size: 10px;
-          color: #64748b;
-        }
-
-        .mock-btn {
-          background: #B1124D;
-          color: #FFFFFF;
-          border-radius: 8px;
-          padding: 8px;
-          font-size: 11px;
-          font-weight: 700;
-          text-align: center;
-          margin-top: auto;
-        }
-
-        /* ── Partners & Testimonials Section ── */
-        .partners-section {
-          padding: 100px 0;
-          background: #FFFFFF;
-        }
-
-        .testimonial-card {
-          background: #F8F8F8;
-          border-radius: 32px;
-          padding: 50px;
-          display: flex;
-          align-items: center;
-          gap: 40px;
-          box-shadow: 0 15px 40px rgba(0, 0, 0, 0.02);
-          border: 1px solid rgba(0, 0, 0, 0.01);
-          text-align: right;
-          margin-top: 50px;
-        }
-
-        .testimonial-author-side {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          min-width: 220px;
-          text-align: center;
-        }
-
-        .testimonial-logo-container {
-          width: 120px;
-          height: 120px;
-          border-radius: 24px;
-          overflow: hidden;
-          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-          background: #FFFFFF;
-          border: 2px solid #FFFFFF;
-          margin-bottom: 16px;
-        }
-
-        .testimonial-logo-img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .testimonial-stars {
-          color: #FFB800;
-          font-size: 18px;
-          margin-bottom: 8px;
-        }
-
-        .testimonial-author-name {
+        .zd-download-copy strong {
+          display: block;
+          color: var(--ink);
           font-size: 15px;
-          font-weight: 700;
-          color: #222222;
+          font-weight: 1000;
         }
 
-        .testimonial-author-title {
+        .zd-download-copy span {
+          display: block;
+          color: var(--muted);
           font-size: 12px;
-          color: #64748b;
+          font-weight: 800;
           margin-top: 4px;
         }
 
-        .testimonial-content-side {
-          flex: 1;
-          position: relative;
-        }
-
-        .testimonial-quote-icon {
-          font-size: 80px;
-          color: #FFD6E2;
-          line-height: 1;
-          position: absolute;
-          top: -40px;
-          right: -10px;
-          opacity: 0.8;
-          user-select: none;
-        }
-
-        .testimonial-quote-text {
-          font-size: 18px;
-          font-weight: 600;
-          color: #222222;
-          line-height: 1.8;
-          position: relative;
-          z-index: 2;
-          margin-bottom: 24px;
-        }
-
-        /* ── Download CTA ── */
-        .download-section {
-          padding: 80px 0;
-        }
-
-        .download-box {
-          background: #FFD6E2;
-          border-radius: 36px;
-          padding: 80px 60px;
-          display: grid;
-          grid-template-columns: 1.2fr 1fr;
-          align-items: center;
-          gap: 40px;
-          overflow: hidden;
-          position: relative;
-        }
-
-        .download-mockup-wrapper {
+        .zd-store-links {
           display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .zd-store-link {
+          display: inline-flex;
+          align-items: center;
           justify-content: center;
-          position: relative;
-        }
-
-        /* ── FAQ ── */
-        .faq-section {
-          padding: 100px 0;
-          background: #F8F8F8;
-        }
-
-        .faq-list {
-          max-width: 800px;
-          margin: 60px auto 0;
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-        }
-
-        .faq-item {
-          background: #FFFFFF;
-          border-radius: 16px;
-          border: 1px solid rgba(0, 0, 0, 0.02);
-        }
-
-        .faq-question {
-          padding: 24px;
-          font-weight: 700;
-          cursor: pointer;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-
-        .faq-answer {
-          padding: 0 24px 24px;
-          font-size: 14.5px;
-          color: #64748b;
-          line-height: 1.7;
-          display: none;
-        }
-
-        .faq-item.active .faq-answer {
-          display: block;
-        }
-
-        /* ── Baghdad Skyline ── */
-        .baghdad-skyline-container {
-          width: 100%;
-          height: 180px;
-          background: #0f172a;
-          position: relative;
+          height: 44px;
+          border-radius: 8px;
           overflow: hidden;
-          border-top: 1px solid #1e293b;
+          background: #071528;
+          border: 1px solid rgba(7,21,40,0.16);
+          box-shadow: 0 14px 30px rgba(7,21,40,0.14);
+          transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
-        /* ── Footer ── */
-        .landing-footer {
-          background: #0f172a;
-          color: #94a3b8;
-          padding: 80px 0 30px;
+        .zd-store-link:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 18px 36px rgba(7,21,40,0.18);
         }
 
-        .footer-grid {
+        .zd-store-link-disabled {
+          cursor: default;
+          opacity: 0.62;
+          filter: grayscale(0.2);
+        }
+
+        .zd-store-link-disabled:hover {
+          transform: none;
+          box-shadow: 0 14px 30px rgba(7,21,40,0.14);
+        }
+
+        .zd-store-link img {
+          display: block;
+          height: 44px;
+          width: auto;
+          max-width: 150px;
+          object-fit: contain;
+        }
+
+        .zd-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 34px; max-width: 620px; }
+        .zd-metric { background: rgba(255,255,255,0.78); border: 1px solid rgba(219,231,239,0.95); border-radius: 8px; padding: 16px; }
+        .zd-metric strong { display: block; color: var(--teal-dark); font-size: 22px; font-weight: 1000; }
+        .zd-metric span { display: block; color: var(--muted); font-size: 12px; font-weight: 800; margin-top: 4px; }
+
+        .zd-visual {
+          position: relative;
+          min-height: 590px;
           display: grid;
-          grid-template-columns: 1.5fr 1fr 1fr;
-          gap: 60px;
-          margin-bottom: 60px;
+          place-items: center;
         }
 
-        .footer-logo {
-          height: 48px;
-          margin-bottom: 24px;
+        .zd-map-board {
+          position: relative;
+          width: min(500px, 92vw);
+          aspect-ratio: 1 / 1;
+          border-radius: 8px;
+          border: 1px solid rgba(0,168,168,0.22);
+          background:
+            linear-gradient(90deg, rgba(0,168,168,0.08) 1px, transparent 1px),
+            linear-gradient(0deg, rgba(0,168,168,0.08) 1px, transparent 1px),
+            radial-gradient(circle at 18% 24%, rgba(0,168,168,0.20), transparent 18%),
+            radial-gradient(circle at 78% 70%, rgba(6,21,34,0.10), transparent 24%),
+            #ffffff;
+          background-size: 52px 52px, 52px 52px, auto, auto, auto;
+          box-shadow: 0 30px 70px rgba(7,21,40,0.12);
+          overflow: hidden;
         }
 
-        .footer-desc {
-          font-size: 14px;
-          line-height: 1.8;
-          max-width: 320px;
+        .zd-map-board::before {
+          content: "";
+          position: absolute;
+          inset: 52px 42px;
+          border: 4px dashed rgba(0,168,168,0.38);
+          border-inline-start-color: transparent;
+          border-bottom-color: rgba(0,168,168,0.16);
+          border-radius: 46% 54% 42% 58%;
+          transform: rotate(-14deg);
         }
 
-        .footer-title {
-          color: #FFFFFF;
-          font-size: 16px;
-          font-weight: 700;
-          margin-bottom: 24px;
+        .zd-pin {
+          position: absolute;
+          width: 52px;
+          height: 52px;
+          border-radius: 50% 50% 50% 8px;
+          background: linear-gradient(145deg, var(--teal), #06c6bf);
+          transform: rotate(-45deg);
+          box-shadow: 0 18px 34px rgba(0,168,168,0.28);
         }
 
-        .footer-links {
-          list-style: none;
-          display: flex;
-          flex-direction: column;
+        .zd-pin::after {
+          content: "";
+          position: absolute;
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: #fff;
+          top: 17px;
+          left: 17px;
+        }
+
+        .zd-pin.one { top: 54px; right: 70px; }
+        .zd-pin.two { bottom: 58px; left: 76px; transform: rotate(-45deg) scale(0.82); opacity: 0.75; }
+
+        .zd-card-stack {
+          position: absolute;
+          width: min(360px, 76vw);
+          display: grid;
           gap: 12px;
         }
 
-        .footer-links a {
-          color: #94a3b8;
-          text-decoration: none;
-          font-size: 14px;
+        .zd-dispatch-card {
+          background: rgba(255,255,255,0.94);
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          padding: 18px;
+          box-shadow: 0 16px 34px rgba(7,21,40,0.10);
         }
 
-        .footer-links a:hover {
-          color: #FFFFFF;
-        }
-
-        .footer-bottom {
-          border-top: 1px solid #1e293b;
-          padding-top: 30px;
+        .zd-dispatch-head {
           display: flex;
-          justify-content: space-between;
           align-items: center;
-          font-size: 13.5px;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 14px;
         }
 
-        /* ── Animations ── */
-        .animate-on-scroll {
-          opacity: 0;
-          transform: translateY(30px);
-          transition: opacity 0.8s ease-out, transform 0.8s ease-out;
+        .zd-dispatch-head strong { font-size: 17px; font-weight: 1000; }
+        .zd-status-pill { color: var(--teal-dark); background: rgba(0,168,168,0.10); border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 900; }
+        .zd-route-line { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--teal), rgba(0,168,168,0.10)); margin: 12px 0; }
+        .zd-dispatch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .zd-mini-cell { background: #f8fcff; border: 1px solid #e8f1f6; border-radius: 8px; padding: 12px 8px; text-align: center; }
+        .zd-mini-cell b { display: block; color: var(--ink); font-size: 14px; }
+        .zd-mini-cell span { color: var(--muted); font-size: 11px; font-weight: 800; }
+
+        .zd-side-note {
+          position: absolute;
+          z-index: 3;
+          background: #061522;
+          color: #fff;
+          border-radius: 8px;
+          padding: 16px 18px;
+          box-shadow: 0 18px 34px rgba(7,21,40,0.20);
+          font-weight: 900;
         }
 
-        .animate-on-scroll.visible {
-          opacity: 1;
-          transform: translateY(0);
+        .zd-side-note small { display: block; color: rgba(255,255,255,0.68); margin-top: 5px; font-size: 12px; }
+        .zd-side-note.one { top: 68px; left: 18px; }
+        .zd-side-note.two { bottom: 86px; right: 8px; background: #fff; color: var(--ink); border: 1px solid var(--line); }
+        .zd-side-note.two small { color: var(--muted); }
+
+        .zd-section { padding: 86px 0; }
+        .zd-section-title { text-align: center; max-width: 760px; margin: 0 auto 42px; }
+        .zd-section-title h2 { margin: 0; font-size: clamp(28px, 4vw, 48px); line-height: 1.25; font-weight: 1000; }
+        .zd-section-title p { color: var(--muted); font-size: 16px; line-height: 1.9; margin-top: 12px; font-weight: 700; }
+
+        .zd-feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+        .zd-feature { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 24px; min-height: 178px; }
+        .zd-feature-icon { width: 48px; height: 48px; border-radius: 8px; display: grid; place-items: center; background: rgba(0,168,168,0.1); color: var(--teal-dark); font-weight: 1000; margin-bottom: 18px; }
+        .zd-feature h3 { margin: 0 0 10px; font-size: 18px; font-weight: 1000; }
+        .zd-feature p { color: var(--muted); line-height: 1.85; font-weight: 700; font-size: 14px; }
+
+        .zd-landmarks {
+          position: relative;
+          background:
+            radial-gradient(circle at 16% 18%, rgba(0,168,168,0.09), transparent 24%),
+            radial-gradient(circle at 86% 76%, rgba(0,168,168,0.08), transparent 28%),
+            linear-gradient(180deg, #ffffff 0%, #f8fcff 100%);
+          overflow: hidden;
         }
 
-        /* ── Responsive ── */
-        @media (max-width: 1024px) {
-          .eco-wrap {
-            flex-direction: column;
-            gap: 40px;
-          }
-          .mockup-wrap {
-            gap: 20px;
-          }
-          .download-box {
-            grid-template-columns: 1fr;
-            padding: 40px;
-            text-align: center;
-          }
-          .download-buttons {
-            justify-content: center;
-          }
+        .zd-landmarks::before {
+          content: "";
+          position: absolute;
+          left: -10%;
+          right: -10%;
+          top: 34%;
+          height: 210px;
+          border-top: 3px dashed rgba(0,168,168,0.16);
+          border-radius: 50%;
+          transform: rotate(-7deg);
+          pointer-events: none;
         }
 
-        @media (max-width: 768px) {
-          .hero-grid {
-            grid-template-columns: 1fr;
-            text-align: center;
-            gap: 40px;
-          }
-          .hero-title {
-            font-size: 40px;
-          }
-          .hero-desc {
-            margin: 0 auto 30px;
-          }
-          .hero-buttons {
-            justify-content: center;
-          }
-          .nav-menu {
-            display: none;
-          }
-          .flow-container {
-            flex-direction: column;
-            gap: 40px;
-          }
-          .footer-grid {
-            grid-template-columns: 1fr;
-            gap: 40px;
-          }
+        .zd-landmarks::after {
+          content: "";
+          position: absolute;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: var(--teal);
+          left: 21%;
+          top: 39%;
+          box-shadow:
+            430px 110px 0 rgba(0,168,168,0.52),
+            720px -18px 0 rgba(0,168,168,0.34);
+          pointer-events: none;
         }
-      ` }} />
 
-      {/* Sticky Navigation Bar */}
-      <header className="landing-header">
-        <div className="landing-container header-wrap">
-          <img src="/logo_remove_bg.png" alt="تيم السند" className="logo-img" onClick={() => navigate('/home')} />
-          <nav className="nav-menu">
-            <a href="#home" className="nav-link">الرئيسية</a>
-            <a href="#features" className="nav-link">المميزات</a>
-            <a href="#how-it-works" className="nav-link">كيف نعمل</a>
-            <a href="#partners" className="nav-link">الشركاء</a>
-            <a href="#faq" className="nav-link">الأسئلة الشائعة</a>
-            <a href="#contact" className="nav-link">اتصل بنا</a>
+        .zd-coverage-frame {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          grid-template-columns: minmax(0, 0.95fr) minmax(360px, 1.05fr);
+          gap: 34px;
+          align-items: center;
+          min-height: 540px;
+        }
+
+        .zd-coverage-copy {
+          background: rgba(255,255,255,0.76);
+          border: 1px solid rgba(219,231,239,0.84);
+          border-radius: 8px;
+          padding: 28px;
+          box-shadow: 0 18px 42px rgba(7,21,40,0.07);
+          backdrop-filter: blur(10px);
+        }
+
+        .zd-coverage-copy h2 {
+          margin: 0;
+          font-size: clamp(28px, 4vw, 48px);
+          line-height: 1.25;
+          font-weight: 1000;
+        }
+
+        .zd-coverage-copy p {
+          color: var(--muted);
+          line-height: 1.9;
+          font-size: 16px;
+          font-weight: 700;
+          margin: 14px 0 0;
+        }
+
+        .zd-coverage-tags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 22px;
+        }
+
+        .zd-coverage-tags span {
+          border: 1px solid rgba(0,168,168,0.22);
+          background: rgba(0,168,168,0.08);
+          color: var(--teal-dark);
+          border-radius: 999px;
+          padding: 8px 12px;
+          font-size: 13px;
+          font-weight: 900;
+        }
+
+        .zd-landmark-scene {
+          position: relative;
+          min-height: 440px;
+          border-radius: 8px;
+          overflow: hidden;
+          isolation: isolate;
+        }
+
+        .zd-landmark-float {
+          position: absolute;
+          object-fit: contain;
+          mix-blend-mode: multiply;
+          pointer-events: none;
+          user-select: none;
+        }
+
+        .zd-landmark-float.baghdad {
+          width: min(520px, 96%);
+          right: 0;
+          bottom: -20px;
+          opacity: 0.15;
+          filter: grayscale(0.35);
+        }
+
+        .zd-landmark-float.erbil {
+          width: min(300px, 58%);
+          left: 7%;
+          top: 10px;
+          opacity: 0.22;
+          transform: rotate(-4deg);
+        }
+
+        .zd-landmark-float.babylon {
+          width: min(260px, 52%);
+          right: 10%;
+          top: 96px;
+          opacity: 0.18;
+          transform: rotate(3deg);
+        }
+
+        .zd-landmark-float.basra {
+          width: min(190px, 34%);
+          left: 13%;
+          bottom: 54px;
+          opacity: 0.28;
+        }
+
+        .zd-landmark-label {
+          position: absolute;
+          right: 18px;
+          top: 22px;
+          z-index: 2;
+          background: #061522;
+          color: #fff;
+          border-radius: 8px;
+          padding: 14px 16px;
+          box-shadow: 0 18px 34px rgba(7,21,40,0.16);
+          font-weight: 1000;
+        }
+
+        .zd-landmark-label small {
+          display: block;
+          margin-top: 4px;
+          color: rgba(255,255,255,0.66);
+          font-size: 12px;
+        }
+
+        .zd-ops-band { background: #061522; color: #fff; }
+        .zd-ops-band .zd-section-title p { color: rgba(255,255,255,0.68); }
+        .zd-ops-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 18px; align-items: stretch; }
+        .zd-ops-panel { border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.06); padding: 24px; }
+        .zd-ops-panel h3 { margin: 0 0 14px; font-size: 22px; font-weight: 1000; }
+        .zd-ops-panel p { color: rgba(255,255,255,0.72); line-height: 1.9; font-weight: 700; }
+        .zd-ops-list { display: grid; gap: 12px; }
+        .zd-ops-item { display: flex; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 8px; background: rgba(255,255,255,0.08); font-weight: 900; }
+        .zd-ops-item span { color: rgba(255,255,255,0.62); }
+
+        .zd-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+        .zd-step { border: 1px solid var(--line); border-radius: 8px; padding: 26px; background: #fff; }
+        .zd-step-num { width: 38px; height: 38px; border-radius: 999px; display: grid; place-items: center; background: var(--ink); color: #fff; font-weight: 1000; margin-bottom: 18px; }
+        .zd-step h3 { margin: 0 0 10px; font-size: 19px; font-weight: 1000; }
+        .zd-step p { color: var(--muted); line-height: 1.85; font-weight: 700; font-size: 14px; }
+
+        .zd-contact { background: linear-gradient(135deg, rgba(0,168,168,0.1), rgba(255,255,255,1)); }
+        .zd-contact-panel {
+          position: relative;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 22px;
+          align-items: center;
+          background: #fff;
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          padding: 28px;
+          overflow: hidden;
+        }
+        .zd-contact-panel > * { position: relative; z-index: 1; }
+        .zd-contact-landmark {
+          position: absolute;
+          left: 22px;
+          bottom: -18px;
+          width: min(320px, 34vw);
+          opacity: 0.11;
+          mix-blend-mode: multiply;
+          pointer-events: none;
+        }
+        .zd-contact-list { display: grid; gap: 12px; }
+        .zd-contact-item { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #eef4f8; padding: 12px 0; color: var(--muted); font-weight: 800; }
+        .zd-contact-item strong { color: var(--ink); }
+        .zd-footer { background: #061522; color: rgba(255,255,255,0.72); padding: 28px 0; }
+        .zd-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .zd-footer a { color: #fff; text-decoration: none; font-weight: 800; margin-inline-start: 16px; }
+
+        @media (max-width: 980px) {
+          .zd-links { display: none; }
+          .zd-hero-grid { grid-template-columns: 1fr; gap: 24px; }
+          .zd-visual { min-height: 520px; }
+          .zd-feature-grid, .zd-steps, .zd-contact-panel, .zd-ops-grid, .zd-coverage-frame { grid-template-columns: 1fr; }
+          .zd-metrics { grid-template-columns: 1fr; }
+          .zd-hero-landmark { width: 62vw; opacity: 0.07; }
+        }
+
+        @media (max-width: 560px) {
+          .zd-shell { width: min(100% - 20px, 1180px); }
+          .zd-nav-inner { min-height: 64px; }
+          .zd-actions .zd-btn-light { display: none; }
+          .zd-hero { padding-top: 34px; }
+          .zd-hero h1 { font-size: clamp(30px, 10vw, 42px); }
+          .zd-hero h1 span { font-size: clamp(22px, 7vw, 30px); }
+          .zd-visual { min-height: 430px; }
+          .zd-map-board { width: min(420px, 94vw); }
+          .zd-side-note { display: none; }
+          .zd-card-stack { width: min(340px, 82vw); }
+          .zd-dispatch-grid { grid-template-columns: 1fr; }
+          .zd-hero-actions .zd-btn { width: 100%; }
+          .zd-download-block { align-items: stretch; }
+          .zd-download-copy { width: 100%; }
+          .zd-store-links { width: 100%; }
+          .zd-store-link { flex: 1 1 150px; }
+          .zd-section { padding: 58px 0; }
+          .zd-coverage-copy { padding: 22px; }
+          .zd-landmark-scene { min-height: 320px; }
+          .zd-landmark-float.baghdad { width: 112%; right: -10%; }
+          .zd-landmark-float.erbil { width: 58%; left: -2%; }
+          .zd-landmark-float.babylon { width: 56%; right: 3%; top: 74px; }
+          .zd-landmark-float.basra { width: 38%; bottom: 34px; }
+          .zd-contact-landmark { display: none; }
+        }
+      `}</style>
+
+      <header className="zd-nav">
+        <div className="zd-shell zd-nav-inner">
+          <a className="zd-brand" href="#top" aria-label={settings.platformName}>
+            <img className="zd-brand-mark" src="/zone-logo.png" alt="" />
+            <span>{settings.platformName}</span>
+          </a>
+          <nav className="zd-links" aria-label="روابط الصفحة">
+            <a href="#features">المميزات</a>
+            <a href="#ops">التشغيل</a>
+            <a href="#workflow">طريقة العمل</a>
+            <a href="#contact">التواصل</a>
           </nav>
-          <div className="header-actions">
-            {user ? (
-              <button onClick={() => navigate('/')} className="btn-brand-outline">📊 لوحة التحكم</button>
-            ) : (
-              <button onClick={() => navigate('/login')} className="btn-brand-outline">🔑 تسجيل الدخول</button>
-            )}
-            <a href="#download" className="btn-brand-primary">حمل التطبيق</a>
+          <div className="zd-actions">
+            <a className="zd-btn zd-btn-primary" href={whatsappUrl} target="_blank" rel="noreferrer">
+              {settings.landingPrimaryCta}
+            </a>
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section id="home" className="hero-section">
-        <div className="landing-container hero-grid">
-          <div className="animate-on-scroll">
-            <h1 className="hero-title">
-              توصيل <span>أسرع</span><br />
-              دعم <span>أقوى</span>
+      <section id="top" className="zd-hero">
+        <img className="zd-hero-landmark" src="/landmarks/بغداد.png" alt="" aria-hidden="true" />
+        <div className="zd-shell zd-hero-grid">
+          <div>
+            <h1>
+              {settings.landingHeroTitle}
+              <span>{settings.landingHeroSubtitle}</span>
             </h1>
-            <p className="hero-desc">
-              تيم السند هو منصة توصيل لوجستية عراقية ذكية، تربط بين المطاعم التي لا تمتلك كباتن توصيل وشبكة واسعة من كباتن التوصيل المستقلين لتوفير سرعة توصيل وجودة فائقة.
-            </p>
-            <div className="hero-buttons">
-              <a href="#download" className="btn-brand-primary">📥 حمل التطبيق</a>
-              <a href="#contact" className="btn-brand-outline">💬 تواصل معنا</a>
+            <p>{settings.landingHeroDescription}</p>
+            <div className="zd-hero-actions">
+              <a className="zd-btn zd-btn-primary" href={whatsappUrl} target="_blank" rel="noreferrer">
+                {settings.landingPrimaryCta}
+              </a>
+              <a className="zd-btn zd-btn-light" href="#contact">
+                {settings.landingSecondaryCta}
+              </a>
+            </div>
+            {renderStoreButtons()}
+            <div className="zd-metrics">
+              <div className="zd-metric"><strong>24/7</strong><span>متابعة وتشغيل</span></div>
+              <div className="zd-metric"><strong>GPS</strong><span>تتبع مباشر</span></div>
+              <div className="zd-metric"><strong>IQ</strong><span>محافظات العراق</span></div>
             </div>
           </div>
 
-          {/* Premium 3D Isometric Hero Illustration */}
-          <div className="hero-illustration-container animate-on-scroll">
-            <div className="iso-scene">
-              <div className="iso-plane"></div>
-              {/* Central Logo Sphere */}
-              <div className="logo-sphere">
-                <img src="/logo_remove_bg.png" alt="تيم السند" />
+          <div className="zd-visual" aria-hidden="true">
+            <div className="zd-map-board">
+              <span className="zd-pin one" />
+              <span className="zd-pin two" />
+            </div>
+            <div className="zd-card-stack">
+              <div className="zd-dispatch-card">
+                <div className="zd-dispatch-head">
+                  <strong>طلب جديد #248975</strong>
+                  <span className="zd-status-pill">قيد البحث</span>
+                </div>
+                <div className="zd-route-line" />
+                <div className="zd-dispatch-grid">
+                  <div className="zd-mini-cell"><b>3 د</b><span>زمن البث</span></div>
+                  <div className="zd-mini-cell"><b>GPS</b><span>تتبع</span></div>
+                  <div className="zd-mini-cell"><b>آمن</b><span>محفظة</span></div>
+                </div>
               </div>
-              {/* Floating Cards */}
-              <div className="iso-card restaurant">
-                <div className="iso-icon-wrap"><StoreIcon size={16} /></div>
-                تطبيق المطعم
-              </div>
-              <div className="iso-card driver">
-                <div className="iso-icon-wrap"><ScooterIcon size={16} /></div>
-                تطبيق الكابتن
-              </div>
-              <div className="iso-card tracking">
-                <div className="iso-icon-wrap"><MapPinIcon size={16} /></div>
-                تتبع الطلب المباشر
+              <div className="zd-dispatch-card">
+                <div className="zd-dispatch-head">
+                  <strong>سائق قريب</strong>
+                  <span className="zd-status-pill">متاح</span>
+                </div>
+                <div className="zd-route-line" style={{ width: '72%' }} />
               </div>
             </div>
+            <div className="zd-side-note one">تسجيل سريع<small>للمطاعم والمتاجر</small></div>
+            <div className="zd-side-note two">طلب كابتن<small>ومتابعة حالة الطلب</small></div>
           </div>
         </div>
       </section>
 
-      {/* Platform Ecosystem (Connected Illustration) */}
-      <section className="ecosystem-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">هيكل المنصة</span>
-            <h2 className="section-title">دورة لوجستية متكاملة وسحابية</h2>
+      <section id="features" className="zd-section">
+        <div className="zd-shell">
+          <div className="zd-section-title">
+            <h2>كل ما يحتاجه صاحب العمل لإرسال الطلبات بثقة</h2>
+            <p>واجهة واضحة للمطعم، تطبيق عملي للسائق، ولوحة إدارة تضبط المحافظات والأسعار والمحاسبة.</p>
           </div>
-
-          <div className="eco-wrap animate-on-scroll">
-            <div className="eco-card">
-              <div className="eco-badge"><StoreIcon size={28} /></div>
-              <h3 className="eco-title">تطبيق المطعم</h3>
-              <p className="eco-desc">يرفع طلبات التوصيل بالدقة والأسعار الجغرافية وعناوين العملاء المحددة بالأحياء.</p>
-            </div>
-
-            <div className="central-cloud">☁️</div>
-
-            <div className="eco-card">
-              <div className="eco-badge"><ScooterIcon size={28} /></div>
-              <h3 className="eco-title">تطبيق الكابتن</h3>
-              <p className="eco-desc">يستقبل إشعارات البث الفوري، ويسحب العمولات، ويتتبع الطلبات بخرائط جوجل المباشرة.</p>
-            </div>
+          <div className="zd-feature-grid">
+            {featureItems.map((item, index) => (
+              <article className="zd-feature" key={item.title}>
+                <div className="zd-feature-icon">{index + 1}</div>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Features Grid Illustration */}
-      <section id="features" className="features-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">المميزات</span>
-            <h2 className="section-title">تكنولوجيا متكاملة مصممة لأجلك</h2>
+      <section id="ops" className="zd-section zd-ops-band">
+        <div className="zd-shell">
+          <div className="zd-section-title">
+            <h2>تشغيل واضح من لوحة واحدة</h2>
+            <p>بدل متابعة الطلبات يدويًا، يجمع زون دليفري بين إنشاء الطلب، بثه للسائقين، التتبع، والمحاسبة في مسار واحد.</p>
           </div>
-
-          <div className="feature-grid animate-on-scroll">
-            <div className="feature-card">
-              <div className="feature-icon-circle"><SpeedometerIcon size={24} /></div>
-              <h3 className="feature-title">سرعة فائقة</h3>
-              <p className="feature-desc">استجابة وبث ذكي فوري لأقرب السائقين لتقليص مدة التسليم.</p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-circle"><MapPinIcon size={24} /></div>
-              <h3 className="feature-title">نظام الـ GPS</h3>
-              <p className="feature-desc">خرائط متكاملة للمناطق لتوجيه الكباتن مباشرة لعناوين العملاء.</p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-circle"><WalletIcon size={24} /></div>
-              <h3 className="feature-title">المحفظة الذكية</h3>
-              <p className="feature-desc">خصم مباشر لرسوم التوصيل، وشحن فوري بالأكواد المحمية.</p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-circle"><BellIcon size={24} /></div>
-              <h3 className="feature-title">إشعارات البث</h3>
-              <p className="feature-desc">إشعار فوري وتنبيهات لحظية للكباتن بالطلبات المتاحة فوراً.</p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-circle"><ShieldIcon size={24} /></div>
-              <h3 className="feature-title">الأمان والموثوقية</h3>
-              <p className="feature-desc">تشفير كامل لكافة المدفوعات والعمليات المالية والحسابات الرقمية للمطاعم والكباتن.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works (Logistics Workflow) */}
-      <section id="how-it-works" className="workflow-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">آلية العمل</span>
-            <h2 className="section-title">كيف يتم شحن وتوصيل الطلب؟</h2>
-          </div>
-
-          <div className="flow-container animate-on-scroll">
-            <div className="flow-step">
-              <div className="flow-step-num">1</div>
-              <h4 className="flow-step-title">إنشاء الطلب</h4>
-              <p className="flow-step-desc">المطعم يسجل العنوان وقيمة الطلب ويرسله للسحابة اللوجستية.</p>
-            </div>
-            <div className="flow-step">
-              <div className="flow-step-num">2</div>
-              <h4 className="flow-step-title">السحابة الذكية</h4>
-              <p className="flow-step-desc">يقوم النظام ببث إشعار الكابتن الأقرب جغرافياً ممن لديهم رصيد محفظة كافٍ.</p>
-            </div>
-            <div className="flow-step">
-              <div className="flow-step-num">3</div>
-              <h4 className="flow-step-title">كابتن السند</h4>
-              <p className="flow-step-desc">يقبل السائق الطلب، يستلمه نقداً ويتوجه للموقع باستعمال توجيه الخرائط.</p>
-            </div>
-            <div className="flow-step">
-              <div className="flow-step-num">4</div>
-              <h4 className="flow-step-title">العميل يستلم</h4>
-              <p className="flow-step-desc">يسلم الطلب للعميل بنجاح ويخصم النظام الرسوم تلقائياً من محفظته.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* App Mockups Showcase */}
-      <section className="mockup-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">واجهات التطبيقات</span>
-            <h2 className="section-title">تطبيقات ذكية بأعلى درجات التنسيق البصري</h2>
-          </div>
-
-          <div className="mockup-wrap animate-on-scroll">
-            {/* Phone 1: Restaurant */}
-            <div className="css-phone">
-              <div className="phone-notch"></div>
-              <div className="phone-screen">
-                <div className="screen-header">
-                  <span>تيم السند للمطاعم</span>
-                  <span>📶 94%</span>
-                </div>
-                <div className="mock-card" style={{ borderRight: '4px solid #B1124D' }}>
-                  <div className="mock-title">طلب توصيل جديد</div>
-                  <div className="mock-txt">الزبون: الكرادة - ساحة الواثق</div>
-                  <div className="mock-txt">الحساب: 25,000 د.ع</div>
-                </div>
-                <div className="mock-card">
-                  <div className="mock-title">رصيد المحفظة</div>
-                  <div className="mock-txt" style={{ color: '#B1124D', fontWeight: 'bold' }}>150,000 د.ع</div>
-                </div>
-                <div className="mock-btn">إرسال كابتن ⚡</div>
-              </div>
-            </div>
-
-            {/* Phone 2: Driver */}
-            <div className="css-phone">
-              <div className="phone-notch"></div>
-              <div className="phone-screen">
-                <div className="screen-header">
-                  <span>تيم السند كابتن</span>
-                  <span>📶 98%</span>
-                </div>
-                <div className="mock-card" style={{ background: '#FFD6E2' }}>
-                  <div className="mock-title" style={{ color: '#B1124D' }}>طلب قادم! 🔔</div>
-                  <div className="mock-txt">المطعم: برجر زون</div>
-                  <div className="mock-txt">المسافة: 1.2 كم مجاور لك</div>
-                </div>
-                <div className="mock-card">
-                  <div className="mock-title">تتبع الزبون بالخريطة</div>
-                  <div className="mock-txt">توجيه Waze / جوجل مابس</div>
-                </div>
-                <div className="mock-btn" style={{ background: '#222' }}>قبول الطلب ✅</div>
-              </div>
-            </div>
-
-            {/* Phone 3: Tracking */}
-            <div className="css-phone">
-              <div className="phone-notch"></div>
-              <div className="phone-screen">
-                <div className="screen-header">
-                  <span>تتبع طلبك - السند</span>
-                  <span>📶 100%</span>
-                </div>
-                <div className="mock-card" style={{ borderRight: '4px solid #4CAF50' }}>
-                  <div className="mock-title">حالة الطلب: جاري التوصيل 🛵</div>
-                  <div className="mock-txt">الكابتن: علي أحمد</div>
-                  <div className="mock-txt">المسافة المتبقية: 8 دقائق</div>
-                </div>
-                <div className="mock-card">
-                  <div className="mock-title">تفاصيل الطلب</div>
-                  <div className="mock-txt">الطلب من: مطعم عالحطب</div>
-                  <div className="mock-txt">رقم الطلب: #1284</div>
-                </div>
-                <div className="mock-btn" style={{ background: '#222' }}>مكالمة الكابتن 📞</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Partnership Section */}
-      <section id="partners" className="partners-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">شركاء النجاح</span>
-            <h2 className="section-title">مطاعم شريكة تصنع الفرق مع تيم السند</h2>
-          </div>
-
-          <div className="testimonial-card animate-on-scroll">
-            <div className="testimonial-author-side">
-              <div className="testimonial-logo-container">
-                <img src="/west_burger.jpg" alt="West Burger ويست برجر" className="testimonial-logo-img" />
-              </div>
-              <div className="testimonial-stars">⭐⭐⭐⭐⭐</div>
-              <h4 className="testimonial-author-name">ويست برجر - West Burger</h4>
-              <p className="testimonial-author-title">مطعم شريك رئيسي - بغداد</p>
-            </div>
-
-            <div className="testimonial-content-side">
-              <div className="testimonial-quote-icon">”</div>
-              <p className="testimonial-quote-text">
-                "منذ انضمامنا لمنصة تيم السند، تمكنا من مضاعفة مبيعات التوصيل بأكثر من 150%. النظام السحابي ذكي للغاية، فالكباتن يستلمون الطلب خلال دقائق معدودة والتوجيه بالـ GPS ساهم في وصول الوجبات ساخنة وطازجة للزبائن."
+          <div className="zd-ops-grid">
+            <div className="zd-ops-panel">
+              <h3>منصة مصممة للعمل اليومي</h3>
+              <p>
+                يستطيع الشريك إنشاء الطلب بسرعة، بينما تتولى المنصة اختيار السائقين ضمن المحافظة ونطاق البحث.
+                وتبقى حالة الطلب واضحة حتى لحظة التسليم.
               </p>
-              <a href="#contact" className="btn-brand-primary">🤝 انضم كشريك نجاح الآن</a>
+            </div>
+            <div className="zd-ops-panel">
+              <div className="zd-ops-list">
+                <div className="zd-ops-item"><strong>إنشاء الطلب</strong><span>دقائق</span></div>
+                <div className="zd-ops-item"><strong>بث للسائقين</strong><span>تلقائي</span></div>
+                <div className="zd-ops-item"><strong>تتبع حي</strong><span>GPS</span></div>
+                <div className="zd-ops-item"><strong>محاسبة واضحة</strong><span>تقارير</span></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Download CTA Section */}
-      <section id="download" className="download-section">
-        <div className="landing-container">
-          <div className="download-box animate-on-scroll">
-            <div className="download-content">
-              <h2 className="download-title">حمل تطبيق تيم السند وابدأ العمل الآن</h2>
-              <p className="download-desc">
-                احصل على النسخة المخصصة لهاتفك وباشر بالوصول السريع لزبائنك أو زيادة أرباحك اليومية.
+      <section className="zd-section zd-landmarks">
+        <div className="zd-shell">
+          <div className="zd-coverage-frame">
+            <div className="zd-coverage-copy">
+              <h2>نصل بين شركاء العمل والسائقين داخل محافظات العراق</h2>
+              <p>
+                حضور بصري مستوحى من المدن العراقية، مع نظام تشغيل يراعي المحافظات والمناطق ونطاقات التوصيل بدل عرض الصور كمعرض منفصل.
               </p>
-              <div className="download-buttons">
-                <a href="#download" className="premium-badge-btn">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="#FFFFFF">
-                    <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C3.79 16.32 3.23 10.3 6.96 9.87c1.38-.17 2.37.58 3.13.58.76 0 2.05-.73 3.6-.56 1.66.17 2.87.82 3.51 1.84-3.3 2.03-2.52 6.58.4 7.74-.68 1.72-1.57 3.6-2.5 4.81zM12.03 8.3c-.08-2.6 1.75-4.8 4.2-4.9.22 2.65-2.14 5-4.2 4.9z"/>
-                  </svg>
-                  <div className="badge-btn-text">
-                    <span className="badge-subtitle">حمل من متجر</span>
-                    <span className="badge-title">App Store</span>
-                  </div>
-                </a>
-
-                <a href="#download" className="premium-badge-btn">
-                  <svg viewBox="0 0 24 24" width="22" height="22">
-                    <path d="M3.609 2.083C3.218 2.477 3 3.076 3 3.824v16.353c0 .748.218 1.347.61 1.74l.068.068 9.176-9.177v-.168L3.677 2.016l-.068.067z" fill="#00F0FF"/>
-                    <path d="M16.522 15.195l-3.669-3.67v-.168l3.67-3.67.087.05 4.347 2.472c1.24.704 1.24 1.862 0 2.569l-4.347 2.473-.088.044z" fill="#FFC107"/>
-                    <path d="M12.94 11.439l-9.33 9.33a1.442 1.442 0 001.912.062l9.33-5.305-1.912-4.087z" fill="#FF3D00"/>
-                    <path d="M12.94 11.439l1.912-4.087-9.33-5.305c-.65-.369-1.393-.346-1.912.062l9.33 9.33z" fill="#4CAF50"/>
-                  </svg>
-                  <div className="badge-btn-text">
-                    <span className="badge-subtitle">حمل من متجر</span>
-                    <span className="badge-title">Google Play</span>
-                  </div>
-                </a>
+              <div className="zd-coverage-tags">
+                <span>محافظات متعددة</span>
+                <span>تسعير حسب المنطقة</span>
+                <span>تتبع مباشر</span>
+                <span>إدارة مركزية</span>
               </div>
             </div>
-            <div className="download-mockup-wrapper">
-              <div className="css-phone" style={{ transform: 'rotate(5deg)' }}>
-                <div className="phone-notch"></div>
-                <div className="phone-screen" style={{ justifyContent: 'center', alignItems: 'center', background: '#B1124D' }}>
-                  <img src="/logo light.png" alt="تيم السند" style={{ width: 80, objectFit: 'contain' }} />
-                </div>
-              </div>
+            <div className="zd-landmark-scene" aria-hidden="true">
+              <img className="zd-landmark-float baghdad" src="/landmarks/بغداد.png" alt="" loading="lazy" />
+              <img className="zd-landmark-float erbil" src="/landmarks/اربيل.png" alt="" loading="lazy" />
+              <img className="zd-landmark-float babylon" src="/landmarks/بابل.png" alt="" loading="lazy" />
+              <img className="zd-landmark-float basra" src="/landmarks/البصره.png" alt="" loading="lazy" />
+              <div className="zd-landmark-label">تغطية محلية<small>هوية عراقية داخل التصميم</small></div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* FAQ Section */}
-      <section id="faq" className="faq-section">
-        <div className="landing-container">
-          <div className="section-header animate-on-scroll">
-            <span className="section-tag">الأسئلة الشائعة</span>
-            <h2 className="section-title">كل ما تريد معرفته عن منصة تيم السند</h2>
+      <section id="workflow" className="zd-section">
+        <div className="zd-shell">
+          <div className="zd-section-title">
+            <h2>من الطلب إلى التسليم في مسار واضح</h2>
+            <p>كل خطوة في النظام مصممة لتقليل الأخطاء وتسريع التواصل بين المطعم والسائق والإدارة.</p>
           </div>
+          <div className="zd-steps">
+            <article className="zd-step">
+              <div className="zd-step-num">1</div>
+              <h3>إدخال بيانات العميل</h3>
+              <p>يسجل الشريك رقم العميل وقيمة الطلب والمنطقة من داخل التطبيق.</p>
+            </article>
+            <article className="zd-step">
+              <div className="zd-step-num">2</div>
+              <h3>البحث عن أقرب سائق</h3>
+              <p>يتم بث الطلب للسائقين المتاحين حسب المحافظة ونطاق البحث.</p>
+            </article>
+            <article className="zd-step">
+              <div className="zd-step-num">3</div>
+              <h3>تتبع وتسليم</h3>
+              <p>يتابع الشريك حالة الطلب حتى الاستلام والتوصيل النهائي للزبون.</p>
+            </article>
+          </div>
+        </div>
+      </section>
 
-          <div className="faq-list animate-on-scroll">
-            <div className={`faq-item ${activeFaq === 0 ? 'active' : ''}`}>
-              <div className="faq-question" onClick={() => toggleFaq(0)}>
-                <span>هل يوفر تيم السند سائقين مخصصين لمطعمي؟</span>
-                <span>{activeFaq === 0 ? '−' : '+'}</span>
+      <section id="contact" className="zd-section zd-contact">
+        <div className="zd-shell">
+          <div className="zd-contact-panel">
+            <img className="zd-contact-landmark" src="/landmarks/النجف.png" alt="" aria-hidden="true" loading="lazy" />
+            <div>
+              <div className="zd-section-title" style={{ textAlign: 'right', margin: 0 }}>
+                <h2>جاهز لتشغيل التوصيل؟</h2>
+                <p>تواصل معنا لتفعيل محافظتك أو ربط مطعمك ومتجرك بمنصة زون دليفري.</p>
               </div>
-              <div className="faq-answer">
-                لا، تيم السند هو نظام تشاركي ذكي. يتم بث الطلبات التي يسجلها مطعمك آلياً إلى أقرب السائقين النشطين جغرافياً، ويقوم السائق الأقرب بقبول الطلب وتوصيله.
+              <div className="zd-hero-actions">
+                <a className="zd-btn zd-btn-primary" href={whatsappUrl} target="_blank" rel="noreferrer">واتساب مباشر</a>
+                {settings.landingRestaurantAppUrl && (
+                  <a className="zd-btn zd-btn-light" href={settings.landingRestaurantAppUrl} target="_blank" rel="noreferrer">تطبيق الشركاء</a>
+                )}
+                {settings.landingDriverAppUrl && (
+                  <a className="zd-btn zd-btn-light" href={settings.landingDriverAppUrl} target="_blank" rel="noreferrer">تطبيق السائق</a>
+                )}
               </div>
+              {renderStoreButtons()}
             </div>
-
-            <div className={`faq-item ${activeFaq === 1 ? 'active' : ''}`}>
-              <div className="faq-question" onClick={() => toggleFaq(1)}>
-                <span>كيف يتم تحصيل رسوم التوصيل وأموال الطلبات؟</span>
-                <span>{activeFaq === 1 ? '−' : '+'}</span>
-              </div>
-              <div className="faq-answer">
-                يدفع الكابتن للمطعم قيمة الطلب نقداً عند استلامه، وعند وصول الكابتن للعميل يستلم منه كامل القيمة نقداً متضمنة رسوم التوصيل، بينما يُخصم رصيد عمولة الخدمة المبرمجة آلياً من محفظة السائق.
-              </div>
+            <div className="zd-contact-list">
+              <div className="zd-contact-item"><span>الهاتف</span><strong>{settings.landingContactPhone}</strong></div>
+              <div className="zd-contact-item"><span>البريد الإلكتروني</span><strong>{settings.landingContactEmail}</strong></div>
+              <div className="zd-contact-item"><span>النطاق</span><strong>{settings.landingAddress}</strong></div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Baghdad Skyline Vector Footer */}
-      <div className="baghdad-skyline-container">
-        <svg width="100%" height="100%" viewBox="0 0 1200 180" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0 }}>
-          <defs>
-            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1e293b" stopOpacity="0.4" />
-              <stop offset="100%" stopColor="#0f172a" />
-            </linearGradient>
-          </defs>
-          {/* Minimal Baghdad Skyline Shapes in Cherry Red accents */}
-          <path d="M 0 180 L 0 140 L 40 140 L 40 100 L 60 100 L 60 140 L 100 140 L 100 120 L 130 120 L 130 140 L 180 140 L 180 90 L 220 90 L 220 140 L 260 140 L 260 130 L 300 130 L 300 180 Z" fill="rgba(177, 18, 77, 0.15)" />
-          {/* Monument of Freedom Silhouette */}
-          <path d="M 400 180 L 400 120 L 420 120 L 420 80 L 480 80 L 480 120 L 500 120 L 500 180 Z" fill="rgba(177, 18, 77, 0.25)" />
-          {/* Baghdad Tower Silhouette */}
-          <path d="M 700 180 L 710 180 L 710 70 L 700 60 L 700 40 L 712 30 L 712 10 L 716 10 L 716 30 L 728 40 L 728 60 L 718 70 L 718 180 L 730 180 Z" fill="rgba(177, 18, 77, 0.3)" />
-          {/* Palm Trees silhouettes */}
-          <path d="M 900 180 L 902 140 Q 890 130 880 135 Q 902 125 905 140 Q 920 130 930 135 L 906 180 Z" fill="rgba(177, 18, 77, 0.2)" />
-        </svg>
-      </div>
-
-      {/* Footer */}
-      <footer className="landing-footer">
-        <div className="landing-container footer-grid">
-          <div>
-            <img src="/logo light.png" alt="تيم السند" style={{ height: 48, marginBottom: 24 }} />
-            <p className="footer-desc">
-              منصة تيم السند هي منصة توصيل عراقية متطورة تسعى لإعادة ابتكار الحلول اللوجستية وتسهيل أعمال المطاعم والكباتن بكفاءة وأمان.
-            </p>
-          </div>
-          <div>
-            <h4 className="footer-title">روابط سريعة</h4>
-            <ul className="footer-links">
-              <li><a href="#home">الرئيسية</a></li>
-              <li><a href="#features">المميزات</a></li>
-              <li><a href="#how-it-works">كيف يعمل</a></li>
-              <li><a href="#partners">شركاء النجاح</a></li>
-            </ul>
-          </div>
-          <div>
-            <h4 className="footer-title">تواصل معنا</h4>
-            <ul className="footer-links" style={{ color: '#94a3b8', fontSize: '14px' }}>
-              <li>بغداد، العراق</li>
-              <li>هاتف: 0770 123 4567</li>
-              <li>إيميل: info@teamsnd.com</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="landing-container footer-bottom">
-          <span>جميع الحقوق محفوظة © {new Date().getFullYear()} تيم السند</span>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <span style={{ cursor: 'pointer' }}>فيسبوك</span>
-            <span style={{ cursor: 'pointer' }}>إنستغرام</span>
-            <span style={{ cursor: 'pointer' }}>يوتيوب</span>
-          </div>
+      <footer className="zd-footer">
+        <div className="zd-shell zd-footer-row">
+          <span>© {new Date().getFullYear()} {settings.platformName}. جميع الحقوق محفوظة.</span>
+          <span>
+            <a href="/privacy">سياسة الخصوصية</a>
+            <a href="/terms">شروط الاستخدام</a>
+            <a href="/delete-account">حذف الحساب</a>
+          </span>
         </div>
       </footer>
-    </div>
+    </main>
   );
 }

@@ -28,6 +28,10 @@ export class RegisterRestaurantDto {
   @IsString()
   @IsOptional()
   restaurantZoneId?: string;
+
+  @IsString()
+  @IsOptional()
+  governorateId?: string;
 }
 
 export class RegisterDriverDto {
@@ -41,6 +45,10 @@ export class RegisterDriverDto {
   @IsString()
   @MinLength(6)
   password: string;
+
+  @IsString()
+  @IsOptional()
+  governorateId?: string;
 }
 
 export class LoginDto {
@@ -104,6 +112,10 @@ export class CreateStaffDto {
   @IsObject()
   @IsOptional()
   permissions?: any;
+
+  @IsString()
+  @IsOptional()
+  governorateId?: string;
 }
 
 export class UpdateStaffDto {
@@ -123,4 +135,8 @@ export class UpdateStaffDto {
   @IsObject()
   @IsOptional()
   permissions?: any;
+
+  @IsString()
+  @IsOptional()
+  governorateId?: string | null;
 }

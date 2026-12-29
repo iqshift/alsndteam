@@ -7,18 +7,62 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============ Governorates (المحافظات) ============
+// governorateId = null على حساب Admin يعني Super Admin (يرى كل العراق)
+// governorateId = uuid يعني مدير محافظة (يرى محافظته فقط)
+model Governorate {
+  id                     String   @id @default(uuid())
+  name                   String   @unique @db.VarChar(100)  // مثال: الأنبار، بغداد، البصرة
+  code                   String   @unique @db.VarChar(10)   // مثال: AN, BG, BS
+  lat                    Decimal  @db.Decimal(10, 7)         // إحداثيات مركز المحافظة
+  lng                    Decimal  @db.Decimal(10, 7)
+  supportPhone           String?  @map("support_phone") @db.VarChar(20) // رقم الدعم الفني الخاص بالمحافظة
+  
+  // إعدادات المحافظة المخصصة
+  maxSearchDuration      Int      @default(20) @map("max_search_duration")
+  maxSearchRadius        Float    @default(10) @map("max_search_radius")
+  driverDecisionDuration Int      @default(30) @map("driver_decision_duration")
+  driverDeduction        Decimal  @default(500) @map("driver_deduction") @db.Decimal(10, 2)
+  restaurantCommission   Decimal  @default(500) @map("restaurant_commission") @db.Decimal(10, 2)
+
+  isActive               Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  admins              Admin[]
+  zones               Zone[]
+  restaurantZones     RestaurantZone[]
+  restaurants         Restaurant[]
+  drivers             Driver[]
+  orders              Order[]
+  employees           Employee[]
+  supervisorBalances  SupervisorBalance[]
+  settlements         GovernorateSettlement[]
+  banners             Banner[]
+  bannerTargets       BannerGovernorate[]
+
+  @@map("governorates")
+}
+
 // ============ Admin ============
 model Admin {
-  id           String   @id @default(uuid())
-  name         String   @db.VarChar(150)
-  phone        String   @unique @db.VarChar(20)
-  passwordHash String   @map("password_hash")
-  role         String   @default("admin") @db.VarChar(20)
-  permissions  Json?
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid())
+  name           String   @db.VarChar(150)
+  phone          String   @unique @db.VarChar(20)
+  passwordHash   String   @map("password_hash")
+  role           String   @default("admin") @db.VarChar(20)
+  // governorateId = null => Super Admin (يرى ويدير كامل العراق)
+  // governorateId = uuid  => مدير محافظة (محدود بمحافظته فقط)
+  governorateId  String?  @map("governorate_id")
+  permissions    Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
-  auditLogs AuditLog[]
+  governorate            Governorate?            @relation(fields: [governorateId], references: [id], onDelete: SetNull)
+  auditLogs              AuditLog[]
+  supervisorBalance      SupervisorBalance?
+  supervisorSettlements  GovernorateSettlement[] @relation("SupervisorSettlements")
+  superAdminSettlements  GovernorateSettlement[] @relation("SuperAdminSettlements")
 
   @@map("admins")
 }
@@ -43,28 +87,33 @@ model Zone {
   isActive        Boolean  @default(true) @map("is_active")
   isGroup         Boolean  @default(false) @map("is_group")
   parentId        String?  @map("parent_id")
+  governorateId   String?  @map("governorate_id") // ربط الحي/المنطقة بالمحافظة
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  parent          Zone?    @relation("SubZones", fields: [parentId], references: [id], onDelete: Cascade)
-  subZones        Zone[]   @relation("SubZones")
+  parent          Zone?        @relation("SubZones", fields: [parentId], references: [id], onDelete: Cascade)
+  subZones        Zone[]       @relation("SubZones")
+  governorate     Governorate? @relation(fields: [governorateId], references: [id], onDelete: SetNull)
 
   orders              Order[]
   restaurantZoneUsage RestaurantZoneUsage[]
 
   // أسعار التوصيل الديناميكية لهذه المنطقة كوجهة توصيل
-  deliveryZonePrices  RestaurantZonePrice[] @relation("DeliveryZonePrices")
+  deliveryZonePrices        RestaurantZonePrice[]        @relation("DeliveryZonePrices")
+  customDeliveryZonePrices RestaurantCustomZonePrice[] @relation("CustomDeliveryZonePrices")
 
   @@map("zones")
 }
 
 // ============ Restaurant Zones (مناطق المطاعم - مجرد اسم فقط) ============
 model RestaurantZone {
-  id        String   @id @default(uuid())
-  name      String   @db.VarChar(100)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(uuid())
+  name          String   @db.VarChar(100)
+  governorateId String?  @map("governorate_id") // ربط منطقة المطعم بالمحافظة
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
+  governorate          Governorate?          @relation(fields: [governorateId], references: [id], onDelete: SetNull)
   restaurants          Restaurant[]
   restaurantZonePrices RestaurantZonePrice[]
 
@@ -73,13 +122,14 @@ model RestaurantZone {
 
 // ============ Restaurant Zone Prices (أسعار التوصيل حسب منطقة المطعم) ============
 model RestaurantZonePrice {
-  restaurantZoneId String   @map("restaurant_zone_id")  // منطقة المطعم
-  deliveryZoneId   String   @map("delivery_zone_id")    // حي/منطقة التوصيل
+  restaurantZoneId            String   @map("restaurant_zone_id")  // منطقة المطعم
+  deliveryZoneId              String   @map("delivery_zone_id")    // حي/منطقة التوصيل
   deliveryPrice               Decimal  @map("delivery_price") @db.Decimal(10, 2)
   driverDeduction             Decimal  @map("driver_deduction") @db.Decimal(10, 2)
   isDriverDeductionOverridden Boolean  @default(false) @map("is_driver_deduction_overridden")
+  isFreeDelivery              Boolean  @default(false) @map("is_free_delivery")
   createdAt                   DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
 
   restaurantZone   RestaurantZone @relation(fields: [restaurantZoneId], references: [id], onDelete: Cascade)
   deliveryZone     Zone           @relation("DeliveryZonePrices", fields: [deliveryZoneId], references: [id], onDelete: Cascade)
@@ -88,39 +138,65 @@ model RestaurantZonePrice {
   @@map("restaurant_zone_prices")
 }
 
+// ============ Restaurant Custom Zone Prices (أسعار التوصيل المخصصة للمطعم) ============
+model RestaurantCustomZonePrice {
+  restaurantId                String   @map("restaurant_id")       // المطعم المعني
+  deliveryZoneId              String   @map("delivery_zone_id")    // حي/منطقة التوصيل
+  deliveryPrice               Decimal  @map("delivery_price") @db.Decimal(10, 2)
+  driverDeduction             Decimal  @map("driver_deduction") @db.Decimal(10, 2)
+  isDriverDeductionOverridden Boolean  @default(false) @map("is_driver_deduction_overridden")
+  isFreeDelivery              Boolean  @default(false) @map("is_free_delivery")
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  deliveryZone Zone       @relation("CustomDeliveryZonePrices", fields: [deliveryZoneId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, deliveryZoneId])
+  @@map("restaurant_custom_zone_prices")
+}
+
 // ============ Restaurants ============
 model Restaurant {
-  id                 String   @id @default(uuid())
-  name               String   @db.VarChar(150)
-  phone              String   @unique @db.VarChar(20)
-  lat                Decimal  @db.Decimal(10, 7)
-  lng                Decimal  @db.Decimal(10, 7)
-  passwordHash       String   @map("password_hash") @db.Text
-  status             String   @default("active") @db.VarChar(20)
-  imageUrl           String?  @map("image_url") @db.Text
-  businessType       String?  @map("business_type") @db.VarChar(50)
-  billingMode        String   @default("commission") @map("billing_mode") @db.VarChar(20)
+  id                    String    @id @default(uuid())
+  name                  String    @db.VarChar(150)
+  phone                 String    @unique @db.VarChar(20)
+  lat                   Decimal   @db.Decimal(10, 7)
+  lng                   Decimal   @db.Decimal(10, 7)
+  passwordHash          String    @map("password_hash") @db.Text
+  status                String    @default("active") @db.VarChar(20)
+  imageUrl              String?   @map("image_url") @db.Text
+  businessType          String?   @map("business_type") @db.VarChar(50)
+  billingMode           String    @default("commission") @map("billing_mode") @db.VarChar(20)
   subscriptionExpiresAt DateTime? @map("subscription_expires_at")
-  restaurantZoneId   String?  @map("restaurant_zone_id") // منطقة وجود المطعم
-  createdAt          DateTime @default(now()) @map("created_at")
-  fcmToken           String?  @map("fcm_token") @db.Text
-  rejectionReason    String?  @map("rejection_reason") @db.Text
+  restaurantZoneId      String?   @map("restaurant_zone_id") // منطقة وجود المطعم
+  // يتم تحديد المحافظة تلقائياً من الإحداثيات (lat/lng) عند التسجيل
+  governorateId         String?   @map("governorate_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  fcmToken              String?   @map("fcm_token") @db.Text
+  rejectionReason       String?   @map("rejection_reason") @db.Text
 
-  restaurantZone      RestaurantZone? @relation(fields: [restaurantZoneId], references: [id], onDelete: SetNull)
+  governorate         Governorate?            @relation(fields: [governorateId], references: [id], onDelete: SetNull)
+  restaurantZone      RestaurantZone?         @relation(fields: [restaurantZoneId], references: [id], onDelete: SetNull)
   orders              Order[]
   restaurantZoneUsage RestaurantZoneUsage[]
   subscriptions       RestaurantSubscription[]
+  customZonePrices    RestaurantCustomZonePrice[]
 
+  @@index([governorateId])
   @@map("restaurants")
 }
 
 model RestaurantSubscription {
   id           String     @id @default(uuid())
   restaurantId String     @map("restaurant_id")
+  planType     String     @default("subscription") @map("plan_type") @db.VarChar(30)
   amount       Decimal    @db.Decimal(12, 2)
   periodDays   Int        @default(30) @map("period_days")
   startsAt     DateTime   @default(now()) @map("starts_at")
   expiresAt    DateTime   @map("expires_at")
+  proofUrl     String?    @map("proof_url") @db.Text
+  adminName    String?    @map("admin_name") @db.VarChar(150)
   createdAt    DateTime   @default(now()) @map("created_at")
   notes        String?    @db.Text
 
@@ -158,49 +234,58 @@ model Driver {
   photo              String?   @db.Text
   createdAt          DateTime  @default(now()) @map("created_at")
   fcmToken           String?   @map("fcm_token") @db.Text
+  // يتم تحديد المحافظة تلقائياً من الإحداثيات عند التسجيل
+  governorateId      String?   @map("governorate_id")
 
+  governorate        Governorate?        @relation(fields: [governorateId], references: [id], onDelete: SetNull)
   orders             Order[]
   orderBroadcasts    OrderBroadcast[]
   walletTransactions WalletTransaction[]
   supportMessages    SupportMessage[]
 
   @@index([availabilityStatus])
+  @@index([governorateId])
   @@map("drivers")
 }
 
 // ============ Orders ============
 model Order {
-  id                  String    @id @default(uuid())
-  orderNumber         Int?      @map("order_number")
-  restaurantId        String    @map("restaurant_id")
-  driverId            String?   @map("driver_id")
-  customerPhone       String    @map("customer_phone") @db.VarChar(20)
-  customerAddress     String    @map("customer_address") @db.Text
-  nearestLandmark     String?   @map("nearest_landmark") @db.Text
-  orderValue          Decimal   @map("order_value") @db.Decimal(12, 2)
-  zoneId              String    @map("zone_id")
-  deliveryPrice       Decimal   @map("delivery_price") @db.Decimal(10, 2)
-  driverDeduction     Decimal   @map("driver_deduction") @db.Decimal(10, 2)
+  id                   String    @id @default(uuid())
+  orderNumber          Int?      @map("order_number")
+  restaurantId         String    @map("restaurant_id")
+  driverId             String?   @map("driver_id")
+  customerPhone        String    @map("customer_phone") @db.VarChar(20)
+  customerAddress      String    @map("customer_address") @db.Text
+  nearestLandmark      String?   @map("nearest_landmark") @db.Text
+  orderValue           Decimal   @map("order_value") @db.Decimal(12, 2)
+  zoneId               String    @map("zone_id")
+  deliveryPrice        Decimal   @map("delivery_price") @db.Decimal(10, 2)
+  driverDeduction      Decimal   @map("driver_deduction") @db.Decimal(10, 2)
   restaurantCommission Decimal   @default(0) @map("restaurant_commission") @db.Decimal(10, 2)
-  status              String    @default("searching_driver") @db.VarChar(30)
-  assignedManually    Boolean   @default(false) @map("assigned_manually")
-  assignedByAdminId   String?   @map("assigned_by_admin_id")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  assignedAt          DateTime? @map("assigned_at")
-  arrivedRestaurantAt DateTime? @map("arrived_restaurant_at")
-  pickedUpAt          DateTime? @map("picked_up_at")
-  deliveredAt         DateTime? @map("delivered_at")
-  cancelledAt         DateTime? @map("cancelled_at")
+  status               String    @default("searching_driver") @db.VarChar(30)
+  isFreeDelivery       Boolean   @default(false) @map("is_free_delivery")
+  assignedManually     Boolean   @default(false) @map("assigned_manually")
+  assignedByAdminId    String?   @map("assigned_by_admin_id")
+  // يتم حفظ المحافظة على الطلب من المطعم للفلترة السريعة دون JOIN
+  governorateId        String?   @map("governorate_id")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  assignedAt           DateTime? @map("assigned_at")
+  arrivedRestaurantAt  DateTime? @map("arrived_restaurant_at")
+  pickedUpAt           DateTime? @map("picked_up_at")
+  deliveredAt          DateTime? @map("delivered_at")
+  cancelledAt          DateTime? @map("cancelled_at")
 
-  restaurant        Restaurant        @relation(fields: [restaurantId], references: [id])
-  driver            Driver?           @relation(fields: [driverId], references: [id])
-  zone              Zone              @relation(fields: [zoneId], references: [id])
-  broadcasts        OrderBroadcast[]
+  governorate        Governorate?       @relation(fields: [governorateId], references: [id], onDelete: SetNull)
+  restaurant         Restaurant         @relation(fields: [restaurantId], references: [id])
+  driver             Driver?            @relation(fields: [driverId], references: [id])
+  zone               Zone               @relation(fields: [zoneId], references: [id])
+  broadcasts         OrderBroadcast[]
   walletTransactions WalletTransaction[]
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([driverId, createdAt(sort: Desc)])
   @@index([status])
+  @@index([governorateId, createdAt(sort: Desc)])
   @@map("orders")
 }
 
@@ -256,14 +341,16 @@ model WalletTransaction {
 
 // ============ Employees (POS) ============
 model Employee {
-  id           String   @id @default(uuid())
-  name         String   @db.VarChar(150)
-  phone        String   @unique @db.VarChar(20)
-  passwordHash String   @map("password_hash") @db.Text
-  status       String   @default("active") @db.VarChar(20)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(uuid())
+  name          String   @db.VarChar(150)
+  phone         String   @unique @db.VarChar(20)
+  passwordHash  String   @map("password_hash") @db.Text
+  status        String   @default("active") @db.VarChar(20)
+  governorateId String?  @map("governorate_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
+  governorate   Governorate?   @relation(fields: [governorateId], references: [id], onDelete: SetNull)
   rechargeCodes RechargeCode[]
 
   @@map("employees")
@@ -327,4 +414,75 @@ model AppVersion {
   updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("app_versions")
+}
+
+// ============ Supervisor Balances (الحساب الجاري لمشرفي المحافظات) ============
+model SupervisorBalance {
+  id             String      @id @default(uuid())
+  adminId        String      @unique @map("admin_id")
+  governorateId  String      @map("governorate_id")
+  collectedCash  Decimal     @default(0) @map("collected_cash") @db.Decimal(12, 2) // الكاش المتراكم بذمة المشرف حالياً
+  lastSettledAt  DateTime?   @map("last_settled_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  admin          Admin       @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  governorate    Governorate @relation(fields: [governorateId], references: [id], onDelete: Cascade)
+
+  @@map("supervisor_balances")
+}
+
+// ============ Governorate Settlements (أرشيف تسويات مشرفي المحافظات) ============
+model GovernorateSettlement {
+  id                  String      @id @default(uuid())
+  settlementNumber    String      @unique @map("settlement_number") // رقم الكشف (SET-YYYY-XXXX)
+  governorateId       String      @map("governorate_id")
+  adminId             String      @map("admin_id") // المشرف الذي تمت محاسبته
+  superAdminId        String      @map("super_admin_id") // السوبر أدمن المستلم
+  amountDue           Decimal     @map("amount_due") @db.Decimal(12, 2) // المبلغ المطلوب
+  amountPaid          Decimal     @map("amount_paid") @db.Decimal(12, 2) // المبلغ المدفوع
+  debtCarriedForward  Decimal     @map("debt_carried_forward") @db.Decimal(12, 2) // الدين المرحل
+  cardSalesVolume     Decimal     @default(0) @map("card_sales_volume") @db.Decimal(12, 2)
+  manualRechargeVolume Decimal    @default(0) @map("manual_recharge_volume") @db.Decimal(12, 2)
+  restaurantFeesVolume Decimal    @default(0) @map("restaurant_fees_volume") @db.Decimal(12, 2)
+  notes               String?     @db.Text
+  createdAt           DateTime    @default(now()) @map("created_at")
+
+  governorate         Governorate @relation(fields: [governorateId], references: [id])
+  admin               Admin       @relation("SupervisorSettlements", fields: [adminId], references: [id])
+  superAdmin          Admin       @relation("SuperAdminSettlements", fields: [superAdminId], references: [id])
+
+  @@map("governorate_settlements")
+}
+
+// ============ Banners (نظام البانرات الإعلانية في تطبيق المطعم) ============
+model Banner {
+  id            String       @id @default(uuid())
+  title         String?      @db.VarChar(150)
+  imageUrl      String       @map("image_url") @db.Text
+  linkUrl       String?      @map("link_url") @db.Text
+  governorateId String?      @map("governorate_id") // null = عام لكل المحافظات
+  isActive      Boolean      @default(true) @map("is_active")
+  orderIndex    Int          @default(0) @map("order_index")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  governorate   Governorate? @relation(fields: [governorateId], references: [id], onDelete: SetNull)
+  governorates  BannerGovernorate[]
+
+  @@index([governorateId, isActive])
+  @@map("banners")
+}
+
+model BannerGovernorate {
+  bannerId      String   @map("banner_id")
+  governorateId String   @map("governorate_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  banner      Banner      @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  governorate Governorate @relation(fields: [governorateId], references: [id], onDelete: Cascade)
+
+  @@id([bannerId, governorateId])
+  @@index([governorateId])
+  @@map("banner_governorates")
 }

@@ -1,4 +1,5 @@
-import { Controller, Get, Patch, Body, Param, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { AdminScope } from '../common/decorators/admin-scope.decorator';
+import { Controller, Get, Patch, Delete, Body, Param, UseGuards, UseInterceptors, UploadedFile, Req, Query, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -26,6 +27,16 @@ export class DriversController {
     return this.driversService.getProfile(user.id);
   }
 
+  @Get('stats')
+  @Roles('driver')
+  getStats(
+    @CurrentUser() user: any,
+    @Req() req: any,
+  ) {
+    const period = req.query?.period?.toString() || 'today';
+    return this.driversService.getStats(user.id, period);
+  }
+
   @Patch('availability')
   @Roles('driver')
   updateAvailability(
@@ -42,25 +53,26 @@ export class DriversController {
       storage: diskStorage({
         destination: (req, file, callback) => {
           const dir = './uploads/avatars';
-          // التأكد من وجود المجلد
           if (!fs.existsSync(dir)){
             fs.mkdirSync(dir, { recursive: true });
           }
           callback(null, dir);
         },
         filename: (req, file, callback) => {
-          const driverId = (req as any).user.id;
-          const ext = extname(file.originalname);
-          // تسمية الصورة باسم المعرف الفريد للسائق للتحديث التلقائي
-          callback(null, `driver-${driverId}${ext}`);
+          const driverId = (req as any).user?.id || 'driver';
+          const ext = extname(file.originalname || '') || '.jpg';
+          callback(null, `driver-${driverId}-${Date.now()}${ext}`);
         },
       }),
     }),
   )
-  updatePhoto(
+  async updatePhoto(
     @CurrentUser() user: any,
     @UploadedFile() file: any,
   ) {
+    if (!file) {
+      throw new BadRequestException('لم يتم استلام أي صورة صالحة للرفع');
+    }
     const photoUrl = `/uploads/avatars/${file.filename}`;
     return this.driversService.updatePhoto(user.id, photoUrl);
   }
@@ -77,18 +89,21 @@ export class DriversController {
   @Get('admin')
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'read' })
-  findAll() {
-    return this.driversService.findAll();
+  findAll(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.driversService.findAll(govId);
   }
 
   @Get('admin/available')
-  @Roles('admin')
+  @Roles('admin', 'staff')
   @Permissions({ resource: 'drivers', action: 'read' })
-  findAvailable() {
-    return this.driversService.findAvailable();
+  findAvailable(@Req() req: any, @Query('governorateId') queryGovId?: string, @Query('includeBusy') includeBusy?: string) {
+    const govId = req.user?.governorateId || queryGovId || null;
+    return this.driversService.findAvailable(govId, includeBusy === 'true');
   }
 
   @Patch('admin/:id/status')
+  @AdminScope({ model: 'driver', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'update' })
   async updateStatus(@UuidParam('id') id: string, @Body() body: { status: string }) {
@@ -104,6 +119,7 @@ export class DriversController {
   }
 
   @Patch('admin/:id')
+  @AdminScope({ model: 'driver', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'update' })
   updateDriverByAdmin(
@@ -114,6 +130,7 @@ export class DriversController {
   }
 
   @Patch('admin/:id/photo')
+  @AdminScope({ model: 'driver', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'update' })
   @UseInterceptors(
@@ -143,9 +160,18 @@ export class DriversController {
   }
 
   @Get('admin/:id/details')
+  @AdminScope({ model: 'driver', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'drivers', action: 'read' })
   getDriverDetails(@UuidParam('id') id: string) {
     return this.driversService.getDriverDetailsForAdmin(id);
+  }
+
+  @Delete('admin/:id')
+  @AdminScope({ model: 'driver', source: 'params', key: 'id' })
+  @Roles('admin')
+  @Permissions({ resource: 'drivers', action: 'delete' })
+  deleteDriverByAdmin(@UuidParam('id') id: string) {
+    return this.driversService.deleteDriverByAdmin(id);
   }
 }

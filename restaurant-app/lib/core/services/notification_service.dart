@@ -1,75 +1,179 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' as developer;
+import 'package:flutter/widgets.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'api_service.dart';
-import 'package:permission_handler/permission_handler.dart';
 
-// Background message handler
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
-  if (kDebugMode) {
-    print("Background message received: ${message.messageId}");
+bool _backgroundHandlerRegistered = false;
+
+/// Initializes Firebase and installs the background handler before the UI starts.
+/// It is safe to call this again after a transient startup failure.
+Future<bool> initializeNotificationFirebase() async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+    if (!_backgroundHandlerRegistered) {
+      FirebaseMessaging.onBackgroundMessage(
+        firebaseMessagingBackgroundHandler,
+      );
+      _backgroundHandlerRegistered = true;
+    }
+    return true;
+  } catch (error, stackTrace) {
+    developer.log(
+      'Firebase initialization failed',
+      name: 'restaurant.notifications',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return false;
   }
 }
 
-class NotificationService {
-  final ApiService _apiService;
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
-  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
-  bool _initialized = false;
+// This must stay top-level so iOS can invoke it in a background isolate.
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp();
+  }
+  if (kDebugMode) {
+    debugPrint("Background message received: ${message.messageId}");
+  }
+}
 
-  NotificationService(this._apiService);
+enum NotificationRegistrationState {
+  idle,
+  waitingForPermission,
+  permissionDenied,
+  waitingForApns,
+  waitingForFcm,
+  uploading,
+  registered,
+  failed,
+}
+
+class NotificationService with WidgetsBindingObserver {
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
+  bool _disposed = false;
+  bool _tokenSyncInProgress = false;
+  Timer? _tokenRetryTimer;
+  int _tokenRetryAttempt = 0;
+  String? _lastUserId;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _initialized && !_disposed) {
+      syncToken();
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _tokenRetryTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    for (final subscription in _subscriptions) {
+      subscription.cancel();
+    }
+    _subscriptions.clear();
+  }
+
+  static Future<NotificationSettings> permissionSettings(
+      FirebaseMessaging messaging) async {
+    final settings = await messaging.getNotificationSettings();
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        settings.authorizationStatus != AuthorizationStatus.notDetermined) {
+      return settings;
+    }
+    return messaging.requestPermission(alert: true, badge: true, sound: true);
+  }
+
+  final ApiService _apiService;
+  final FirebaseMessaging _fcm;
+  final FlutterLocalNotificationsPlugin _localNotifications;
+  final Duration _apnsRetryDelay;
+  final int _apnsLookupAttempts;
+  bool _initialized = false;
+  bool get initialized => _initialized;
+  NotificationRegistrationState _registrationState =
+      NotificationRegistrationState.idle;
+  NotificationRegistrationState get registrationState => _registrationState;
+  final void Function(Map<String, dynamic>)? onNotificationOpened;
+
+  NotificationService(
+    this._apiService, {
+    this.onNotificationOpened,
+    FirebaseMessaging? messaging,
+    FlutterLocalNotificationsPlugin? localNotifications,
+    Duration apnsRetryDelay = const Duration(seconds: 1),
+    int apnsLookupAttempts = 5,
+  })  : _fcm = messaging ?? FirebaseMessaging.instance,
+        _localNotifications =
+            localNotifications ?? FlutterLocalNotificationsPlugin(),
+        _apnsRetryDelay = apnsRetryDelay,
+        _apnsLookupAttempts = apnsLookupAttempts;
 
   static Future<bool> requestPermissionExplicitly() async {
     try {
-      final status = await Permission.notification.request();
-      if (status.isPermanentlyDenied) {
-        openAppSettings();
-      }
-      return status.isGranted;
+      final settings = await permissionSettings(FirebaseMessaging.instance);
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
     } catch (e) {
-      if (kDebugMode) print('Permission error: $e');
+      if (kDebugMode) debugPrint('Permission error: $e');
       return false;
     }
   }
 
   Future<void> init({String? userId}) async {
-    try {
-      await requestPermissionExplicitly();
-      await _fcm.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-    } catch (e) {
-      if (kDebugMode) print('FCM permission error: $e');
+    if (_disposed) return;
+    if (_initialized) {
+      await syncToken(userId: userId);
+      return;
     }
 
-    if (_initialized) {
-      if (userId != null) {
-        await syncToken(userId: userId);
-      }
+    if (!await initializeNotificationFirebase()) {
+      _registrationState = NotificationRegistrationState.failed;
       return;
     }
 
     try {
-      // 1. Initialise Background Handler
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      await _fcm.setAutoInitEnabled(true);
+      _registrationState = NotificationRegistrationState.waitingForPermission;
+      final settings = await permissionSettings(_fcm);
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        _registrationState = NotificationRegistrationState.permissionDenied;
+      }
+    } catch (error, stackTrace) {
+      _logFailure('Notification permission check failed', error, stackTrace);
+    }
 
-      // 2. Configure Local Notifications & Notification Channel
+    try {
+      // Configure Local Notifications & Notification Channel
       const AndroidInitializationSettings initializationSettingsAndroid =
           AndroidInitializationSettings('@mipmap/ic_launcher');
-      const InitializationSettings initializationSettings = InitializationSettings(
+      const InitializationSettings initializationSettings =
+          InitializationSettings(
         android: initializationSettingsAndroid,
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       );
-      await _localNotifications.initialize(initializationSettings);
+      await _localNotifications.initialize(initializationSettings,
+          onDidReceiveNotificationResponse: (response) {
+        handlePayload(response.payload);
+      });
 
       const AndroidNotificationChannel channel = AndroidNotificationChannel(
-        'alsnd_channel', 
-        'إشعارات تيم السند', 
-        description: 'قناة إشعارات منصة السند للتوصيل.', 
+        'alsnd_channel',
+        'إشعارات زون دليفري',
+        description: 'قناة إشعارات منصة زون دليفري للتوصيل.',
         importance: Importance.high,
         playSound: true,
       );
@@ -88,15 +192,18 @@ class NotificationService {
         sound: true,
       );
 
+      if (_disposed) return;
       // 3. Handle Foreground Messages
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      _subscriptions
+          .add(FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         if (kDebugMode) {
-          print('Foreground message received: ${message.notification?.title}');
+          debugPrint(
+              'Foreground message received: ${message.notification?.title}');
         }
-        
+
         final RemoteNotification? notification = message.notification;
         final AndroidNotification? android = message.notification?.android;
-        
+
         if (notification != null && android != null) {
           _localNotifications.show(
             notification.hashCode,
@@ -113,66 +220,169 @@ class NotificationService {
                 playSound: true,
               ),
             ),
+            payload: jsonEncode(message.data),
           );
         }
-      });
+      }));
 
-      // 4. Handle Notification click when app is opened from terminated state
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('App opened from notification: ${message.data}');
-        }
-      });
+      _subscriptions.add(FirebaseMessaging.onMessageOpenedApp
+          .listen((message) => _openNotification(message.data)));
 
-      // 5. Get and upload FCM Token if authenticated
-      await syncToken(userId: userId);
+      // Listen before fetching: APNs/FCM registration can finish asynchronously.
+      _subscriptions.add(_fcm.onTokenRefresh.listen((newToken) async {
+        _cancelTokenRetry();
+        await _uploadToken(newToken);
+      }, onError: (Object error) {
+        _logFailure('FCM token refresh failed', error);
+        _scheduleTokenRetry();
+      }));
 
-      // 6. Monitor Token refresh
-      _fcm.onTokenRefresh.listen((newToken) async {
-        await _uploadToken(newToken, userId: userId);
-      });
-
+      WidgetsBinding.instance.addObserver(this);
       _initialized = true;
-    } catch (e) {
-      if (kDebugMode) {
-        print('Failed to initialize NotificationService: $e');
+      final initialMessage = await _fcm.getInitialMessage();
+      if (initialMessage != null) _openNotification(initialMessage.data);
+      final launch =
+          await _localNotifications.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        handlePayload(launch?.notificationResponse?.payload);
       }
+      await syncToken(userId: userId);
+    } catch (error, stackTrace) {
+      _registrationState = NotificationRegistrationState.failed;
+      _logFailure(
+        'Failed to initialize NotificationService',
+        error,
+        stackTrace,
+      );
     }
   }
 
-  Future<void> syncToken({String? userId}) async {
+  void handlePayload(String? payload) {
+    if (payload == null) return;
     try {
-      await _fcm.deleteToken();
+      final data = jsonDecode(payload);
+      if (data is Map<String, dynamic>) _openNotification(data);
+    } on FormatException {
+      // Ignore old or malformed local notification payloads.
+    }
+  }
+
+  void _openNotification(Map<String, dynamic> data) {
+    if (_disposed || !_apiService.isAuthenticated || _apiService.isLoggingOut) {
+      return;
+    }
+    onNotificationOpened?.call(data);
+  }
+
+  Future<void> syncToken({String? userId}) async {
+    if (_disposed || _apiService.isLoggingOut) return;
+    if (userId != null && userId.isNotEmpty) _lastUserId = userId;
+    if (_tokenSyncInProgress) return;
+    _tokenSyncInProgress = true;
+    try {
+      await _apiService.finishPendingNotificationDeletion();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        // iOS must finish APNs registration before requesting an FCM token.
+        _registrationState = NotificationRegistrationState.waitingForApns;
+        String? apnsToken;
+        for (var attempt = 0; attempt < _apnsLookupAttempts; attempt++) {
+          if (_disposed) return;
+          apnsToken = await _fcm.getAPNSToken();
+          if (apnsToken != null) break;
+          if (attempt + 1 < _apnsLookupAttempts) {
+            await Future<void>.delayed(_apnsRetryDelay);
+          }
+        }
+        if (apnsToken == null) {
+          _logFailure('APNs token is not available yet');
+          _scheduleTokenRetry(userId: userId);
+          return;
+        }
+      }
+      if (_disposed) return;
+      _registrationState = NotificationRegistrationState.waitingForFcm;
       final token = await _fcm.getToken();
       if (token != null) {
-        if (kDebugMode) print('New FCM Token obtained: ${token.substring(0, 20)}...');
+        if (kDebugMode) {
+          final previewLength = token.length < 20 ? token.length : 20;
+          debugPrint(
+              'FCM Token obtained: ${token.substring(0, previewLength)}...');
+        }
         await _uploadToken(token, userId: userId);
+      } else {
+        _logFailure('FCM token is not available yet');
+        _scheduleTokenRetry(userId: userId);
       }
-    } catch (e) {
-      if (kDebugMode) print('Error getting FCM Token: $e');
-      try {
-        final token = await _fcm.getToken();
-        if (token != null) await _uploadToken(token, userId: userId);
-      } catch (_) {}
+    } catch (error, stackTrace) {
+      _registrationState = NotificationRegistrationState.failed;
+      _logFailure('Error getting FCM token', error, stackTrace);
+      _scheduleTokenRetry(userId: userId);
+    } finally {
+      _tokenSyncInProgress = false;
     }
   }
 
   Future<void> _uploadToken(String token, {String? userId}) async {
-    if (!_apiService.isAuthenticated) return;
+    if (_disposed || !_apiService.isAuthenticated || _apiService.isLoggingOut) {
+      return;
+    }
     try {
+      _registrationState = NotificationRegistrationState.uploading;
       String? targetId = userId;
       if (targetId == null || targetId.isEmpty) {
         final user = await _apiService.getCachedUser();
         targetId = user?['id']?.toString();
       }
+      if (_disposed || _apiService.isLoggingOut) return;
       if (targetId != null && targetId.isNotEmpty) {
         await _apiService.registerFcmToken(targetId, token);
-        if (kDebugMode) print('FCM Token registered for user: $targetId');
+        _registrationState = NotificationRegistrationState.registered;
+        _cancelTokenRetry();
+        if (kDebugMode) debugPrint('FCM Token registered for user: $targetId');
       } else {
-        if (kDebugMode) print('FCM Token upload skipped: no userId');
+        if (kDebugMode) debugPrint('FCM Token upload skipped: no userId');
       }
-    } catch (e) {
-      if (kDebugMode) print('Failed to upload FCM Token: $e');
+    } catch (error, stackTrace) {
+      _registrationState = NotificationRegistrationState.failed;
+      _logFailure('Failed to upload FCM token', error, stackTrace);
+      _scheduleTokenRetry(userId: userId);
     }
+  }
+
+  void _scheduleTokenRetry({String? userId}) {
+    if (_disposed || !_initialized || !_apiService.isAuthenticated) return;
+    if (userId != null && userId.isNotEmpty) _lastUserId = userId;
+    if (_tokenRetryTimer?.isActive == true) return;
+    const delays = <Duration>[
+      Duration(seconds: 5),
+      Duration(seconds: 15),
+      Duration(seconds: 30),
+      Duration(minutes: 1),
+    ];
+    final index = _tokenRetryAttempt.clamp(0, delays.length - 1);
+    _tokenRetryAttempt++;
+    _tokenRetryTimer = Timer(delays[index], () {
+      _tokenRetryTimer = null;
+      if (!_disposed) syncToken(userId: _lastUserId);
+    });
+  }
+
+  void _cancelTokenRetry() {
+    _tokenRetryTimer?.cancel();
+    _tokenRetryTimer = null;
+    _tokenRetryAttempt = 0;
+  }
+
+  void _logFailure(
+    String message, [
+    Object? error,
+    StackTrace? stackTrace,
+  ]) {
+    developer.log(
+      message,
+      name: 'restaurant.notifications',
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 }

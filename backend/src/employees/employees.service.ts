@@ -7,7 +7,7 @@ export class EmployeesService {
   constructor(private prisma: PrismaService) {}
 
   // ─── Admin: Create Employee ───
-  async createEmployee(data: { name: string; phone: string; password: string }) {
+  async createEmployee(data: { name: string; phone: string; password: string; governorateId?: string | null }) {
     const existing = await this.prisma.employee.findUnique({
       where: { phone: data.phone },
     });
@@ -20,27 +20,38 @@ export class EmployeesService {
         name: data.name,
         phone: data.phone,
         passwordHash,
+        governorateId: data.governorateId || null,
       },
       select: {
         id: true,
         name: true,
         phone: true,
         status: true,
+        governorateId: true,
         createdAt: true,
       },
     });
   }
 
   // ─── Admin: Get All Employees ───
-  async getAllEmployees() {
+  async getAllEmployees(governorateId?: string | null) {
+    if (!governorateId) {
+      return [];
+    }
+
+    const where: any = { governorateId };
+
     const employees = await this.prisma.employee.findMany({
+      where,
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
         name: true,
         phone: true,
         status: true,
+        governorateId: true,
         createdAt: true,
+        governorate: { select: { id: true, name: true } },
         _count: {
           select: { rechargeCodes: true },
         },
@@ -79,7 +90,7 @@ export class EmployeesService {
   }
 
   // ─── Admin: Get Employee By ID ───
-  async getEmployeeById(id: string) {
+  async getEmployeeById(id: string, governorateId?: string | null) {
     const employee = await this.prisma.employee.findUnique({
       where: { id },
       select: {
@@ -87,6 +98,7 @@ export class EmployeesService {
         name: true,
         phone: true,
         status: true,
+        governorateId: true,
         createdAt: true,
         _count: {
           select: { rechargeCodes: true },
@@ -94,13 +106,15 @@ export class EmployeesService {
       },
     });
     if (!employee) throw new NotFoundException('الموظف غير موجود');
+    this.ensureGovernorateAccess(employee.governorateId, governorateId);
     return employee;
   }
 
   // ─── Admin: Update Employee Status ───
-  async updateEmployeeStatus(id: string, status: string) {
+  async updateEmployeeStatus(id: string, status: string, governorateId?: string | null) {
     const employee = await this.prisma.employee.findUnique({ where: { id } });
     if (!employee) throw new NotFoundException('الموظف غير موجود');
+    this.ensureGovernorateAccess(employee.governorateId, governorateId);
 
     return this.prisma.employee.update({
       where: { id },
@@ -115,9 +129,10 @@ export class EmployeesService {
   }
 
   // ─── Admin: Get Employee Report ───
-  async getEmployeeReport(employeeId: string, period: 'daily' | 'weekly' | 'monthly') {
+  async getEmployeeReport(employeeId: string, period: 'daily' | 'weekly' | 'monthly', governorateId?: string | null) {
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw new NotFoundException('الموظف غير موجود');
+    this.ensureGovernorateAccess(employee.governorateId, governorateId);
 
     const dateRange = this.getDateRange(period);
 
@@ -132,10 +147,25 @@ export class EmployeesService {
         code: true,
         value: true,
         isUsed: true,
+        usedByDriverId: true,
         usedAt: true,
         createdAt: true,
       },
     });
+
+    const driverIds = codes.map((c) => c.usedByDriverId).filter(Boolean) as string[];
+    const drivers = driverIds.length > 0
+      ? await this.prisma.driver.findMany({
+          where: { id: { in: driverIds } },
+          select: { id: true, name: true, phone: true },
+        })
+      : [];
+    const driverMap = new Map(drivers.map((d) => [d.id, d]));
+
+    const codesWithDriver = codes.map((c) => ({
+      ...c,
+      usedByDriver: c.usedByDriverId ? driverMap.get(c.usedByDriverId) || null : null,
+    }));
 
     const stats = await this.prisma.rechargeCode.aggregate({
       where: {
@@ -169,16 +199,26 @@ export class EmployeesService {
         usedCodes: usedCount,
         availableCodes: stats._count - usedCount,
       },
-      codes,
+      codes: codesWithDriver,
     };
   }
 
   // ─── Admin: All Employees Summary Report ───
-  async getAllEmployeesReport(period: 'daily' | 'weekly' | 'monthly') {
+  async getAllEmployeesReport(period: 'daily' | 'weekly' | 'monthly', governorateId?: string | null) {
     const dateRange = this.getDateRange(period);
+    const employeeWhere: any = { status: 'active' };
+    const codeWhere: any = {
+      createdByEmployeeId: { not: null },
+      createdAt: { gte: dateRange.from, lte: dateRange.to },
+    };
+
+    if (governorateId) {
+      employeeWhere.governorateId = governorateId;
+      codeWhere.createdByEmployee = { governorateId };
+    }
 
     const employees = await this.prisma.employee.findMany({
-      where: { status: 'active' },
+      where: employeeWhere,
       select: { id: true, name: true, phone: true },
     });
 
@@ -201,10 +241,7 @@ export class EmployeesService {
     );
 
     const overall = await this.prisma.rechargeCode.aggregate({
-      where: {
-        createdByEmployeeId: { not: null },
-        createdAt: { gte: dateRange.from, lte: dateRange.to },
-      },
+      where: codeWhere,
       _count: true,
       _sum: { value: true },
     });
@@ -326,5 +363,11 @@ export class EmployeesService {
       code += codeChars.charAt(Math.floor(Math.random() * codeChars.length));
     }
     return code;
+  }
+
+  private ensureGovernorateAccess(employeeGovernorateId?: string | null, adminGovernorateId?: string | null) {
+    if (adminGovernorateId && employeeGovernorateId !== adminGovernorateId) {
+      throw new NotFoundException('الموظف غير موجود');
+    }
   }
 }

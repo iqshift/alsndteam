@@ -36,6 +36,7 @@ export class RestaurantsService {
     billingMode?: string;
     subscriptionExpiresAt?: string | null;
     restaurantZoneId?: string | null;
+    governorateId?: string | null;  // يُكتشف تلقائياً أو يُمرر من الإدارة
   }) {
     const existing = await this.prisma.restaurant.findUnique({
       where: { phone: data.phone },
@@ -59,6 +60,7 @@ export class RestaurantsService {
             ? (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d; })()
             : null,
         restaurantZoneId: data.restaurantZoneId || null,
+        governorateId: data.governorateId || null,
       },
     });
 
@@ -92,6 +94,8 @@ export class RestaurantsService {
         billingMode: true,
         subscriptionExpiresAt: true,
         restaurantZoneId: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, supportPhone: true } },
         restaurantZone: { select: { id: true, name: true } },
         createdAt: true,
       },
@@ -100,25 +104,32 @@ export class RestaurantsService {
     return {
       ...restaurant,
       imageUrl: sanitizeImageUrl(restaurant.imageUrl),
+      supportPhone: restaurant.governorate?.supportPhone || null,
     };
   }
 
   // ─── Restaurant: Get Zones with Dynamic Pricing ───
   async getZones(restaurantId: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
-      select: { restaurantZoneId: true },
-    });
-
-    const usages = await this.prisma.restaurantZoneUsage.findMany({
-      where: { restaurantId },
-      orderBy: { usageCount: 'desc' },
-      include: {
-        zone: {
-          select: { id: true, name: true, deliveryPrice: true, driverDeduction: true, isActive: true, isGroup: true, parentId: true },
+    // ── الخطوة 1: جلب بيانات المطعم + سجل الاستخدام + إعدادات الأدمن بالتوازي (3 استعلامات في رحلة واحدة) ──
+    const [restaurant, usages, adminSettings] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { restaurantZoneId: true },
+      }),
+      this.prisma.restaurantZoneUsage.findMany({
+        where: { restaurantId },
+        orderBy: { usageCount: 'desc' },
+        include: {
+          zone: {
+            select: { id: true, name: true, deliveryPrice: true, driverDeduction: true, isActive: true, isGroup: true, parentId: true },
+          },
         },
-      },
-    });
+      }),
+      this.prisma.adminSettings.findUnique({ where: { id: 'default' } }),
+    ]);
+
+    const settings = (adminSettings?.settings as any) || {};
+    const defaultDriverDeduction = settings.driverDeduction ?? 500;
 
     let targetZoneId = restaurant?.restaurantZoneId;
     if (!targetZoneId) {
@@ -127,6 +138,11 @@ export class RestaurantsService {
       }) || await this.prisma.restaurantZone.findFirst();
       if (defaultRZone) {
         targetZoneId = defaultRZone.id;
+        // حفظ في الخلفية بدون انتظار لتسريع الاستجابة
+        this.prisma.restaurant.update({
+          where: { id: restaurantId },
+          data: { restaurantZoneId: defaultRZone.id },
+        }).catch(() => {});
       }
     }
 
@@ -134,9 +150,9 @@ export class RestaurantsService {
       return [];
     }
 
-    // للمطاعم المربوطة بمنطقة مطعم: نمرر حصرياً الأحياء المسعرة لتلك المنطقة + مجموعاتها الرئيسية
-    const dynamicPrices = await this.prisma.restaurantZonePrice.findMany({
-      where: { restaurantZoneId: targetZoneId },
+    // ── الخطوة 2: جلب الأسعار الديناميكية (الخاصة بالمطعم إن وُجدت، وإلا من القالب الرئيسي) ──
+    let dynamicPrices: any[] = await this.prisma.restaurantCustomZonePrice.findMany({
+      where: { restaurantId },
       include: {
         deliveryZone: {
           select: { id: true, name: true, isActive: true, isGroup: true, parentId: true },
@@ -144,9 +160,16 @@ export class RestaurantsService {
       },
     });
 
-    const adminSettings = await this.prisma.adminSettings.findUnique({ where: { id: 'default' } });
-    const settings = (adminSettings?.settings as any) || {};
-    const defaultDriverDeduction = settings.driverDeduction ?? 500;
+    if (dynamicPrices.length === 0) {
+      dynamicPrices = await this.prisma.restaurantZonePrice.findMany({
+        where: { restaurantZoneId: targetZoneId },
+        include: {
+          deliveryZone: {
+            select: { id: true, name: true, isActive: true, isGroup: true, parentId: true },
+          },
+        },
+      });
+    }
 
     const activePricedZoneMap = new Map<string, any>();
     const parentIdsToInclude = new Set<string>();
@@ -162,6 +185,7 @@ export class RestaurantsService {
           deliveryPrice: Number(p.deliveryPrice),
           driverDeduction,
           isDriverDeductionOverridden: isOverridden,
+          isFreeDelivery: p.isFreeDelivery ?? false,
           isGroup: p.deliveryZone.isGroup,
           parentId: p.deliveryZone.parentId,
         });
@@ -171,7 +195,7 @@ export class RestaurantsService {
       }
     });
 
-    // جلب المجموعات الرئيسية التابعة للأحياء المسعرة
+    // ── الخطوة 3: جلب المجموعات الرئيسية إذا وُجدت (استعلام واحد فقط عند الحاجة) ──
     if (parentIdsToInclude.size > 0) {
       const parentGroups = await this.prisma.zone.findMany({
         where: { id: { in: Array.from(parentIdsToInclude) }, isActive: true, isGroup: true },
@@ -202,8 +226,25 @@ export class RestaurantsService {
     return result;
   }
 
-  async findAll() {
+
+  // ─── Admin: Find All Restaurants (مع فلترة المحافظة للعزل الجغرافي) ───
+  async findAll(governorateId?: string | null) {
+    // 1. تحديث أي مطاعم قديمة مسجلة بدون محافظة لربطها تلقائياً بالمحافظة النشطة (مثل بغداد)
+    const defaultGov = await this.prisma.governorate.findFirst({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (defaultGov) {
+      await this.prisma.restaurant.updateMany({
+        where: { governorateId: null },
+        data: { governorateId: defaultGov.id },
+      });
+    }
+
+    const where: any = governorateId ? { governorateId } : {};
+
     const list = await this.prisma.restaurant.findMany({
+      where,
       select: {
         id: true,
         name: true,
@@ -217,6 +258,8 @@ export class RestaurantsService {
         restaurantZoneId: true,
         restaurantZone: { select: { id: true, name: true } },
         businessType: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
         createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
@@ -326,6 +369,75 @@ export class RestaurantsService {
     }
 
     return updatedRestaurant;
+  }
+
+  // ─── Activate Restaurant Plan (مع صورة العقد/الوصل الإثباتية وتواريخ ديناميكية) ───
+  async activatePlan(
+    restaurantId: string,
+    data: {
+      planType: 'subscription' | 'commission';
+      amount: number;
+      periodDays?: number;
+      startsAt?: string;
+      expiresAt?: string;
+      notes?: string;
+      proofUrl: string | null;
+      adminName?: string;
+    },
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+    });
+    if (!restaurant) {
+      throw new NotFoundException('المطعم غير موجود');
+    }
+
+    const startsAt = data.startsAt ? new Date(data.startsAt) : new Date();
+    let expiresAt: Date;
+    let periodDays = 0;
+
+    if (data.planType === 'subscription') {
+      if (data.expiresAt) {
+        expiresAt = new Date(data.expiresAt);
+        periodDays = Math.max(1, Math.round((expiresAt.getTime() - startsAt.getTime()) / (1000 * 60 * 60 * 24)));
+      } else {
+        periodDays = Number(data.periodDays) || 30;
+        expiresAt = new Date(startsAt.getTime() + periodDays * 24 * 60 * 60 * 1000);
+      }
+    } else {
+      // خطة العمولة لكل طلب ليس لها تاريخ انتهاء (دائمة)
+      expiresAt = new Date('2099-12-31T23:59:59Z');
+    }
+
+    // 1. تحديث وضع الفوترة وحالة المطعم إلى نشط active
+    const updated = await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        status: 'active',
+        billingMode: data.planType,
+        subscriptionExpiresAt: data.planType === 'subscription' ? expiresAt : null,
+      },
+    });
+
+    // 2. إنشاء سجل مالي إثباتي للاشتراك/الرسوم في جدول السجلات المالية
+    const subscription = await this.prisma.restaurantSubscription.create({
+      data: {
+        restaurantId,
+        planType: data.planType,
+        amount: Number(data.amount) || 0,
+        periodDays: periodDays,
+        startsAt: startsAt,
+        expiresAt: expiresAt,
+        proofUrl: data.proofUrl,
+        adminName: data.adminName || 'الأدمن',
+        notes: data.notes || (data.planType === 'subscription' ? 'تفعيل اشتراك شهري ثابت' : 'تفعيل خطة عمولة لكل طلب (دائم) + رسم تفعيل أولي'),
+      },
+    });
+
+    return {
+      restaurant: updated,
+      subscription,
+    };
   }
 
   async deleteRestaurant(id: string) {
@@ -504,5 +616,177 @@ export class RestaurantsService {
       where: { id: restaurantId },
       data: { lat, lng },
     });
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  أسعار التوصيل المخصصة للمطعم (Restaurant Custom Zone Prices)
+  // ═══════════════════════════════════════════════════════
+
+  /** تهيئة واستيراد أسعار المطعم من القالب الرئيسي لمنطقة انطلاقه إن لم تكن مجهزة بعد */
+  async initializeRestaurantCustomZonePrices(restaurantId: string) {
+    const existing = await this.prisma.restaurantCustomZonePrice.findMany({
+      where: { restaurantId },
+    });
+    if (existing.length > 0) return existing;
+
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { id: true, restaurantZoneId: true, governorateId: true },
+    });
+    if (!restaurant) throw new NotFoundException('المطعم غير موجود');
+
+    let zoneIdToUse = restaurant.restaurantZoneId;
+    if (!zoneIdToUse) {
+      const defaultRZone = await this.prisma.restaurantZone.findFirst({
+        orderBy: { createdAt: 'asc' },
+      });
+      if (defaultRZone) {
+        zoneIdToUse = defaultRZone.id;
+        await this.prisma.restaurant.update({
+          where: { id: restaurantId },
+          data: { restaurantZoneId: defaultRZone.id },
+        }).catch(() => {});
+      }
+    }
+
+    if (zoneIdToUse) {
+      const templatePrices = await this.prisma.restaurantZonePrice.findMany({
+        where: { restaurantZoneId: zoneIdToUse },
+      });
+      if (templatePrices.length > 0) {
+        const ops = templatePrices.map(tp => 
+          this.prisma.restaurantCustomZonePrice.upsert({
+            where: {
+              restaurantId_deliveryZoneId: {
+                restaurantId,
+                deliveryZoneId: tp.deliveryZoneId,
+              },
+            },
+            create: {
+              restaurantId,
+              deliveryZoneId: tp.deliveryZoneId,
+              deliveryPrice: tp.deliveryPrice,
+              driverDeduction: tp.driverDeduction,
+              isDriverDeductionOverridden: tp.isDriverDeductionOverridden,
+            },
+            update: {},
+          })
+        );
+        await this.prisma.$transaction(ops);
+        return this.prisma.restaurantCustomZonePrice.findMany({ where: { restaurantId } });
+      }
+    }
+
+    // fallback: جلب الأحياء العامة وتوليد أسعار من Zone.deliveryPrice
+    const adminSettings = await this.prisma.adminSettings.findUnique({ where: { id: 'default' } });
+    const settings = (adminSettings?.settings as any) || {};
+    const defaultDriverDeduction = settings.driverDeduction ?? 500;
+
+    const activeZones = await this.prisma.zone.findMany({
+      where: { isActive: true, isGroup: false },
+    });
+
+    const ops = activeZones.map(z => 
+      this.prisma.restaurantCustomZonePrice.upsert({
+        where: {
+          restaurantId_deliveryZoneId: {
+            restaurantId,
+            deliveryZoneId: z.id,
+          },
+        },
+        create: {
+          restaurantId,
+          deliveryZoneId: z.id,
+          deliveryPrice: z.deliveryPrice,
+          driverDeduction: defaultDriverDeduction,
+          isDriverDeductionOverridden: false,
+        },
+        update: {},
+      })
+    );
+    await this.prisma.$transaction(ops);
+    return this.prisma.restaurantCustomZonePrice.findMany({ where: { restaurantId } });
+  }
+
+  /** جلب أسعار التوصيل المخصصة للمطعم (مع التهيئة التلقائية) */
+  async getRestaurantCustomZonePrices(restaurantId: string) {
+    await this.initializeRestaurantCustomZonePrices(restaurantId);
+    const adminSettings = await this.prisma.adminSettings.findUnique({ where: { id: 'default' } });
+    const settings = (adminSettings?.settings as any) || {};
+    const defaultDriverDeduction = settings.driverDeduction ?? 500;
+
+    const prices = await this.prisma.restaurantCustomZonePrice.findMany({
+      where: { restaurantId },
+      include: {
+        deliveryZone: { select: { id: true, name: true, isGroup: true, parentId: true, isActive: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return prices.map(p => {
+      const isOverridden = p.isDriverDeductionOverridden ?? false;
+      return {
+        ...p,
+        driverDeduction: isOverridden ? Number(p.driverDeduction) : defaultDriverDeduction,
+        isDriverDeductionOverridden: isOverridden,
+        isFreeDelivery: p.isFreeDelivery ?? false,
+      };
+    });
+  }
+
+  /** تحديث/إنشاء سعر توصيل مخصص لمطعم وحي معين */
+  async upsertRestaurantCustomZonePrice(
+    restaurantId: string,
+    data: {
+      deliveryZoneId: string;
+      deliveryPrice: number;
+      driverDeduction: number;
+      isDriverDeductionOverridden?: boolean;
+      isFreeDelivery?: boolean;
+    },
+  ) {
+    const adminSettings = await this.prisma.adminSettings.findUnique({ where: { id: 'default' } });
+    const settings = (adminSettings?.settings as any) || {};
+    const defaultDriverDeduction = settings.driverDeduction ?? 500;
+
+    let isOverridden = data.isDriverDeductionOverridden;
+    if (isOverridden === undefined) {
+      isOverridden = Number(data.driverDeduction) !== Number(defaultDriverDeduction);
+    }
+
+    const updateData: any = {
+      deliveryPrice: data.deliveryPrice,
+      driverDeduction: data.driverDeduction,
+      isDriverDeductionOverridden: isOverridden,
+    };
+    if (data.isFreeDelivery !== undefined) {
+      updateData.isFreeDelivery = data.isFreeDelivery;
+    }
+
+    return this.prisma.restaurantCustomZonePrice.upsert({
+      where: {
+        restaurantId_deliveryZoneId: {
+          restaurantId,
+          deliveryZoneId: data.deliveryZoneId,
+        },
+      },
+      create: {
+        restaurantId,
+        deliveryZoneId: data.deliveryZoneId,
+        deliveryPrice: data.deliveryPrice,
+        driverDeduction: data.driverDeduction,
+        isDriverDeductionOverridden: isOverridden,
+        isFreeDelivery: data.isFreeDelivery ?? false,
+      },
+      update: updateData,
+    });
+  }
+
+  /** إعادة استيراد القالب الرئيسي للمطعم ومسح التخصيصات */
+  async resetCustomZonePricesFromTemplate(restaurantId: string) {
+    await this.prisma.restaurantCustomZonePrice.deleteMany({
+      where: { restaurantId },
+    });
+    return this.initializeRestaurantCustomZonePrices(restaurantId);
   }
 }

@@ -233,7 +233,7 @@ export default function RestaurantZonePricingPage() {
             <option value="">-- اختر منطقة الانطلاق --</option>
             {originZones.map(z => (
               <option key={z.id} value={z.id}>
-                {z.isGroup ? '📁 ' : '📍 '}{z.name}
+                {z.name}
               </option>
             ))}
           </select>
@@ -440,7 +440,7 @@ export default function RestaurantZonePricingPage() {
                   ))}
                 </select>
                 {availableToAdd.length === 0 && (
-                  <p style={{ color: '#10b981', fontSize: 12, marginTop: 6 }}>✅ تم تعريف أسعار لجميع الأحياء المتاحة</p>
+                  <p style={{ color: '#10b981', fontSize: 12, marginTop: 6 }}>تم تعريف أسعار لجميع الأحياء المتاحة</p>
                 )}
               </div>
 

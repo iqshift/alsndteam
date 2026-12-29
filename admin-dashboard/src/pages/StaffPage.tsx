@@ -8,7 +8,13 @@ const RESOURCES = [
   { id: 'restaurants', name: 'المطاعم' },
   { id: 'zones', name: 'المناطق' },
   { id: 'settings', name: 'الإعدادات' },
-  { id: 'support', name: 'الدعم' }
+  { id: 'support', name: 'الدعم' },
+  { id: 'wallet', name: 'المحفظة وكروت الشحن' },
+  { id: 'rechargeAgents', name: 'وكلاء الشحن' },
+  { id: 'reports', name: 'التقارير' },
+  { id: 'subscriptions', name: 'الاشتراكات' },
+  { id: 'audit', name: 'سجل التدقيق' },
+  { id: 'settlements', name: 'التسويات' }
 ];
 
 const DEFAULT_PERMISSIONS = {
@@ -17,7 +23,13 @@ const DEFAULT_PERMISSIONS = {
   restaurants: { read: false, create: false, update: false, delete: false },
   zones: { read: false, create: false, update: false, delete: false },
   settings: { read: false, create: false, update: false, delete: false },
-  support: { read: false, create: false, update: false, delete: false }
+  support: { read: false, create: false, update: false, delete: false },
+  wallet: { read: false, create: false, update: false, delete: false },
+  rechargeAgents: { read: false, create: false, update: false, delete: false },
+  reports: { read: false, create: false, update: false, delete: false },
+  subscriptions: { read: false, create: false, update: false, delete: false },
+  audit: { read: false, create: false, update: false, delete: false },
+  settlements: { read: false, create: false, update: false, delete: false }
 };
 
 export default function StaffPage() {
@@ -300,8 +312,8 @@ export default function StaffPage() {
                         <th style={{ padding: '12px 16px', textAlign: 'right' }}>القسم / المورد</th>
                         <th style={{ padding: 12 }}>رؤية واطلاع</th>
                         <th style={{ padding: 12 }}>إضافة (+)</th>
-                        <th style={{ padding: 12 }}>تعديل (✎)</th>
-                        <th style={{ padding: 12 }}>حذف (🗑)</th>
+                        <th style={{ padding: 12 }}>تعديل</th>
+                        <th style={{ padding: 12 }}>حذف</th>
                       </tr>
                     </thead>
                     <tbody>

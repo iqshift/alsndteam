@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveGovernorateManagerPermissions } from './governorate-manager-permissions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -47,7 +48,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (!admin) {
         throw new UnauthorizedException();
       }
-      return { id: userId, userType: 'admin', ...admin };
+      return {
+        id: userId,
+        userType: 'admin',
+        ...admin,
+        permissions: resolveGovernorateManagerPermissions(admin),
+      };
     }
 
     if (userType === 'employee') {

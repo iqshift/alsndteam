@@ -59,13 +59,18 @@ export class SupportService {
   }
 
   // ─── Admin: Get All Chats with Driver Info, Last Message & Unread Count ───
-  async getAdminChats() {
-    const driversWithMessages = await this.prisma.driver.findMany({
-      where: {
-        supportMessages: {
-          some: {},
-        },
+  async getAdminChats(governorateId?: string | null) {
+    const driverWhere: any = {
+      supportMessages: {
+        some: {},
       },
+    };
+    if (governorateId) {
+      driverWhere.governorateId = governorateId;
+    }
+
+    const driversWithMessages = await this.prisma.driver.findMany({
+      where: driverWhere,
       select: {
         id: true,
         name: true,

@@ -19,8 +19,23 @@ class PriceFormatter {
 
   /// Parses a formatted price string containing commas into a double
   static double parse(String formattedText) {
-    final cleanText = formattedText.replaceAll(',', '').trim();
+    final cleanText = formattedText
+        .replaceAll(RegExp(r'[^0-9٠-٩۰-۹]'), '')
+        .split('')
+        .map(_latinDigit)
+        .join();
     return double.tryParse(cleanText) ?? 0.0;
+  }
+
+  static String _latinDigit(String digit) {
+    final code = digit.codeUnitAt(0);
+    if (code >= 0x0660 && code <= 0x0669) {
+      return String.fromCharCode(code - 0x0660 + 0x30);
+    }
+    if (code >= 0x06F0 && code <= 0x06F9) {
+      return String.fromCharCode(code - 0x06F0 + 0x30);
+    }
+    return digit;
   }
 }
 
@@ -36,7 +51,18 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
       return newValue.copyWith(text: '');
     }
 
-    final String digitsOnly = newValue.text.replaceAll(RegExp(r'[^\d]'), '');
+    final selectionEnd = newValue.selection.baseOffset
+        .clamp(0, newValue.text.length)
+        .toInt();
+    final digitsBeforeCursor = newValue.text
+        .substring(0, selectionEnd)
+        .replaceAll(RegExp(r'[^0-9٠-٩۰-۹]'), '')
+        .length;
+    final String digitsOnly = newValue.text
+        .replaceAll(RegExp(r'[^0-9٠-٩۰-۹]'), '')
+        .split('')
+        .map(PriceFormatter._latinDigit)
+        .join();
     if (digitsOnly.isEmpty) {
       return newValue.copyWith(text: '');
     }
@@ -48,11 +74,12 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     final String formatted = _formatter.format(number);
 
-    int selectionIndex = formatted.length - (newValue.text.length - newValue.selection.baseOffset);
-    if (selectionIndex < 0) {
-      selectionIndex = 0;
-    } else if (selectionIndex > formatted.length) {
-      selectionIndex = formatted.length;
+    int selectionIndex = 0;
+    int seenDigits = 0;
+    while (selectionIndex < formatted.length &&
+        seenDigits < digitsBeforeCursor) {
+      if (formatted[selectionIndex] != ',') seenDigits++;
+      selectionIndex++;
     }
 
     return TextEditingValue(

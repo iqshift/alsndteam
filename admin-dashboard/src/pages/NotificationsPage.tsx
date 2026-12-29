@@ -1,11 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { driversAPI, restaurantsAPI, restaurantZonesAPI, settingsAPI, notificationsAPI } from '../services/api';
+import { driversAPI, restaurantsAPI, restaurantZonesAPI, settingsAPI, notificationsAPI, governoratesAPI } from '../services/api';
 import { getMediaUrl } from '../utils/formatters';
+import { useAuth } from '../hooks/useAuth';
 
 import { BellIcon, SearchIcon, SettingsIcon } from '../components/common/Icons';
 
 export default function NotificationsPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'admin' && (user?.isSuperAdmin || user?.governorateId === null);
+  const [governorates, setGovernorates] = useState<any[]>([]);
+  const [scopeMode, setScopeMode] = useState<'all' | 'selected'>('all');
+  const [governorateIds, setGovernorateIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (isSuperAdmin) governoratesAPI.getAll().then(res => setGovernorates(res.data || [])).catch(() => setErrorMsg('تعذر تحميل المحافظات'));
+  }, [isSuperAdmin]);
   const [activeTab, setActiveTab] = useState<'send' | 'templates'>('send');
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeTab === 'templates') {
+      setActiveTab('send');
+    }
+  }, [activeTab, isSuperAdmin]);
   
   // ─── Tab 1 States: Send ───
   const [title, setTitle] = useState('');
@@ -82,12 +97,18 @@ export default function NotificationsPage() {
       return;
     }
 
+    if (isSuperAdmin && scopeMode === 'selected' && governorateIds.length === 0) {
+      setErrorMsg('يرجى اختيار محافظة واحدة على الأقل');
+      return;
+    }
+
     setSending(true);
     setSuccessMsg('');
     setErrorMsg('');
 
     try {
       await notificationsAPI.send({
+        governorateIds: isSuperAdmin ? (scopeMode === 'all' ? [] : governorateIds) : undefined,
         target,
         title,
         body,
@@ -96,7 +117,7 @@ export default function NotificationsPage() {
         zoneId: target === 'zone_restaurants' ? selectedZoneId : undefined,
       });
 
-      setSuccessMsg('تم إرسال الإشعار بنجاح لجميع الجهات المستهدفة 📣');
+      setSuccessMsg('تم إرسال الإشعار بنجاح لجميع الجهات المستهدفة');
       setTitle('');
       setBody('');
       setImageUrl('');
@@ -124,7 +145,7 @@ export default function NotificationsPage() {
       const res = await notificationsAPI.uploadImage(formData);
       if (res.data?.url) {
         setImageUrl(res.data.url);
-        setSuccessMsg('تم رفع صورة الإشعار بنجاح 🖼️');
+        setSuccessMsg('تم رفع صورة الإشعار بنجاح');
       }
     } catch (err: any) {
       setErrorMsg('فشل رفع الصورة، يرجى المحاولة مرة أخرى.');
@@ -145,7 +166,7 @@ export default function NotificationsPage() {
         return acc;
       }, {} as any);
       await notificationsAPI.updateTemplates(updates);
-      setSuccessMsg('تم حفظ وتحديث قوالب الإشعارات التلقائية بنجاح ✅');
+      setSuccessMsg('تم حفظ وتحديث قوالب الإشعارات التلقائية بنجاح');
     } catch (err: any) {
       setErrorMsg('فشل حفظ القوالب، يرجى المحاولة لاحقاً.');
     } finally {
@@ -159,7 +180,7 @@ export default function NotificationsPage() {
       await notificationsAPI.resetTemplates(key);
       const res = await notificationsAPI.getTemplates();
       setTemplates(res.data || {});
-      setSuccessMsg('تم إعادة تعيين القالب للافتراضي بنجاح 🔄');
+      setSuccessMsg('تم إعادة تعيين القالب للافتراضي بنجاح');
     } catch (err) {
       setErrorMsg('فشل إعادة تعيين القالب.');
     }
@@ -177,15 +198,15 @@ export default function NotificationsPage() {
   };
 
   const templateLabels: Record<string, string> = {
-    newOrderBroadcast: '🚗 إرسال طلب جديد للسائقين (بث)',
-    orderAssigned: '✅ قبول الطلب وتعيين الكابتن (تنبيه المطعم)',
-    orderArrivedRestaurant: '📍 وصول الكابتن للمطعم (تنبيه المطعم)',
-    orderPickedUp: '🏃 استلام الكابتن للطلب وبدء التوصيل (تنبيه المطعم)',
-    orderDelivered: '🎉 تم توصيل الطلب بنجاح (تنبيه المطعم)',
-    orderCancelled: '❌ إلغاء الطلب (تنبيه المطعم)',
+    newOrderBroadcast: 'إرسال طلب جديد للسائقين (بث)',
+    orderAssigned: 'قبول الطلب وتعيين الكابتن (تنبيه المطعم)',
+    orderArrivedRestaurant: 'وصول الكابتن للمطعم (تنبيه المطعم)',
+    orderPickedUp: 'استلام الكابتن للطلب وبدء التوصيل (تنبيه المطعم)',
+    orderDelivered: 'تم توصيل الطلب بنجاح (تنبيه المطعم)',
+    orderCancelled: 'إلغاء الطلب (تنبيه المطعم)',
     noDriversAvailable: '⏳ عدم توفر كابتن للتوصيل (تنبيه المطعم)',
-    lowWalletBalance: '⚠️ رصيد المحفظة منخفض (تنبيه السائق)',
-    walletRecharged: '💰 تم شحن المحفظة بنجاح (تنبيه السائق)',
+    lowWalletBalance: 'رصيد المحفظة منخفض (تنبيه السائق)',
+    walletRecharged: 'تم شحن المحفظة بنجاح (تنبيه السائق)',
   };
 
   const renderLivePreview = (titleTpl: string, bodyTpl: string) => {
@@ -201,12 +222,13 @@ export default function NotificationsPage() {
   };
 
   // Filter items based on query
-  const filteredDrivers = drivers.filter(d => 
+  const withinScope = (item: any) => !isSuperAdmin || scopeMode === 'all' || governorateIds.includes(item.governorateId);
+  const filteredDrivers = drivers.filter(withinScope).filter(d => 
     d.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
     d.phone.includes(searchQuery)
   );
 
-  const filteredRestaurants = restaurants.filter(r => 
+  const filteredRestaurants = restaurants.filter(withinScope).filter(r => 
     r.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
     r.phone.includes(searchQuery)
   );
@@ -241,25 +263,27 @@ export default function NotificationsPage() {
           <BellIcon size={18} />
           <span>إرسال إشعار مباشر</span>
         </button>
-        <button
-          onClick={() => { setActiveTab('templates'); setSuccessMsg(''); setErrorMsg(''); }}
-          style={{
-            padding: '12px 20px',
-            fontSize: 14,
-            fontWeight: 'bold',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeTab === 'templates' ? '3px solid var(--primary)' : '3px solid transparent',
-            color: activeTab === 'templates' ? 'var(--primary)' : '#64748b',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <SettingsIcon size={18} />
-          <span>قوالب الإشعارات التلقائية</span>
-        </button>
+        {isSuperAdmin && (
+          <button
+            onClick={() => { setActiveTab('templates'); setSuccessMsg(''); setErrorMsg(''); }}
+            style={{
+              padding: '12px 20px',
+              fontSize: 14,
+              fontWeight: 'bold',
+              border: 'none',
+              background: 'none',
+              borderBottom: activeTab === 'templates' ? '3px solid var(--primary)' : '3px solid transparent',
+              color: activeTab === 'templates' ? 'var(--primary)' : '#64748b',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <SettingsIcon size={18} />
+            <span>قوالب الإشعارات التلقائية</span>
+          </button>
+        )}
       </div>
 
       {successMsg && (
@@ -276,6 +300,26 @@ export default function NotificationsPage() {
 
       {activeTab === 'send' ? (
         <form onSubmit={handleSendNotification} className="card" style={{ padding: 24, borderRadius: 16 }}>
+          <div style={{ marginBottom: 20 }}>
+            {isSuperAdmin ? <>
+              <label>نطاق إرسال الإشعار</label>
+              <select className="form-input" value={scopeMode} onChange={e => {
+                setScopeMode(e.target.value as 'all' | 'selected'); setSelectedIds([]); setSelectedZoneId('');
+              }}>
+                <option value="all">كل المحافظات</option>
+                <option value="selected">محافظات محددة</option>
+              </select>
+              {scopeMode === 'selected' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 12 }}>
+                {governorates.map(gov => <label key={gov.id}>
+                  <input type="checkbox" checked={governorateIds.includes(gov.id)} onChange={e => {
+                    setGovernorateIds(ids => e.target.checked ? [...ids, gov.id] : ids.filter(id => id !== gov.id));
+                    setSelectedIds([]); setSelectedZoneId('');
+                  }} /> {gov.name}
+                </label>)}
+              </div>}
+              <p>الإرسال يشمل الجمهور المختار ضمن هذا النطاق. اختيار حسابات أو منطقة يضيّق نطاق المستلمين.</p>
+            </> : <p>سيُرسل الإشعار إلى المستخدمين المستهدفين في محافظتك فقط.</p>}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
             <div>
               <label style={{ fontSize: 13, fontWeight: 'bold', color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>عنوان الإشعار</label>
@@ -319,7 +363,7 @@ export default function NotificationsPage() {
 
           <div style={{ marginBottom: 20 }}>
             <label style={{ fontSize: 13, fontWeight: 'bold', color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
-              🖼️ صورة الإشعار <span style={{ color: '#94a3b8', fontWeight: 'normal' }}>(اختياري)</span>
+              صورة الإشعار <span style={{ color: '#94a3b8', fontWeight: 'normal' }}>(اختياري)</span>
             </label>
             <div style={{ display: 'flex', gap: 15, alignItems: 'center' }}>
               <div style={{ position: 'relative' }}>
@@ -348,7 +392,7 @@ export default function NotificationsPage() {
                     transition: 'all 0.2s',
                   }}
                 >
-                  {uploadingImage ? '⏳ جاري الرفع...' : '📁 اختر صورة لرفعها'}
+                  {uploadingImage ? 'جاري الرفع...' : 'اختر صورة لرفعها'}
                 </label>
               </div>
 
@@ -373,7 +417,7 @@ export default function NotificationsPage() {
                       fontWeight: 'bold',
                     }}
                   >
-                    ❌ حذف الصورة
+                    حذف الصورة
                   </button>
                 </div>
               )}
@@ -391,7 +435,7 @@ export default function NotificationsPage() {
                 style={{ backgroundColor: 'white', color: 'var(--text-primary)' }}
               >
                 <option value="">-- اختر المنطقة --</option>
-                {zones.map(z => (
+                {zones.filter(withinScope).map(z => (
                   <option key={z.id} value={z.id}>{z.name}</option>
                 ))}
               </select>
@@ -525,10 +569,10 @@ export default function NotificationsPage() {
             disabled={sending}
             style={{ width: '100%', padding: '12px', fontSize: 14, fontWeight: 'bold', borderRadius: 8 }}
           >
-            {sending ? 'جاري بث الإشعارات...' : 'إرسال وبث التنبيه الآن 📣'}
+            {sending ? 'جاري بث الإشعارات...' : 'إرسال وبث التنبيه الآن'}
           </button>
         </form>
-      ) : (
+      ) : isSuperAdmin ? (
         <form onSubmit={handleSaveTemplates} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {loadingTemplates ? (
             <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>جاري تحميل القوالب التلقائية...</div>
@@ -575,7 +619,7 @@ export default function NotificationsPage() {
                             cursor: 'pointer',
                           }}
                         >
-                          🔄 استعادة الافتراضي
+                          استعادة الافتراضي
                         </button>
                       </div>
 
@@ -649,7 +693,7 @@ export default function NotificationsPage() {
                         {/* معاينة الهاتف الحية */}
                         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                           <div style={{ fontSize: 11, fontWeight: 'bold', color: '#94a3b8', marginBottom: 6 }}>
-                            📱 معاينة حية على الهاتف (مثال تجريبي):
+                            معاينة حية على الهاتف (مثال تجريبي):
                           </div>
                           <div
                             style={{
@@ -693,12 +737,12 @@ export default function NotificationsPage() {
                   cursor: 'pointer',
                 }}
               >
-                {savingTemplates ? 'جاري حفظ التغييرات...' : 'حفظ وتحديث القوالب التلقائية بنجاح ⚙️'}
+                {savingTemplates ? 'جاري حفظ التغييرات...' : 'حفظ وتحديث القوالب التلقائية بنجاح'}
               </button>
             </>
           )}
         </form>
-      )}
+      ) : null}
     </div>
   );
 }

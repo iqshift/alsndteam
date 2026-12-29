@@ -1,17 +1,32 @@
 import React, { useState, useEffect } from 'react';
 import { settingsAPI } from '../services/api';
 
-export default function TermsOfUsePage() {
-  const [content, setContent] = useState<string>('');
+interface TermsOfUsePageProps {
+  targetApp?: 'restaurant' | 'driver';
+}
+
+export default function TermsOfUsePage({ targetApp }: TermsOfUsePageProps) {
+  const [settingsData, setSettingsData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [platformName, setPlatformName] = useState<string>('منصة التوصيل');
+  const [platformName, setPlatformName] = useState<string>('منصة تيم السند للتوصيل');
+
+  // تحديد نوع التطبيق من الـ Props أولاً أو من الرابط مباشرة
+  const appType: 'restaurant' | 'driver' = targetApp || (() => {
+    const path = window.location.pathname.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+    const typeParam = searchParams.get('type');
+    if (path.endsWith('/driver') || path.includes('terms-driver') || typeParam === 'driver') {
+      return 'driver';
+    }
+    return 'restaurant';
+  })();
 
   useEffect(() => {
     settingsAPI.getPublic()
       .then(({ data }) => {
         if (data) {
-          setContent(data.termsOfUse || '');
-          setPlatformName(data.platformName || 'منصة التوصيل');
+          setSettingsData(data);
+          setPlatformName(data.platformName || 'منصة تيم السند للتوصيل');
           if (data.adminThemeColor) {
             document.documentElement.style.setProperty('--primary', data.adminThemeColor);
           }
@@ -20,6 +35,17 @@ export default function TermsOfUsePage() {
       .catch((err) => console.error('Failed to load settings', err))
       .finally(() => setLoading(false));
   }, []);
+
+  const content = appType === 'driver'
+    ? (settingsData?.driverTermsOfService || settingsData?.termsOfUse || '')
+    : (settingsData?.restaurantTermsOfService || settingsData?.termsOfUse || '');
+
+  const title = appType === 'driver'
+    ? 'شروط وأحكام الاستخدام — تطبيق الكباتن والسائقين'
+    : 'شروط وأحكام الاستخدام — تطبيق المطعم والشركاء';
+
+  const badgeColor = appType === 'driver' ? '#D81B60' : '#00A8A8';
+  const badgeLabel = appType === 'driver' ? 'تطبيق الكباتن والسائقين' : 'تطبيق المطعم والشركاء';
 
   return (
     <div style={{
@@ -32,7 +58,7 @@ export default function TermsOfUsePage() {
       color: '#1e293b'
     }}>
       <div style={{
-        maxWidth: 800,
+        maxWidth: 850,
         margin: '0 auto',
         background: 'white',
         borderRadius: 16,
@@ -44,22 +70,37 @@ export default function TermsOfUsePage() {
           textAlign: 'center',
           borderBottom: '2px solid #f1f5f9',
           paddingBottom: 24,
-          marginBottom: 32
+          marginBottom: 28
         }}>
-          <h1 style={{
-            fontSize: 24,
-            fontWeight: 800,
-            color: 'var(--primary, #5C73FF)',
-            margin: '0 0 8px 0'
+          <div style={{
+            display: 'inline-block',
+            padding: '6px 16px',
+            borderRadius: 20,
+            backgroundColor: badgeColor,
+            color: 'white',
+            fontWeight: 'bold',
+            fontSize: 12,
+            marginBottom: 12
           }}>
-            شروط وأحكام الاستخدام
+            {badgeLabel}
+          </div>
+
+          <h1 style={{
+            fontSize: 22,
+            fontWeight: 800,
+            color: '#0f172a',
+            margin: '4px 0 8px 0',
+            lineHeight: 1.4
+          }}>
+            {title}
           </h1>
+
           <p style={{
-            fontSize: 14,
+            fontSize: 13.5,
             color: '#64748b',
             margin: 0
           }}>
-            الشروط والأحكام الخاصة بـ {platformName}
+            الشروط والأحكام الرسمية المعتمدة لخدمات {platformName}
           </p>
         </div>
 

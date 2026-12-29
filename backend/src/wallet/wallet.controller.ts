@@ -1,4 +1,7 @@
-import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
+import { AdminScope } from '../common/decorators/admin-scope.decorator';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { Controller, Get, Post, Body, Req, UseGuards, ForbiddenException } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -28,27 +31,37 @@ export class WalletController {
   }
 
   @Post('admin/codes')
+  @UseGuards(SuperAdminGuard)
   @Roles('admin')
   generateCodes(
     @CurrentUser() user: any,
     @Body() body: { value: number; count: number },
   ) {
+    if (user.governorateId && !user.isSuperAdmin) {
+      throw new ForbiddenException('إنشاء الكروت المباشرة محصور بمدير النظام الرئيسي (Super Admin) فقط. يتم إنشاء البطاقات عبر الوكلاء المعتمدين.');
+    }
     return this.walletService.generateCodes(user.id, body);
   }
 
   @Get('admin/codes')
+  @Permissions({ resource: 'wallet', action: 'read' })
   @Roles('admin')
-  getAllCodes() {
-    return this.walletService.getAllCodes();
+  getAllCodes(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.walletService.getAllCodes(govId);
   }
 
   @Get('admin/drivers')
+  @Permissions({ resource: 'wallet', action: 'read' })
   @Roles('admin')
-  getDriverWallets() {
-    return this.walletService.getDriverWallets();
+  getDriverWallets(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.walletService.getDriverWallets(govId);
   }
 
   @Post('admin/reward')
+  @AdminScope({ model: 'driver', source: 'body', key: 'driverId' })
+  @Permissions({ resource: 'wallet', action: 'update' })
   @Roles('admin')
   rewardDriver(
     @CurrentUser() user: any,

@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 
 @WebSocketGateway({
@@ -19,14 +20,50 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server: Server;
   private readonly logger = new Logger(EventsGateway.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService) {}
 
   handleConnection(client: Socket) {
     this.logger.log(`Client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    if (client.data.adminOrdersExpiryTimer) clearTimeout(client.data.adminOrdersExpiryTimer);
     this.logger.log(`Client disconnected: ${client.id}`);
+  }
+
+  @SubscribeMessage('join_admin_orders')
+  async handleJoinAdminOrders(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { token?: string },
+  ) {
+    try {
+      if (client.data.adminOrdersExpiryTimer) clearTimeout(client.data.adminOrdersExpiryTimer);
+      if (client.data.adminOrdersRoom) await client.leave(client.data.adminOrdersRoom);
+      client.data.adminOrdersRoom = null;
+      if (typeof data?.token !== 'string') return { ok: false };
+      const payload = this.jwt.verify<{ sub: string; userType: string; exp: number }>(data.token);
+      if (payload.userType !== 'admin' || !payload.sub || !payload.exp) return { ok: false };
+
+      const admin = await this.prisma.admin.findUnique({ where: { id: payload.sub } });
+      if (!admin || (admin.role !== 'admin' && (admin.permissions as any)?.orders?.read !== true)) {
+        return { ok: false };
+      }
+      if (admin.role !== 'admin' && !admin.governorateId) return { ok: false };
+
+      const room = admin.governorateId ? `admin_orders:${admin.governorateId}` : 'admin_orders:all';
+      await client.join(room);
+      client.data.adminOrdersRoom = room;
+
+      const expiresInMs = Math.max(0, payload.exp * 1000 - Date.now());
+      client.data.adminOrdersExpiryTimer = setTimeout(() => {
+        client.leave(room);
+        client.data.adminOrdersRoom = null;
+        client.emit('admin_orders_auth_expired');
+      }, expiresInMs);
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
   }
 
   // ─── Join Order Room ───
@@ -103,13 +140,30 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { driverId: string; lat: number; lng: number },
   ) {
+    // جلب السائق الحالي للتحقق من governorateId
+    const currentDriver = await this.prisma.driver.findUnique({
+      where: { id: data.driverId },
+      select: { governorateId: true },
+    });
+
+    const updateData: any = {
+      lat: data.lat,
+      lng: data.lng,
+      locationUpdatedAt: new Date(),
+    };
+
+    // إذا لم يكن لدى السائق محافظة مُحددة، نحددها تلقائياً من الإحداثيات
+    if (!currentDriver?.governorateId) {
+      const governorate = await this.resolveGovernorateFromCoords(data.lat, data.lng);
+      if (governorate) {
+        updateData.governorateId = governorate.id;
+        this.logger.log(`Auto-assigned driver ${data.driverId} to governorate: ${governorate.name}`);
+      }
+    }
+
     await this.prisma.driver.update({
       where: { id: data.driverId },
-      data: {
-        lat: data.lat,
-        lng: data.lng,
-        locationUpdatedAt: new Date(),
-      },
+      data: updateData,
     });
 
     // Broadcast to admin dashboard
@@ -118,6 +172,34 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       lat: data.lat,
       lng: data.lng,
     });
+  }
+
+  // ─── Helper: تحديد المحافظة من الإحداثيات ───
+  private async resolveGovernorateFromCoords(lat: number, lng: number) {
+    // حدود تقريبية للمحافظات العراقية الرئيسية
+    const governorateBounds: { code: string; minLat: number; maxLat: number; minLng: number; maxLng: number }[] = [
+      { code: 'BG', minLat: 33.0, maxLat: 33.7, minLng: 44.0, maxLng: 44.7 }, // بغداد
+      { code: 'BS', minLat: 30.3, maxLat: 31.1, minLng: 46.8, maxLng: 47.9 }, // البصرة
+      { code: 'NJ', minLat: 31.8, maxLat: 32.3, minLng: 44.1, maxLng: 44.6 }, // النجف
+      { code: 'KR', minLat: 35.3, maxLat: 36.2, minLng: 43.8, maxLng: 44.6 }, // كركوك
+      { code: 'AR', minLat: 35.8, maxLat: 36.5, minLng: 43.8, maxLng: 44.5 }, // أربيل
+      { code: 'MO', minLat: 36.1, maxLat: 36.6, minLng: 42.8, maxLng: 43.5 }, // الموصل
+      { code: 'AN', minLat: 33.3, maxLat: 34.1, minLng: 43.0, maxLng: 44.0 }, // الأنبار
+      { code: 'DH', minLat: 36.5, maxLat: 37.4, minLng: 42.4, maxLng: 43.4 }, // دهوك
+    ];
+
+    // ابحث عن المحافظة بالحدود الجغرافية
+    const matched = governorateBounds.find(
+      (b) => lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng,
+    );
+
+    if (matched) {
+      const gov = await this.prisma.governorate.findFirst({ where: { code: matched.code } });
+      if (gov) return gov;
+    }
+
+    // إذا لم يُطابق أي حدود، ارجع أول محافظة متاحة (بغداد افتراضياً)
+    return await this.prisma.governorate.findFirst({ orderBy: { createdAt: 'asc' } });
   }
 
   // ─── Emit: All Drivers Locations (for admin) ───
@@ -139,6 +221,29 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(`driver:${driverId}`).emit('new_order', orderData);
   }
 
+  notifyAdminOrderCreated(governorateId: string | null) {
+    this.server.to('admin_orders:all').emit('admin_order_created');
+    if (governorateId) {
+      this.server.to(`admin_orders:${governorateId}`).emit('admin_order_created');
+    }
+  }
+
+  private async notifyAdminOrderChanged(orderId: string) {
+    try {
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { governorateId: true },
+      });
+      if (!order) return;
+      this.server.to('admin_orders:all').emit('admin_order_changed');
+      if (order.governorateId) {
+        this.server.to(`admin_orders:${order.governorateId}`).emit('admin_order_changed');
+      }
+    } catch (error: any) {
+      this.logger.warn(`Failed to notify admins about order ${orderId}: ${error.message}`);
+    }
+  }
+
   // ─── Emit: Order Accepted (notify all drivers in order room) ───
   notifyOrderAccepted(orderId: string, acceptedDriverId: string | null) {
     this.server.to(`order:${orderId}`).emit('order_accepted', {
@@ -148,6 +253,24 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     // Also notify all online drivers that the order is no longer available
     this.server.emit('order_no_longer_available', { orderId });
+    if (acceptedDriverId) void this.notifyAdminOrderChanged(orderId);
+  }
+
+  // Reuse the events already handled by the released driver and restaurant apps.
+  notifyOrderTransferred(orderId: string, previousDriverId: string, newDriverId: string, status: string) {
+    const update = { orderId, status, timestamp: new Date().toISOString() };
+    this.server.to(`driver:${previousDriverId}`).emit('order_status_update', update);
+    this.server.to(`driver:${newDriverId}`).emit('order_status_update', update);
+    this.server.to(`order:${orderId}`).emit('order_accepted', { orderId, driverId: newDriverId });
+    void this.notifyAdminOrderChanged(orderId);
+  }
+
+  notifyDriverAssigned(orderId: string, driverId: string, status: string) {
+    this.server.to(`driver:${driverId}`).emit('order_status_update', {
+      orderId,
+      status,
+      timestamp: new Date().toISOString(),
+    });
   }
 
   // ─── Emit: Order Status Update ───
@@ -157,6 +280,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       status,
       timestamp: new Date().toISOString(),
     });
+    void this.notifyAdminOrderChanged(orderId);
   }
 
   // ─── Emit: Restaurant Account Approved ───

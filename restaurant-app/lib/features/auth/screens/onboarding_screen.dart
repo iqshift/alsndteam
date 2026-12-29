@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
@@ -16,22 +17,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _currentPage = 0;
   List<dynamic> _screens = [
     {
-      'title': 'أهلاً بك في منصة السند',
-      'subtitle': 'أسرع شبكة توصيل فوري لربط مطعمك أو متجرك بأسطول من الكباتن المحترفين في بغداد.',
+      'title': 'أهلاً بك في منصة زون دليفري',
+      'subtitle':
+          'ركز على شغلك وخلي التوصيل علينا! أسرع شبكة توصيل فوري لربط مطعمك أو متجرك بأسطول من الكباتن المحترفين.',
       'imageUrl': '',
       'bgType': 'color',
       'bgColor': '#ffffff'
     },
     {
       'title': 'طلب كابتن بضغطة زر',
-      'subtitle': 'أدخل بيانات العميل، حدد منطقته وسعر التوصيل، وسيقوم أقرب كابتن متاح بتلبية طلبك فوراً.',
+      'subtitle':
+          'أدخل بيانات العميل، حدد منطقته وسعر التوصيل، وسيقوم أقرب كابتن متاح بتلبية طلبك فوراً.',
       'imageUrl': '',
       'bgType': 'color',
       'bgColor': '#ffffff'
     },
     {
       'title': 'محفظة ذكية وتتبع مباشر',
-      'subtitle': 'راقب رصيد محفظتك، واشحن حسابك عبر الأكواد، وتتبع مكان الكابتن على الخريطة في الوقت الفعلي.',
+      'subtitle':
+          'راقب رصيد محفظتك، واشحن حسابك عبر الأكواد، وتتبع مكان الكابتن على الخريطة في الوقت الفعلي.',
       'imageUrl': '',
       'bgType': 'color',
       'bgColor': '#ffffff'
@@ -51,8 +55,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       final data = await apiService.getPublicSettings();
       if (data['onboarding'] != null && data['onboarding'] is List) {
         final List<dynamic> allScreens = data['onboarding'];
-        final List<dynamic> activeScreens = allScreens.where((screen) => screen['enabled'] != false).toList();
-        
+        final List<dynamic> activeScreens =
+            allScreens.where((screen) => screen['enabled'] != false).toList();
+
+        if (!mounted) return;
         setState(() {
           _screens = activeScreens;
         });
@@ -62,13 +68,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           return;
         }
       }
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to fetch onboarding settings: $e');
       // استخدام البيانات الافتراضية في حال وجود أي خطأ بالاتصال
-    } finally {
-      setState(() {
-        _loading = false;
-      });
     }
+
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+    });
   }
 
   Future<void> _finishOnboarding() async {
@@ -112,11 +120,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final currentScreen = _screens[_currentPage];
     final currentBgType = currentScreen['bgType'] ?? 'color';
     final currentBgColor = _parseColor(currentScreen['bgColor']);
-    final bool currentIsDark = currentBgType == 'image' || currentBgColor.computeLuminance() < 0.5;
-    
-    final Color topControlColor = currentIsDark ? Colors.white.withOpacity(0.9) : const Color(0xFF64748B);
-    final Color activeDotColor = currentIsDark ? Colors.white : theme.primaryColor;
-    final Color inactiveDotColor = currentIsDark ? Colors.white.withOpacity(0.3) : const Color(0xFFE2E8F0);
+    final bool currentIsDark =
+        currentBgType == 'image' || currentBgColor.computeLuminance() < 0.5;
+
+    final Color topControlColor = currentIsDark
+        ? Colors.white.withValues(alpha: 0.9)
+        : const Color(0xFF64748B);
+    final Color activeDotColor =
+        currentIsDark ? Colors.white : theme.primaryColor;
+    final Color inactiveDotColor = currentIsDark
+        ? Colors.white.withValues(alpha: 0.3)
+        : const Color(0xFFE2E8F0);
 
     return Scaffold(
       body: Stack(
@@ -139,9 +153,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               final subtitle = screen['subtitle'] ?? '';
 
               final Color pageBgColor = _parseColor(bgColorHex);
-              final bool isDark = bgType == 'image' || pageBgColor.computeLuminance() < 0.5;
-              final Color titleColor = isDark ? Colors.white : const Color(0xFF1E293B);
-              final Color subtitleColor = isDark ? Colors.white.withOpacity(0.85) : const Color(0xFF64748B);
+              final bool isDark =
+                  bgType == 'image' || pageBgColor.computeLuminance() < 0.5;
+              final Color titleColor =
+                  isDark ? Colors.white : const Color(0xFF1E293B);
+              final Color subtitleColor = isDark
+                  ? Colors.white.withValues(alpha: 0.85)
+                  : const Color(0xFF64748B);
 
               return Container(
                 decoration: bgType == 'image' && imageUrl.isNotEmpty
@@ -166,95 +184,123 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              Colors.black.withOpacity(0.3),
-                              Colors.black.withOpacity(0.5),
-                              Colors.black.withOpacity(0.8),
+                              Colors.black.withValues(alpha: 0.3),
+                              Colors.black.withValues(alpha: 0.5),
+                              Colors.black.withValues(alpha: 0.8),
                             ],
                           ),
                         ),
                       ),
-                    
+
                     // محتويات الصفحة الترحيبية
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // صورة أو أيقونة توضيحية (تظهر فقط إذا لم تكن الخلفية صورة كاملة)
-                          if (bgType != 'image') ...[
-                            Container(
-                              height: 240,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: isDark ? Colors.white.withOpacity(0.1) : theme.primaryColor.withOpacity(0.05),
-                                borderRadius: BorderRadius.circular(30),
-                              ),
-                              child: Center(
-                                child: imageUrl.isNotEmpty
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Image.network(
-                                          imageUrl.startsWith('/')
-                                              ? 'https://teamsanad.com$imageUrl'
-                                              : imageUrl,
-                                          height: 180,
-                                          width: 180,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, __, ___) => Icon(
-                                            index == 0
-                                                ? Icons.rocket_launch_rounded
-                                                : index == 1
-                                                    ? Icons.near_me_rounded
-                                                    : Icons.account_balance_wallet_rounded,
-                                            size: 100,
-                                            color: isDark ? Colors.white : theme.primaryColor,
+                    LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 32, vertical: 80),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      // صورة أو أيقونة توضيحية (تظهر فقط إذا لم تكن الخلفية صورة كاملة)
+                                      if (bgType != 'image') ...[
+                                        Container(
+                                          height: 240,
+                                          width: double.infinity,
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? Colors.white
+                                                    .withValues(alpha: 0.1)
+                                                : theme.primaryColor
+                                                    .withValues(alpha: 0.05),
+                                            borderRadius:
+                                                BorderRadius.circular(30),
+                                          ),
+                                          child: Center(
+                                            child: imageUrl.isNotEmpty
+                                                ? ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            20),
+                                                    child: Image.network(
+                                                      imageUrl.startsWith('/')
+                                                          ? 'https://teamsanad.com$imageUrl'
+                                                          : imageUrl,
+                                                      height: 180,
+                                                      width: 180,
+                                                      fit: BoxFit.contain,
+                                                      errorBuilder:
+                                                          (_, __, ___) => Icon(
+                                                        index == 0
+                                                            ? Icons
+                                                                .rocket_launch_rounded
+                                                            : index == 1
+                                                                ? Icons
+                                                                    .near_me_rounded
+                                                                : Icons
+                                                                    .account_balance_wallet_rounded,
+                                                        size: 100,
+                                                        color: isDark
+                                                            ? Colors.white
+                                                            : theme
+                                                                .primaryColor,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : Icon(
+                                                    index == 0
+                                                        ? Icons
+                                                            .rocket_launch_rounded
+                                                        : index == 1
+                                                            ? Icons
+                                                                .near_me_rounded
+                                                            : Icons
+                                                                .account_balance_wallet_rounded,
+                                                    size: 100,
+                                                    color: isDark
+                                                        ? Colors.white
+                                                        : theme.primaryColor,
+                                                  ),
                                           ),
                                         ),
-                                      )
-                                    : Icon(
-                                        index == 0
-                                            ? Icons.rocket_launch_rounded
-                                            : index == 1
-                                                ? Icons.near_me_rounded
-                                                : Icons.account_balance_wallet_rounded,
-                                        size: 100,
-                                        color: isDark ? Colors.white : theme.primaryColor,
+                                        const SizedBox(height: 40),
+                                      ] else ...[
+                                        // في حال كانت صورة خلفية نترك مساحة فارغة علوية
+                                        const SizedBox(height: 120),
+                                      ],
+
+                                      // Title
+                                      Text(
+                                        title,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.w900,
+                                          color: titleColor,
+                                        ),
                                       ),
+                                      const SizedBox(height: 16),
+
+                                      // Subtitle
+                                      Text(
+                                        subtitle,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 15,
+                                          color: subtitleColor,
+                                          height: 1.6,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 40),
-                          ] else ...[
-                            // في حال كانت صورة خلفية نترك مساحة فارغة علوية
-                            const SizedBox(height: 120),
-                          ],
-
-                          // Title
-                          Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              color: titleColor,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Subtitle
-                          Text(
-                            subtitle,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 15,
-                              color: subtitleColor,
-                              height: 1.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                            )),
                   ],
                 ),
               );
@@ -299,7 +345,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         height: 8,
                         width: _currentPage == index ? 24 : 8,
                         decoration: BoxDecoration(
-                          color: _currentPage == index ? activeDotColor : inactiveDotColor,
+                          color: _currentPage == index
+                              ? activeDotColor
+                              : inactiveDotColor,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
@@ -319,15 +367,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: currentIsDark ? Colors.white : theme.primaryColor,
-                      foregroundColor: currentIsDark ? theme.primaryColor : Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      backgroundColor:
+                          currentIsDark ? Colors.white : theme.primaryColor,
+                      foregroundColor:
+                          currentIsDark ? theme.primaryColor : Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     child: Text(
-                      _currentPage == _screens.length - 1 ? 'ابدأ الآن' : 'التالي',
+                      _currentPage == _screens.length - 1
+                          ? 'ابدأ الآن'
+                          : 'التالي',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.bold,

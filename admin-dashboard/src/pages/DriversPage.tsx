@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { driversAPI, walletAPI, BACKEND_BASE_URL } from '../services/api';
-import { TruckIcon, CheckCircleIcon, RadioIcon, ActivityIcon, WalletIcon, UserIcon, EditIcon, CameraIcon } from '../components/common/Icons';
+import { TruckIcon, CheckCircleIcon, RadioIcon, ActivityIcon, WalletIcon, UserIcon, EditIcon, CameraIcon, TrashIcon } from '../components/common/Icons';
 import { formatInputPrice, parseInputPrice, formatPrice, formatCurrency } from '../utils/formatters';
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
@@ -19,9 +20,11 @@ const GiftIcon = () => (
 const socket = io(BACKEND_BASE_URL);
 
 export default function DriversPage() {
+  const navigate = useNavigate();
   const { searchQuery } = useSearch();
   const { user } = useAuth();
   const canUpdate = user?.role === 'admin' || user?.permissions?.drivers?.update === true;
+  const canReward = user?.role === 'admin' || user?.permissions?.wallet?.update === true;
 
   const [drivers, setDrivers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,11 +39,29 @@ export default function DriversPage() {
   const [driverDetailsData, setDriverDetailsData] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState<boolean>(false);
 
-  // ─── Driver Edit & Photo Upload State ───
+  // ─── Driver Edit, Delete & Photo Upload State ───
   const [editingDriver, setEditingDriver] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({ name: '', phone: '', password: '' });
   const [submittingEdit, setSubmittingEdit] = useState<boolean>(false);
   const [uploadingDriverId, setUploadingDriverId] = useState<string | null>(null);
+
+  // ─── Driver Delete State ───
+  const [deletingDriver, setDeletingDriver] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  const handleDeleteDriver = async () => {
+    if (!deletingDriver) return;
+    setIsDeleting(true);
+    try {
+      await driversAPI.delete(deletingDriver.id);
+      setDrivers(prev => prev.filter(d => d.id !== deletingDriver.id));
+      setDeletingDriver(null);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'حدث خطأ أثناء حذف السائق');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const loadDriverDetails = async (id: string) => {
     setLoadingDetails(true);
@@ -54,6 +75,8 @@ export default function DriversPage() {
       setLoadingDetails(false);
     }
   };
+
+  const { activeGovernorateId } = useAuth();
 
   useEffect(() => {
     loadDrivers();
@@ -70,7 +93,7 @@ export default function DriversPage() {
     return () => {
       socket.off('driver_availability_changed');
     };
-  }, []);
+  }, [activeGovernorateId]);
 
   const loadDrivers = async () => {
     try {
@@ -96,7 +119,7 @@ export default function DriversPage() {
       if (viewingDriverDetailsId === driverId) {
         await loadDriverDetails(driverId);
       }
-      alert('تم تحديث صورة السائق بنجاح 📸');
+      alert('تم تحديث صورة السائق بنجاح');
     } catch (err: any) {
       alert(err.response?.data?.message || 'فشل تحميل الصورة');
     } finally {
@@ -114,7 +137,7 @@ export default function DriversPage() {
         await loadDriverDetails(editingDriver.id);
       }
       setEditingDriver(null);
-      alert('تم تحديث بيانات السائق بنجاح ✨');
+      alert('تم تحديث بيانات السائق بنجاح');
     } catch (err: any) {
       alert(err.response?.data?.message || 'فشل تحديث البيانات');
     } finally {
@@ -129,7 +152,7 @@ export default function DriversPage() {
       const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rewardAmount), rewardMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
-      alert('تمت إضافة المكافأة إلى محفظة السائق وإرسال الإشعار بنجاح! 🎉');
+      alert('تمت إضافة المكافأة إلى محفظة السائق وإرسال الإشعار بنجاح!');
     } catch (err: any) {
       alert(err.response?.data?.message || 'فشل إضافة المكافأة');
     } finally {
@@ -148,7 +171,7 @@ export default function DriversPage() {
       const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rechargeAmount), defaultMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
-      alert('تم شحن محفظة السائق بنجاح! 🎉');
+      alert('تم شحن محفظة السائق بنجاح!');
     } catch (err: any) {
       alert(err.response?.data?.message || 'فشل شحن المحفظة');
     } finally {
@@ -341,7 +364,7 @@ export default function DriversPage() {
           <div className="card">
             <h3 style={{ marginTop: 0, borderBottom: '1px solid #f1f5f9', paddingBottom: 12 }}>إدارة رصيد المحفظة</h3>
             
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {canReward && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة المكافأة (د.ع)</label>
                 <input
@@ -404,9 +427,9 @@ export default function DriversPage() {
               >
                 {submittingReward ? 'جاري منح المكافأة...' : `منح مكافأة ${rewardAmount ? `بقيمة ${rewardAmount} د.ع` : ''}`}
               </button>
-            </div>
+            </div>}
 
-            <div style={{ marginTop: 24 }}>
+            <div style={{ marginTop: canReward ? 24 : 0 }}>
               <h4 style={{ margin: '0 0 12px 0' }}>معلومات السائق الفنية</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
                 <div><strong>الهاتف:</strong> <span style={{ direction: 'ltr', display: 'inline-block' }}>{driver.phone}</span></div>
@@ -495,7 +518,7 @@ export default function DriversPage() {
     <div>
       <div className="page-header">
         <h1>السائقون</h1>
-        <button className="btn btn-ghost btn-sm" onClick={loadDrivers}>🔄 تحديث</button>
+        <button className="btn btn-ghost btn-sm" onClick={loadDrivers}>تحديث</button>
       </div>
 
       <div className="stats-grid">
@@ -556,12 +579,7 @@ export default function DriversPage() {
                   key={driver.id} 
                   style={{ cursor: 'pointer', transition: 'background-color 0.2s' }}
                   onClick={() => {
-                    setViewingDriverDetailsId(driver.id);
-                    loadDriverDetails(driver.id);
-                    setRewardAmount('');
-                    setRewardMessage('مبروك لقد حصلت على مكافئه');
-                    setActionTab('reward');
-                    setRechargeAmount('');
+                    navigate(`/drivers/${driver.id}`);
                   }}
                   onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
                   onMouseLeave={(e) => e.currentTarget.style.backgroundColor = ''}
@@ -676,6 +694,25 @@ export default function DriversPage() {
                             }}
                           >
                             {driver.status === 'active' ? 'إيقاف' : 'تفعيل'}
+                          </button>
+                          <button
+                            className="btn btn-sm"
+                            style={{
+                              backgroundColor: '#fef2f2',
+                              color: '#ef4444',
+                              border: '1px solid #fecaca',
+                              fontWeight: 'bold',
+                              borderRadius: 6,
+                              padding: '4px 10px',
+                              fontSize: 12,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4
+                            }}
+                            onClick={() => setDeletingDriver(driver)}
+                          >
+                            <TrashIcon size={14} />
+                            <span>حذف</span>
                           </button>
                         </>
                       )}
@@ -815,6 +852,69 @@ export default function DriversPage() {
                   إلغاء
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Driver Delete Modal */}
+      {deletingDriver && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 9999, padding: 16
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: 16,
+            width: '100%',
+            maxWidth: 440,
+            padding: 24,
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+            direction: 'rtl'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, color: '#ef4444' }}>
+              <div style={{
+                width: 44, height: 44, borderRadius: '50%',
+                backgroundColor: '#fef2f2', border: '1px solid #fecaca',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+              }}>
+                <TrashIcon size={24} />
+              </div>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>حذف حساب السائق</h3>
+            </div>
+            <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, margin: '0 0 20px 0' }}>
+              هل أنت تأكد من رغبتك في حذف حساب السائق <strong style={{ color: '#0f172a' }}>"{deletingDriver.name}"</strong> نهائياً من المنصة؟
+              <br />
+              <span style={{ color: '#ef4444', fontSize: 12, marginTop: 8, display: 'block', fontWeight: 600 }}>
+                سيتم مسح حساب السائق نهائياً وإزالة جميع الرسائل وإرشادات المحفظة وإلغاء ارتباطه بالطلبات السابقة.
+              </span>
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setDeletingDriver(null)}
+                disabled={isDeleting}
+                style={{ padding: '8px 16px', borderRadius: 10 }}
+              >
+                إلغاء
+              </button>
+              <button
+                className="btn"
+                style={{
+                  backgroundColor: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 'bold',
+                  padding: '8px 18px',
+                  borderRadius: 10
+                }}
+                onClick={handleDeleteDriver}
+                disabled={isDeleting}
+              >
+                {isDeleting ? 'جاري الحذف...' : 'حذف الحساب نهائياً'}
+              </button>
             </div>
           </div>
         </div>

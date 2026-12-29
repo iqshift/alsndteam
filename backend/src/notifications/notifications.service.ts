@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
 import { initializeApp, cert, getApps, App } from 'firebase-admin/app';
@@ -193,31 +193,60 @@ export class NotificationsService implements OnModuleInit {
     }
 
     try {
+      const isNewOrderNotification = data?.type === 'new_order';
+      const notificationData: Record<string, string> = {
+        ...(data ?? {}),
+        title,
+        body,
+      };
+      const androidChannelId = isNewOrderNotification
+        ? 'driver_new_order_alarm_channel'
+        : 'alsnd_channel';
+      const androidSound = isNewOrderNotification ? 'new_order_alarm' : 'default';
+
       await getMessaging(this.firebaseApp!).send({
         token,
-        notification: {
-          title,
-          body,
-          ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {}),
-        },
+        ...(!isNewOrderNotification
+          ? {
+              notification: {
+                title,
+                body,
+                ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {}),
+              },
+            }
+          : {}),
         android: {
           priority: 'high',
-          notification: {
-            sound: 'default',
-            priority: 'high',
-            channelId: 'alsnd_channel',
-            ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {}),
-          },
+          ttl: isNewOrderNotification ? 30000 : 0,
+          ...(!isNewOrderNotification
+            ? {
+                notification: {
+                  sound: androidSound,
+                  priority: 'max',    // ← رُقِّيَت من high إلى max لاختراق Doze Mode وشاشة القفل
+                  channelId: androidChannelId,
+                  visibility: 'public', // ← يظهر الإشعار كاملاً على شاشة القفل دون النقر
+                  ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {}),
+                },
+              }
+            : {}),
         },
         apns: {
+          headers: {
+            'apns-priority': '10', // ← أعلى أولوية في iOS
+          },
           payload: {
-            aps: { sound: 'default', badge: 1 },
+            aps: {
+              ...(isNewOrderNotification ? { alert: { title, body } } : {}),
+              sound: 'default',
+              badge: 1,
+              'content-available': 1,
+            },
           },
           fcmOptions: {
             ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {}),
           },
         },
-        data: data ?? {},
+        data: notificationData,
       });
       return true;
     } catch (err) {
@@ -251,7 +280,14 @@ export class NotificationsService implements OnModuleInit {
   }
 
   // ─── إشعار تلقائي: طلب جديد للسائق (Broadcast) ─────────────────
-  async notifyDriverNewOrder(driverId: string, orderNumber: number, address: string, price: number) {
+  async notifyDriverNewOrder(
+    driverId: string,
+    orderNumber: number,
+    address: string,
+    price: number,
+    orderId?: string,
+    decisionDuration = 30,
+  ) {
     const driver = await this.prisma.driver.findUnique({
       where: { id: driverId },
       select: { fcmToken: true },
@@ -261,7 +297,10 @@ export class NotificationsService implements OnModuleInit {
     const tpl = await this.renderTemplate('newOrderBroadcast', { orderNumber, address, price });
     await this.sendToToken(driver.fcmToken, tpl.title, tpl.body, undefined, {
       type: 'new_order',
+      ...(orderId ? { orderId } : {}),
       orderNumber: String(orderNumber),
+      deliveryPrice: String(price),
+      decisionDuration: String(decisionDuration),
     });
     this.logger.log(`Sent new order notification to driver ${driverId}`);
   }
@@ -402,7 +441,19 @@ export class NotificationsService implements OnModuleInit {
   }
 
   // ─── إشعار مخصص جماعي من لوحة التحكم ─────────────────────────────────
+  async unregisterToken(userId: string, userType: 'restaurant' | 'driver', token: string) {
+    const where = { id: userId, fcmToken: token };
+    if (userType === 'restaurant') {
+      await this.prisma.restaurant.updateMany({ where, data: { fcmToken: null } });
+    } else {
+      await this.prisma.driver.updateMany({ where, data: { fcmToken: null } });
+    }
+    return { success: true };
+  }
+
   async registerToken(userId: string, userType: 'restaurant' | 'driver', token: string) {
+    await this.prisma.restaurant.updateMany({ where: { fcmToken: token }, data: { fcmToken: null } });
+    await this.prisma.driver.updateMany({ where: { fcmToken: token }, data: { fcmToken: null } });
     if (userType === 'restaurant') {
       await this.prisma.restaurant.update({
         where: { id: userId },
@@ -426,63 +477,55 @@ export class NotificationsService implements OnModuleInit {
     title: string;
     body: string;
     imageUrl?: string;
-  }) {
+  }, governorateId: string | string[] | null = null) {
     const { target, ids, zoneId, title, body, imageUrl } = payload;
     this.logger.log(`Sending custom notification: target=${target}, title=${title}`);
 
-    // 1. WebSocket broadcast
-    if (target === 'drivers') {
-      if (ids && ids.length > 0) {
-        for (const driverId of ids) {
-          this.eventsGateway.notifyCustomNotification(`driver:${driverId}`, { title, body });
-        }
-      } else {
-        this.eventsGateway.notifyCustomNotification('drivers_global', { title, body });
+    if (!['drivers', 'restaurants', 'zone_restaurants'].includes(target) ||
+        (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id)))) {
+      throw new BadRequestException('الجهة المستهدفة غير صالحة');
+    }
+    if (Array.isArray(governorateId)) {
+      if (governorateId.some(id => typeof id !== 'string' || !id.trim())) {
+        throw new BadRequestException('المحافظات المحددة غير صالحة');
       }
-    } else if (target === 'restaurants') {
-      if (ids && ids.length > 0) {
-        for (const restaurantId of ids) {
-          this.eventsGateway.notifyCustomNotification(`restaurant:${restaurantId}`, { title, body });
-        }
-      } else {
-        this.eventsGateway.notifyCustomNotification('restaurants_global', { title, body });
+      governorateId = [...new Set(governorateId)];
+      if (governorateId.length) {
+        const count = await this.prisma.governorate.count({ where: { id: { in: governorateId } } });
+        if (count !== governorateId.length) throw new NotFoundException('بعض المحافظات غير موجودة');
       }
-    } else if (target === 'zone_restaurants' && zoneId) {
-      const restaurants = await this.prisma.restaurant.findMany({
-        where: { restaurantZoneId: zoneId },
-        select: { id: true },
-      });
-      for (const r of restaurants) {
-        this.eventsGateway.notifyCustomNotification(`restaurant:${r.id}`, { title, body });
-      }
+    } else if (governorateId !== null && typeof governorateId !== 'string') {
+      throw new BadRequestException('المحافظات المحددة غير صالحة');
+    }
+    const scope = Array.isArray(governorateId)
+      ? (governorateId.length ? { governorateId: { in: governorateId } } : {})
+      : governorateId ? { governorateId } : {};
+    if (target === 'zone_restaurants') {
+      if (typeof zoneId !== 'string' || !zoneId) throw new BadRequestException('منطقة المطعم مطلوبة');
+      const zone = await this.prisma.restaurantZone.findFirst({ where: { id: zoneId, ...scope }, select: { id: true } });
+      if (!zone) throw new NotFoundException('المنطقة غير موجودة ضمن نطاق صلاحياتك');
+    }
+    const selection = target === 'zone_restaurants'
+      ? { restaurantZoneId: zoneId, ...scope }
+      : { ...(ids?.length ? { id: { in: ids } } : {}), ...scope };
+    const recipients = target === 'drivers'
+      ? await this.prisma.driver.findMany({ where: selection, select: { id: true, fcmToken: true } })
+      : await this.prisma.restaurant.findMany({ where: selection, select: { id: true, fcmToken: true } });
+    if (target !== 'zone_restaurants' && ids?.length && recipients.length !== new Set(ids).size) {
+      throw new NotFoundException('بعض الحسابات غير موجودة ضمن نطاق صلاحياتك');
     }
 
-    // 2. Firebase Push
+    // Send to account rooms selected within the admin's scope.
+    // Event name and payload remain compatible with the published mobile apps.
+    const roomType = target === 'drivers' ? 'driver' : 'restaurant';
+    for (const recipient of recipients) {
+      this.eventsGateway.notifyCustomNotification(`${roomType}:${recipient.id}`, { title, body });
+    }
+
+    // 2. Firebase Push uses exactly the same scoped recipient list.
     if (this.firebaseInitialized) {
-      let tokens: string[] = [];
-
       try {
-        if (target === 'drivers') {
-          const drivers = await this.prisma.driver.findMany({
-            where: { id: ids && ids.length > 0 ? { in: ids } : undefined, fcmToken: { not: null } },
-            select: { fcmToken: true },
-          });
-          tokens = drivers.map(d => d.fcmToken!).filter(t => t && t.trim() !== '');
-        } else if (target === 'restaurants') {
-          const restaurants = await this.prisma.restaurant.findMany({
-            where: { id: ids && ids.length > 0 ? { in: ids } : undefined, fcmToken: { not: null } },
-            select: { fcmToken: true },
-          });
-          tokens = restaurants.map(r => r.fcmToken!).filter(t => t && t.trim() !== '');
-        } else if (target === 'zone_restaurants' && zoneId) {
-          const restaurants = await this.prisma.restaurant.findMany({
-            where: { restaurantZoneId: zoneId, fcmToken: { not: null } },
-            select: { fcmToken: true },
-          });
-          tokens = restaurants.map(r => r.fcmToken!).filter(t => t && t.trim() !== '');
-        }
-
-        tokens = [...new Set(tokens)];
+        const tokens = [...new Set(recipients.map(r => r.fcmToken).filter((token): token is string => !!token?.trim()))];
 
         // تحويل المسار النسبي لرابط مطلق ليعمل الإشعار بالصورة على الهاتف
         let formattedImageUrl = imageUrl;
@@ -493,8 +536,10 @@ export class NotificationsService implements OnModuleInit {
 
         if (tokens.length > 0) {
           this.logger.log(`Sending Firebase multicast to ${tokens.length} tokens. Image: ${formattedImageUrl}`);
+          for (let offset = 0; offset < tokens.length; offset += 500) {
+          const batch = tokens.slice(offset, offset + 500);
           const response = await getMessaging(this.firebaseApp!).sendEachForMulticast({
-            tokens,
+            tokens: batch,
             notification: {
               title,
               body,
@@ -520,13 +565,14 @@ export class NotificationsService implements OnModuleInit {
             response.responses.forEach((resp, idx) => {
               if (!resp.success) {
                 const errMsg = resp.error?.message || '';
-                this.logger.error(`Token failed: ${tokens[idx].slice(0, 25)}... - Error: ${errMsg}`);
+                this.logger.error(`Token failed: ${batch[idx].slice(0, 25)}... - Error: ${errMsg}`);
                 if (errMsg.includes('NotRegistered') || errMsg.includes('UNREGISTERED') || errMsg.includes('registration-token-not-registered')) {
-                  cleanupPromises.push(this.clearInvalidToken(tokens[idx]));
+                  cleanupPromises.push(this.clearInvalidToken(batch[idx]));
                 }
               }
             });
             if (cleanupPromises.length > 0) await Promise.all(cleanupPromises);
+          }
           }
 
         } else {

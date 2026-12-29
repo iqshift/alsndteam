@@ -1,3 +1,4 @@
+import { isSuperAdmin, SuperAdminGuard } from '../common/guards/super-admin.guard';
 import {
   Controller,
   Get,
@@ -6,33 +7,31 @@ import {
   Param,
   Post,
   UseInterceptors,
+  UseGuards,
   UploadedFile,
   Res,
   Delete,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { Response } from 'express';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { existsSync } from 'fs';
 import { AppVersionService } from './app-version.service';
 import { Public } from '../common/decorators/public.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 
 @Controller('app-version')
 export class AppVersionController {
   constructor(private readonly service: AppVersionService) {}
 
-  // ─── Public: يُستدعى من التطبيق عند الفتح (بدون JWT) ───
-  @Public()
-  @Get(':appType')
-  getVersion(@Param('appType') appType: string) {
-    return this.service.getVersion(appType);
-  }
-
   // ─── Public: تحميل APK مباشرة ───
   @Public()
   @Get('download/:appType')
   downloadApk(@Param('appType') appType: string, @Res() res: Response) {
+    this.ensureSafeAppType(appType);
     const filename = appType === 'driver' ? 'driver.apk' : `${appType}.apk`;
     const filePath = join(process.cwd(), 'uploads', 'apk', filename);
 
@@ -45,9 +44,20 @@ export class AppVersionController {
     return res.sendFile(filePath);
   }
 
-  // ─── Admin: تحديث إعدادات النسخة ───
+  // ─── Public: يُستدعى من التطبيق عند الفتح (بدون JWT) ───
+  @Public()
+  @Get(':appType')
+  getVersion(@Param('appType') appType: string) {
+    this.ensureSafeAppType(appType);
+    return this.service.getVersion(appType);
+  }
+
+  // ─── Super Admin: تحديث إعدادات النسخة ───
   @Put(':appType')
+  @UseGuards(SuperAdminGuard)
+  @Roles('admin')
   upsertVersion(
+    @Req() req: any,
     @Param('appType') appType: string,
     @Body()
     body: {
@@ -58,18 +68,22 @@ export class AppVersionController {
       forceUpdate: boolean;
     },
   ) {
+    this.ensureSuperAdmin(req);
+    this.ensureSafeAppType(appType);
     return this.service.upsertVersion(appType, body);
   }
 
-  // ─── Admin: رفع ملف APK ───
+  // ─── Super Admin: رفع ملف APK ───
   @Post('upload/:appType')
+  @UseGuards(SuperAdminGuard)
+  @Roles('admin')
   @UseInterceptors(
     FileInterceptor('apk', {
       storage: diskStorage({
         destination: join(process.cwd(), 'uploads', 'apk'),
         filename: (req, file, cb) => {
-          // الاحتفاظ بالاسم الأصلي للملف المرفوع لمنع استبدال الأسماء والحفاظ على رقم الإصدار
-          cb(null, file.originalname);
+          const safeName = basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_');
+          cb(null, safeName);
         },
       }),
       fileFilter: (req, file, cb) => {
@@ -86,9 +100,12 @@ export class AppVersionController {
     }),
   )
   async uploadApk(
+    @Req() req: any,
     @Param('appType') appType: string,
     @UploadedFile() file: any,
   ) {
+    this.ensureSuperAdmin(req);
+    this.ensureSafeAppType(appType);
     if (!file) throw new Error('لم يتم رفع أي ملف');
 
     // إرجاع رابط التحميل المباشر للملف باسمه الفعلي المرفوع
@@ -96,18 +113,41 @@ export class AppVersionController {
     return { message: 'تم رفع الملف بنجاح', downloadUrl, size: file.size };
   }
 
-  // ─── Admin: عرض قائمة ملفات الـ APK المرفوعة ───
+  // ─── Super Admin: عرض قائمة ملفات الـ APK المرفوعة ───
   @Get('files/:appType')
-  listFiles(@Param('appType') appType: string) {
+  @UseGuards(SuperAdminGuard)
+  @Roles('admin')
+  listFiles(@Req() req: any, @Param('appType') appType: string) {
+    this.ensureSuperAdmin(req);
+    this.ensureSafeAppType(appType);
     return this.service.listFiles(appType);
   }
 
-  // ─── Admin: حذف ملف APK محدد ───
+  // ─── Super Admin: حذف ملف APK محدد ───
   @Delete('files/:appType/:filename')
+  @UseGuards(SuperAdminGuard)
+  @Roles('admin')
   deleteFile(
+    @Req() req: any,
     @Param('appType') appType: string,
     @Param('filename') filename: string,
   ) {
+    this.ensureSuperAdmin(req);
+    this.ensureSafeAppType(appType);
     return this.service.deleteFile(appType, filename);
+  }
+
+  private ensureSuperAdmin(req: any) {
+    if (
+      !isSuperAdmin(req.user)
+    ) {
+      throw new ForbiddenException('هذه الصلاحية للسوبر أدمن فقط');
+    }
+  }
+
+  private ensureSafeAppType(appType: string) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(appType)) {
+      throw new ForbiddenException('نوع التطبيق غير صالح');
+    }
   }
 }

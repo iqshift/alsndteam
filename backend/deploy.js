@@ -18,8 +18,10 @@ async function runLocal(cmd) {
 function deploy() {
   console.log('=== STARTING DEPLOYMENT TO 169.58.32.137 ===');
   
-  // 1. Pack files locally (paths are relative to backend)
+  // 1. Build Admin Dashboard locally & Pack files (paths are relative to backend)
   try {
+    console.log('Building Admin Dashboard locally...');
+    runLocal('cd ../admin-dashboard && npm run build');
     runLocal('tar -czf backend_deploy.tar.gz --exclude="node_modules" --exclude="dist" --exclude=".env" --exclude="*.log" -C . .');
     runLocal('tar -czf admin_deploy.tar.gz -C ../admin-dashboard/build .');
   } catch (err) {
@@ -49,10 +51,11 @@ function deploy() {
             'mkdir -p /var/www/alsnd-backend',
             'mkdir -p /var/www/alsnd-admin',
             'tar -xzf /var/www/backend_deploy.tar.gz -C /var/www/alsnd-backend',
-            // حذف static القديم أولاً ثم فك الضغط للحصول على الجديد
-            'rm -rf /var/www/alsnd-admin/static /var/www/alsnd-admin/asset-manifest.json /var/www/alsnd-admin/index.html',
+            'rm -rf /var/www/alsnd-admin/*',
             'tar -xzf /var/www/admin_deploy.tar.gz -C /var/www/alsnd-admin',
-            'cd /var/www/alsnd-backend && npm install && npx prisma generate && npx prisma db push && npm run build',
+            'chmod -R 755 /var/www/alsnd-admin',
+            'chown -R www-data:www-data /var/www/alsnd-admin /var/www/alsnd-backend/uploads',
+            'cd /var/www/alsnd-backend && npm install && npx prisma generate && npx prisma db push && node fix-live-db.js && npm run build',
             'pm2 restart alsnd-backend || pm2 restart all',
             'nginx -t && systemctl reload nginx',
             'rm /var/www/backend_deploy.tar.gz /var/www/admin_deploy.tar.gz'

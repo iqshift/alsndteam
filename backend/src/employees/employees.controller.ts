@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -12,42 +13,55 @@ export class EmployeesController {
   // ═══════ Admin Routes ═══════
 
   @Post('admin')
+  @Permissions({ resource: 'rechargeAgents', action: 'create' })
   @Roles('admin')
-  createEmployee(@Body() body: { name: string; phone: string; password: string }) {
-    return this.employeesService.createEmployee(body);
+  createEmployee(@Req() req: any, @Body() body: { name: string; phone: string; password: string; governorateId?: string | null }) {
+    const govId = req.user?.governorateId || body.governorateId;
+    return this.employeesService.createEmployee({ ...body, governorateId: govId });
   }
 
   @Get('admin')
+  @Permissions({ resource: 'rechargeAgents', action: 'read' })
   @Roles('admin')
-  getAllEmployees() {
-    return this.employeesService.getAllEmployees();
+  getAllEmployees(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.employeesService.getAllEmployees(govId);
   }
 
   @Get('admin/reports/summary')
+  @Permissions({ resource: 'rechargeAgents', action: 'read' })
   @Roles('admin')
-  getSummaryReport(@Query('period') period: 'daily' | 'weekly' | 'monthly' = 'daily') {
-    return this.employeesService.getAllEmployeesReport(period);
+  getSummaryReport(@Req() req: any, @Query('period') period: 'daily' | 'weekly' | 'monthly' = 'daily') {
+    const govId = req.user?.governorateId ?? null;
+    return this.employeesService.getAllEmployeesReport(period, govId);
   }
 
   @Get('admin/:id')
+  @Permissions({ resource: 'rechargeAgents', action: 'read' })
   @Roles('admin')
-  getEmployeeById(@Param('id') id: string) {
-    return this.employeesService.getEmployeeById(id);
+  getEmployeeById(@Req() req: any, @Param('id') id: string) {
+    const govId = req.user?.governorateId ?? null;
+    return this.employeesService.getEmployeeById(id, govId);
   }
 
   @Get('admin/:id/report')
+  @Permissions({ resource: 'rechargeAgents', action: 'read' })
   @Roles('admin')
   getEmployeeReport(
+    @Req() req: any,
     @Param('id') id: string,
     @Query('period') period: 'daily' | 'weekly' | 'monthly' = 'daily',
   ) {
-    return this.employeesService.getEmployeeReport(id, period);
+    const govId = req.user?.governorateId ?? null;
+    return this.employeesService.getEmployeeReport(id, period, govId);
   }
 
   @Patch('admin/:id/status')
+  @Permissions({ resource: 'rechargeAgents', action: 'update' })
   @Roles('admin')
-  updateStatus(@Param('id') id: string, @Body() body: { status: string }) {
-    return this.employeesService.updateEmployeeStatus(id, body.status);
+  updateStatus(@Req() req: any, @Param('id') id: string, @Body() body: { status: string }) {
+    const govId = req.user?.governorateId ?? null;
+    return this.employeesService.updateEmployeeStatus(id, body.status, govId);
   }
 
   // ═══════ Employee Routes ═══════

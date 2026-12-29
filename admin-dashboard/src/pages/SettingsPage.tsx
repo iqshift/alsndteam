@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { settingsAPI, appVersionAPI } from '../services/api';
-import { SettingsIcon, KeyIcon, FileTextIcon, EditIcon, EyeIcon, ScaleIcon, UploadIcon, TruckIcon, TrashIcon } from '../components/common/Icons';
+import { settingsAPI, appVersionAPI, governoratesAPI } from '../services/api';
+import { SettingsIcon, KeyIcon, FileTextIcon, EditIcon, EyeIcon, ScaleIcon, UploadIcon, TruckIcon, TrashIcon, StoreIcon, ActivityIcon } from '../components/common/Icons';
 import { formatInputPrice, parseInputPrice } from '../utils/formatters';
 import { useAuth } from '../hooks/useAuth';
 
@@ -14,6 +14,9 @@ interface OnboardingScreen {
 }
 
 interface Settings {
+  requireRestaurantContractImage?: boolean;
+  restaurantSubscriptionFee: number;
+  restaurantRegistrationFee: number;
   codeLength: number;
   codeChars: string;
   codeSeparator: string;
@@ -31,11 +34,44 @@ interface Settings {
   posThemeColor?: string;
   privacyPolicy?: string;
   termsOfUse?: string;
+  restaurantTermsOfService?: string;
+  restaurantPrivacyPolicy?: string;
+  driverTermsOfService?: string;
+  driverPrivacyPolicy?: string;
   businessTypes?: string[];
   onboarding?: OnboardingScreen[];
+  unsupportedGovDriverTitle?: string;
+  unsupportedGovDriverSub?: string;
+  unsupportedGovPartnerTitle?: string;
+  unsupportedGovPartnerSub?: string;
+  landingHeroTitle?: string;
+  landingHeroSubtitle?: string;
+  landingHeroDescription?: string;
+  landingPrimaryCta?: string;
+  landingSecondaryCta?: string;
+  landingContactPhone?: string;
+  landingContactWhatsapp?: string;
+  landingContactEmail?: string;
+  landingAddress?: string;
+  landingRestaurantAppUrl?: string;
+  landingDriverAppUrl?: string;
+  landingShowDownloadButtons?: boolean;
+  landingDownloadTitle?: string;
+  landingDownloadSubtitle?: string;
+  landingGooglePlayUrl?: string;
+  landingAppStoreUrl?: string;
+  landingGooglePlayBadgeUrl?: string;
+  landingAppStoreBadgeUrl?: string;
+  landingFeatureFast?: string;
+  landingFeatureTracking?: string;
+  landingFeatureSecure?: string;
+  landingFeatureCoverage?: string;
 }
 
 const defaultSettings: Settings = {
+  requireRestaurantContractImage: true,
+  restaurantSubscriptionFee: 0,
+  restaurantRegistrationFee: 0,
   codeLength: 12,
   codeChars: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
   codeSeparator: '',
@@ -49,7 +85,7 @@ const defaultSettings: Settings = {
   restaurantCommission: 500,
   adminThemeColor: '#5C73FF',
   restaurantThemeColor: '#5C73FF',
-  driverThemeColor: '#5C73FF',
+  driverThemeColor: '#00A8A8',
   posThemeColor: '#5C73FF',
   privacyPolicy: 'سياسة الخصوصية الافتراضية للمنصة...',
   termsOfUse: 'شروط الاستخدام الافتراضية للمنصة...',
@@ -79,11 +115,37 @@ const defaultSettings: Settings = {
       bgColor: '#ffffff',
       enabled: true
     }
-  ]
+  ],
+  unsupportedGovDriverTitle: 'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
+  unsupportedGovDriverSub: 'حسابك نشط وجاهز. فور إطلاق خدمة التوصيل في منطقتك ستتمكن من استلام الطلبات مباشرة.',
+  unsupportedGovPartnerTitle: 'منطقتك غير مدعومة حالياً',
+  unsupportedGovPartnerSub: 'أهلاً بك في تيم السند! تم تسجيل طلب متجرك بنجاح. خدمة التوصيل غير متوفرة في محافظتك حالياً وسوف تتوفر قريباً جداً. سيتم تفعيل حسابك والتواصل معك فور انطلاق الخدمة!',
+  landingHeroTitle: 'زون دليفري',
+  landingHeroSubtitle: 'منصة توصيل تربط أصحاب الأعمال بسائقي التوصيل بسرعة وأمان',
+  landingHeroDescription: 'أرسل طلبات متجرك، تابع السائق لحظة بلحظة، وأدر أسعار التوصيل والمحافظات من لوحة واحدة مصممة للعمل اليومي.',
+  landingPrimaryCta: 'ابدأ الآن',
+  landingSecondaryCta: 'تواصل معنا',
+  landingContactPhone: '07700000000',
+  landingContactWhatsapp: '9647700000000',
+  landingContactEmail: 'support@teamsanad.com',
+  landingAddress: 'العراق',
+  landingRestaurantAppUrl: '',
+  landingDriverAppUrl: '',
+  landingShowDownloadButtons: true,
+  landingDownloadTitle: 'حمّل التطبيق الآن',
+  landingDownloadSubtitle: 'متوفر على Google Play وApp Store',
+  landingGooglePlayUrl: '',
+  landingAppStoreUrl: '',
+  landingGooglePlayBadgeUrl: '/store-badges/Google_Play_Store_badge_EN2.svg',
+  landingAppStoreBadgeUrl: '/store-badges/Download_on_the_App_Store_Badge.svg',
+  landingFeatureFast: 'توصيل أسرع للطلبات داخل المحافظات المدعومة',
+  landingFeatureTracking: 'تتبع مباشر لحالة الطلب والسائق',
+  landingFeatureSecure: 'نظام آمن لإدارة الحسابات والمحافظ المالية',
+  landingFeatureCoverage: 'إدارة مرنة للمحافظات والمناطق والأسعار',
 };
 
-const FormattingToolbar = ({ field, onFormat }: { field: 'privacyPolicy' | 'termsOfUse'; onFormat: (field: 'privacyPolicy' | 'termsOfUse', type: string) => void }) => (
-  <div style={{ display: 'flex', gap: 6, background: '#f1f5f9', padding: '8px 12px', borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottom: '1px solid #cbd5e1' }}>
+const FormattingToolbar = ({ field, onFormat, disabled }: { field: string; onFormat: (field: string, type: string) => void; disabled?: boolean }) => (
+  <div style={{ display: 'flex', gap: 6, background: '#f1f5f9', padding: '8px 12px', borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottom: '1px solid #cbd5e1', opacity: disabled ? 0.6 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
     <button
       type="button"
       onClick={() => onFormat(field, 'bold')}
@@ -137,14 +199,33 @@ const FormattingToolbar = ({ field, onFormat }: { field: 'privacyPolicy' | 'term
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const isSuperAdmin = Boolean(user?.isSuperAdmin || user?.role === 'superadmin' || (user?.role === 'admin' && (!user?.governorateId || user?.governorateId === null)));
+  const isGovAdmin = Boolean(user?.governorateId && !isSuperAdmin);
+
   const canUpdate = user?.role === 'admin' || user?.permissions?.settings?.update === true;
 
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [contractSettingSaving, setContractSettingSaving] = useState(false);
+  const [restaurantFeesSaving, setRestaurantFeesSaving] = useState(false);
+  const [restaurantFeesSaved, setRestaurantFeesSaved] = useState(false);
+
+  // Governorate Admin Custom State
+  const [govData, setGovData] = useState<any>(null);
+  const [govSupportPhone, setGovSupportPhone] = useState('');
+  const [govMaxSearchDuration, setGovMaxSearchDuration] = useState<number>(20);
+  const [govMaxSearchRadius, setGovMaxSearchRadius] = useState<number>(10);
+  const [govDriverDecisionDuration, setGovDriverDecisionDuration] = useState<number>(30);
+  const [govDriverDeduction, setGovDriverDeduction] = useState<string>('500');
+  const [govRestaurantCommission, setGovRestaurantCommission] = useState<string>('500');
+  const [govSaving, setGovSaving] = useState(false);
+  const [govSaved, setGovSaved] = useState(false);
+
   const [preview, setPreview] = useState('');
-  const [activeTab, setActiveTab] = useState<'general' | 'codes' | 'privacy' | 'businessTypes' | 'onboarding'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'landing' | 'codes' | 'privacy' | 'businessTypes' | 'onboarding'>('general');
+  const [policyAppTab, setPolicyAppTab] = useState<'restaurant' | 'driver'>('restaurant');
   const [privacyPreview, setPrivacyPreview] = useState<boolean>(false);
   const [termsPreview, setTermsPreview] = useState<boolean>(false);
   const [uploadingImageIdx, setUploadingImageIdx] = useState<number | null>(null);
@@ -175,7 +256,7 @@ export default function SettingsPage() {
     }
   };
 
-  const insertFormatting = (field: 'privacyPolicy' | 'termsOfUse', type: string) => {
+  const insertFormatting = (field: string, type: string) => {
     const textarea = document.getElementById(field) as HTMLTextAreaElement;
     if (!textarea) return;
 
@@ -220,30 +301,52 @@ export default function SettingsPage() {
 
   useEffect(() => { loadSettings(); }, []);
 
-  useEffect(() => {
-    const chars = settings.codeChars || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    const len = settings.codeLength || 12;
-    const sep = settings.codeSeparator || '';
-    const every = settings.codeSeparatorEvery || 4;
-    let code = '';
-    for (let i = 0; i < len; i++) {
-      if (sep && every > 0 && i > 0 && i % every === 0) code += sep;
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setPreview(code);
-  }, [settings.codeLength, settings.codeChars, settings.codeSeparator, settings.codeSeparatorEvery]);
-
   const loadSettings = async () => {
     try {
-      const { data } = await settingsAPI.get();
-      if (data) {
-        setSettings({ ...defaultSettings, ...data });
-        if (data.adminThemeColor) {
-          document.documentElement.style.setProperty('--primary', data.adminThemeColor);
+      if (isGovAdmin && user?.governorateId) {
+        const { data } = await governoratesAPI.getOne(user.governorateId);
+        setGovData(data);
+        setGovSupportPhone(data.supportPhone || '');
+        setGovMaxSearchDuration(data.maxSearchDuration ?? 20);
+        setGovMaxSearchRadius(data.maxSearchRadius ?? 10);
+        setGovDriverDecisionDuration(data.driverDecisionDuration ?? 30);
+        setGovDriverDeduction(formatInputPrice(data.driverDeduction ?? 500));
+        setGovRestaurantCommission(formatInputPrice(data.restaurantCommission ?? 500));
+      } else {
+        const { data } = await settingsAPI.get();
+        if (data) {
+          setSettings({ ...defaultSettings, ...data });
+          if (data.adminThemeColor) {
+            document.documentElement.style.setProperty('--primary', data.adminThemeColor);
+          }
         }
       }
+    } catch (err) {
+      console.error('Error loading settings:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveGovSettings = async () => {
+    if (!user?.governorateId) return;
+    setGovSaving(true);
+    setGovSaved(false);
+    try {
+      await governoratesAPI.update(user.governorateId, {
+        supportPhone: govSupportPhone,
+        maxSearchDuration: Number(govMaxSearchDuration),
+        maxSearchRadius: Number(govMaxSearchRadius),
+        driverDecisionDuration: Number(govDriverDecisionDuration),
+        driverDeduction: parseInputPrice(govDriverDeduction),
+        restaurantCommission: parseInputPrice(govRestaurantCommission),
+      });
+      setGovSaved(true);
+      setTimeout(() => setGovSaved(false), 3000);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل حفظ إعدادات المحافظة');
+    } finally {
+      setGovSaving(false);
     }
   };
 
@@ -274,8 +377,198 @@ export default function SettingsPage() {
     }
   };
 
+  const handleContractRequirementChange = async (required: boolean) => {
+    setContractSettingSaving(true);
+    try {
+      await settingsAPI.updateContractImageRequirement(required);
+      setSettings(current => ({ ...current, requireRestaurantContractImage: required }));
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل حفظ إعداد صورة العقد');
+    } finally {
+      setContractSettingSaving(false);
+    }
+  };
+
+  const handleRestaurantFeesSave = async () => {
+    setRestaurantFeesSaving(true);
+    setRestaurantFeesSaved(false);
+    try {
+      await settingsAPI.updateRestaurantFees(settings.restaurantSubscriptionFee, settings.restaurantRegistrationFee);
+      setRestaurantFeesSaved(true);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'فشل حفظ رسوم المطاعم');
+    } finally {
+      setRestaurantFeesSaving(false);
+    }
+  };
+
   if (loading) {
     return <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>جاري التحميل...</div>;
+  }
+
+  if (isGovAdmin) {
+    return (
+      <div>
+        <div className="page-header" style={{ marginBottom: 24, textAlign: 'right', direction: 'rtl' }}>
+          <h1 style={{ textAlign: 'right' }}>إعدادات المحافظة ({govData?.name || 'محافظتي'})</h1>
+          <p style={{ color: '#64748b', fontSize: 13, marginTop: 4, textAlign: 'right', direction: 'rtl' }}>
+            إعدادات مخصصة لمحافظتك فقط، يمكنك تعديل أوقات البث، نطاق البحث، العمولات، ورقم واتساب الدعم الفني لمحافظتك.
+          </p>
+        </div>
+
+        {govSaved && (
+          <div style={{
+            background: '#ecfdf5',
+            color: '#065f46',
+            padding: '12px 18px',
+            borderRadius: 12,
+            marginBottom: 20,
+            fontWeight: 'bold',
+            border: '1px solid #a7f3d0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}>
+            تم حفظ إعدادات محافظة {govData?.name || ''} بنجاح!
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, maxWidth: 1000, alignItems: 'start' }}>
+          {/* Card 1: الدعم الفني ومعلومات المحافظة */}
+          <div className="card">
+            <div className="card-header" style={{ borderBottom: '1px solid #f1f5f9', paddingBottom: 12, marginBottom: 16 }}>
+              <span className="card-title" style={{ fontSize: 16, fontWeight: 700, color: '#1e293b' }}>
+                الدعم الفني ومعلومات المحافظة
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+              <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <span style={{ fontSize: 11, color: '#64748b', display: 'block', marginBottom: 2 }}>اسم المحافظة:</span>
+                <strong style={{ fontSize: 14, color: '#1e293b' }}>{govData?.name || '-'}</strong>
+              </div>
+              <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <span style={{ fontSize: 11, color: '#64748b', display: 'block', marginBottom: 2 }}>رمز المحافظة:</span>
+                <strong style={{ fontSize: 14, color: '#1e293b', fontFamily: 'monospace' }}>{govData?.code || '-'}</strong>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 6 }}>
+                رقم هاتف / واتساب الدعم الفني للمطاعم
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                style={{ fontSize: 14, padding: '10px 14px', fontWeight: 600 }}
+                placeholder="مثال: 07700000000 أو 9647700000000"
+                value={govSupportPhone}
+                onChange={(e) => setGovSupportPhone(e.target.value)}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 4, lineHeight: 1.5 }}>
+                يظهر هذا الرقم حصرياً لمطاعم {govData?.name || 'محافظتك'} عند النقر على زر "تواصل مع الدعم الفني" في التطبيق.
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: قواعد البث والعمولات الخاصة بالمحافظة */}
+          <div className="card">
+            <div className="card-header" style={{ borderBottom: '1px solid #f1f5f9', paddingBottom: 12, marginBottom: 16 }}>
+              <span className="card-title" style={{ fontSize: 16, fontWeight: 700, color: '#1e293b' }}>
+                قواعد البحث بالبث والعمولات
+              </span>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 14 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 4 }}>
+                أقصى مدة للبحث عن سائق (بالدقائق)
+              </label>
+              <input
+                type="number"
+                className="form-input"
+                value={govMaxSearchDuration}
+                onChange={(e) => setGovMaxSearchDuration(Number(e.target.value))}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                بعد انتهاء هذه المدة، يتم إلغاء الطلب تلقائياً لعدم توفر سائقين في المحافظة.
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 14 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 4 }}>
+                أقصى نطاق للبحث عن سائق (كيلومتر)
+              </label>
+              <input
+                type="number"
+                className="form-input"
+                value={govMaxSearchRadius}
+                onChange={(e) => setGovMaxSearchRadius(Number(e.target.value))}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                يتوسع نطاق البحث تدريجياً مع كل دورة بث إلى أن يصل لهذا الحد الأقصى.
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 14 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 4 }}>
+                مهلة قرار السائق للطلب الجديد (بالثواني)
+              </label>
+              <input
+                type="number"
+                className="form-input"
+                value={govDriverDecisionDuration}
+                onChange={(e) => setGovDriverDecisionDuration(Number(e.target.value))}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                المهلة الزمنية المتاحة للسائق لقبول أو تخطي الطلب قبل أن تختفي البطاقة تلقائياً.
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 14 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 4 }}>
+                قيمة استقطاع السائق الافتراضية للطلب (د.ع)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={govDriverDeduction}
+                onChange={(e) => setGovDriverDeduction(formatInputPrice(e.target.value))}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                القيمة الافتراضية التي تُخصم تلقائياً من محفظة السائق عند إتمام كل طلب في محافظتك.
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label" style={{ fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 4 }}>
+                قيمة عمولة المطعم الافتراضية للطلب (د.ع)
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={govRestaurantCommission}
+                onChange={(e) => setGovRestaurantCommission(formatInputPrice(e.target.value))}
+              />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                القيمة الافتراضية التي يتم خصمها من حساب المطعم للطلب (والتي يخصمها السائق عند استلام الطعام نقداً).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-start', maxWidth: 1000 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleSaveGovSettings}
+            disabled={govSaving}
+            style={{ padding: '12px 32px', fontSize: 15, fontWeight: 700 }}
+          >
+            {govSaving ? 'جاري الحفظ...' : 'حفظ كافة إعدادات المحافظة'}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -285,7 +578,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs Menu */}
-      <div style={{ display: 'flex', gap: 12, borderBottom: '2px solid #e2e8f0', marginBottom: 24, paddingBottom: 1 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #e2e8f0', marginBottom: 24, paddingBottom: 1 }}>
         <button
           type="button"
           onClick={() => setActiveTab('general')}
@@ -307,6 +600,28 @@ export default function SettingsPage() {
         >
           <SettingsIcon size={18} />
           الإعدادات العامة والعمولات
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('landing')}
+          style={{
+            padding: '10px 20px',
+            fontSize: 14,
+            fontWeight: 'bold',
+            color: activeTab === 'landing' ? 'var(--primary)' : '#64748b',
+            border: 'none',
+            background: 'none',
+            borderBottom: activeTab === 'landing' ? '2.5px solid var(--primary)' : '2.5px solid transparent',
+            cursor: 'pointer',
+            marginBottom: '-2px',
+            transition: 'all 0.2s',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          <EditIcon size={18} />
+          صفحة الموقع
         </button>
         <button
           type="button"
@@ -398,8 +713,299 @@ export default function SettingsPage() {
         </button>
       </div>
 
+      {activeTab === 'landing' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', gap: 20, alignItems: 'start' }}>
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">محتوى صفحة /home</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="form-group">
+                <label className="form-label">عنوان الصفحة الرئيسي</label>
+                <input
+                  className="form-input"
+                  value={settings.landingHeroTitle || ''}
+                  onChange={e => setSettings({ ...settings, landingHeroTitle: e.target.value })}
+                  placeholder="زون دليفري"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">العنوان الفرعي</label>
+                <input
+                  className="form-input"
+                  value={settings.landingHeroSubtitle || ''}
+                  onChange={e => setSettings({ ...settings, landingHeroSubtitle: e.target.value })}
+                  placeholder="منصة توصيل تربط أصحاب الأعمال بسائقي التوصيل"
+                />
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginTop: 14 }}>
+              <label className="form-label">وصف الصفحة</label>
+              <textarea
+                className="form-input"
+                rows={4}
+                value={settings.landingHeroDescription || ''}
+                onChange={e => setSettings({ ...settings, landingHeroDescription: e.target.value })}
+                style={{ resize: 'vertical', lineHeight: 1.8 }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
+              <div className="form-group">
+                <label className="form-label">نص الزر الرئيسي</label>
+                <input
+                  className="form-input"
+                  value={settings.landingPrimaryCta || ''}
+                  onChange={e => setSettings({ ...settings, landingPrimaryCta: e.target.value })}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">نص الزر الثانوي</label>
+                <input
+                  className="form-input"
+                  value={settings.landingSecondaryCta || ''}
+                  onChange={e => setSettings({ ...settings, landingSecondaryCta: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">بيانات التواصل والروابط</span>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">رقم الهاتف الظاهر</label>
+              <input
+                className="form-input"
+                value={settings.landingContactPhone || ''}
+                onChange={e => setSettings({ ...settings, landingContactPhone: e.target.value })}
+                placeholder="07700000000"
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">رقم واتساب للزر الرئيسي</label>
+              <input
+                className="form-input"
+                value={settings.landingContactWhatsapp || ''}
+                onChange={e => setSettings({ ...settings, landingContactWhatsapp: e.target.value })}
+                placeholder="9647700000000"
+                dir="ltr"
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">البريد الإلكتروني</label>
+              <input
+                className="form-input"
+                value={settings.landingContactEmail || ''}
+                onChange={e => setSettings({ ...settings, landingContactEmail: e.target.value })}
+                placeholder="support@example.com"
+                dir="ltr"
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">العنوان / نطاق الخدمة</label>
+              <input
+                className="form-input"
+                value={settings.landingAddress || ''}
+                onChange={e => setSettings({ ...settings, landingAddress: e.target.value })}
+                placeholder="العراق"
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label className="form-label">رابط تطبيق الشركاء</label>
+              <input
+                className="form-input"
+                value={settings.landingRestaurantAppUrl || ''}
+                onChange={e => setSettings({ ...settings, landingRestaurantAppUrl: e.target.value })}
+                placeholder="https://play.google.com/..."
+                dir="ltr"
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">رابط تطبيق السائق</label>
+              <input
+                className="form-input"
+                value={settings.landingDriverAppUrl || ''}
+                onChange={e => setSettings({ ...settings, landingDriverAppUrl: e.target.value })}
+                placeholder="https://play.google.com/..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          <div className="card" style={{ gridColumn: '1 / -1' }}>
+            <div className="card-header">
+              <span className="card-title">أزرار تحميل التطبيق من المتاجر</span>
+            </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: 12,
+                borderRadius: 10,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                cursor: 'pointer',
+                marginBottom: 14,
+                fontWeight: 800,
+                color: '#1e293b'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={settings.landingShowDownloadButtons !== false}
+                onChange={e => setSettings({ ...settings, landingShowDownloadButtons: e.target.checked })}
+                style={{ width: 18, height: 18, accentColor: 'var(--primary)' }}
+              />
+              إظهار أزرار التحميل في صفحة /home عند توفر رابط متجر واحد على الأقل
+            </label>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="form-group">
+                <label className="form-label">عنوان قسم التحميل</label>
+                <input
+                  className="form-input"
+                  value={settings.landingDownloadTitle || ''}
+                  onChange={e => setSettings({ ...settings, landingDownloadTitle: e.target.value })}
+                  placeholder="حمّل التطبيق الآن"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">وصف قصير تحت العنوان</label>
+                <input
+                  className="form-input"
+                  value={settings.landingDownloadSubtitle || ''}
+                  onChange={e => setSettings({ ...settings, landingDownloadSubtitle: e.target.value })}
+                  placeholder="متوفر على Google Play وApp Store"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">رابط Google Play</label>
+                <input
+                  className="form-input"
+                  value={settings.landingGooglePlayUrl || ''}
+                  onChange={e => setSettings({ ...settings, landingGooglePlayUrl: e.target.value })}
+                  placeholder="https://play.google.com/store/apps/details?id=..."
+                  dir="ltr"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">رابط App Store</label>
+                <input
+                  className="form-input"
+                  value={settings.landingAppStoreUrl || ''}
+                  onChange={e => setSettings({ ...settings, landingAppStoreUrl: e.target.value })}
+                  placeholder="https://apps.apple.com/app/..."
+                  dir="ltr"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">صورة شارة Google Play</label>
+                <input
+                  className="form-input"
+                  value={settings.landingGooglePlayBadgeUrl || ''}
+                  onChange={e => setSettings({ ...settings, landingGooglePlayBadgeUrl: e.target.value })}
+                  placeholder="/store-badges/Google_Play_Store_badge_EN2.svg"
+                  dir="ltr"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">صورة شارة App Store</label>
+                <input
+                  className="form-input"
+                  value={settings.landingAppStoreBadgeUrl || ''}
+                  onChange={e => setSettings({ ...settings, landingAppStoreBadgeUrl: e.target.value })}
+                  placeholder="/store-badges/Download_on_the_App_Store_Badge.svg"
+                  dir="ltr"
+                />
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: '#f0fdfa', color: '#0f766e', fontSize: 12, fontWeight: 800, lineHeight: 1.7 }}>
+              إذا تُرك رابط متجر فارغًا لن يظهر زر ذلك المتجر، حتى تبقى الصفحة بدون روابط غير جاهزة.
+            </div>
+          </div>
+
+          <div className="card" style={{ gridColumn: '1 / -1' }}>
+            <div className="card-header">
+              <span className="card-title">نصوص المميزات في الصفحة</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
+              {[
+                ['landingFeatureFast', 'ميزة السرعة'],
+                ['landingFeatureTracking', 'ميزة التتبع'],
+                ['landingFeatureSecure', 'ميزة الأمان'],
+                ['landingFeatureCoverage', 'ميزة التوسع والمحافظات'],
+              ].map(([field, label]) => (
+                <div className="form-group" key={field}>
+                  <label className="form-label">{label}</label>
+                  <textarea
+                    className="form-input"
+                    rows={3}
+                    value={(settings as any)[field] || ''}
+                    onChange={e => setSettings({ ...settings, [field]: e.target.value })}
+                    style={{ resize: 'vertical', lineHeight: 1.8 }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: '#f8fafc', color: '#64748b', fontSize: 12, fontWeight: 700, lineHeight: 1.7 }}>
+              هذه الحقول تظهر مباشرة في صفحة الموقع العامة /home، ويمكن تحديثها في أي وقت بدون تعديل الكود.
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'general' && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, alignItems: 'start' }}>
+          {isSuperAdmin && (
+            <div className="card" style={{ gridColumn: 'span 2' }}>
+              <div className="card-header"><span className="card-title">الموافقة على المطاعم</span></div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, cursor: contractSettingSaving ? 'wait' : 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={settings.requireRestaurantContractImage !== false}
+                  onChange={e => handleContractRequirementChange(e.target.checked)}
+                  disabled={contractSettingSaving}
+                />
+                <span>
+                  <strong style={{ display: 'block' }}>طلب صورة العقد عند موافقة الأدمن على مطعم</strong>
+                  <small style={{ color: '#64748b' }}>عند الإيقاف، يستطيع الأدمن تفعيل المطعم دون صورة للعقد في خطتي الاشتراك والعمولة. يُحفظ هذا الخيار فور تغييره.</small>
+                </span>
+              </label>
+            </div>
+          )}
+          {isSuperAdmin && (
+            <div className="card" style={{ gridColumn: 'span 2' }}>
+              <div className="card-header"><span className="card-title">رسوم تفعيل المطاعم</span></div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16, padding: 16 }}>
+                <div className="form-group">
+                  <label className="form-label">قيمة الاشتراك الشهري (د.ع)</label>
+                  <input className="form-input" type="text" inputMode="numeric"
+                    value={formatInputPrice(settings.restaurantSubscriptionFee)}
+                    onChange={e => setSettings(current => ({ ...current, restaurantSubscriptionFee: parseInputPrice(e.target.value) }))} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">رسوم الخدمة / التسجيل لمرة واحدة (د.ع)</label>
+                  <input className="form-input" type="text" inputMode="numeric"
+                    value={formatInputPrice(settings.restaurantRegistrationFee)}
+                    onChange={e => setSettings(current => ({ ...current, restaurantRegistrationFee: parseInputPrice(e.target.value) }))} />
+                </div>
+              </div>
+              <div style={{ padding: '0 16px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                <button type="button" className="btn btn-primary" onClick={handleRestaurantFeesSave} disabled={restaurantFeesSaving}>
+                  {restaurantFeesSaving ? 'جارٍ الحفظ...' : 'حفظ رسوم المطاعم'}
+                </button>
+                {restaurantFeesSaved && <span style={{ color: '#059669', fontWeight: 700 }}>تم الحفظ</span>}
+              </div>
+            </div>
+          )}
           {/* General Settings */}
           <div className="card">
             <div className="card-header">
@@ -504,14 +1110,14 @@ export default function SettingsPage() {
                 <input
                   className="form-input"
                   type="text"
-                  value={settings.driverThemeColor || '#5C73FF'}
+                  value={settings.driverThemeColor || '#00A8A8'}
                   onChange={e => setSettings({ ...settings, driverThemeColor: e.target.value })}
                   style={{ flex: 1 }}
-                  placeholder="#5C73FF"
+                  placeholder="#00A8A8"
                 />
                 <input
                   type="color"
-                  value={settings.driverThemeColor || '#5C73FF'}
+                  value={settings.driverThemeColor || '#00A8A8'}
                   onChange={e => setSettings({ ...settings, driverThemeColor: e.target.value })}
                   style={{
                     width: 48,
@@ -552,6 +1158,69 @@ export default function SettingsPage() {
                     background: 'none'
                   }}
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* Unsupported Governorates Customized Messages */}
+          <div className="card" style={{ gridColumn: 'span 2' }}>
+            <div className="card-header">
+              <span className="card-title">تخصيص رسائل وتنبيهات المحافظات غير المدعومة</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+              {/* Driver Message */}
+              <div style={{ background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                <h4 style={{ margin: '0 0 12px 0', color: '#1e293b', fontSize: 14, fontWeight: 700 }}>
+                  رسالة السائق (عند فتح التطبيق في محافظة قيد التجهيز)
+                </h4>
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label className="form-label">العنوان الرئيسي</label>
+                  <input
+                    className="form-input"
+                    type="text"
+                    value={settings.unsupportedGovDriverTitle || ''}
+                    onChange={e => setSettings({ ...settings, unsupportedGovDriverTitle: e.target.value })}
+                    placeholder="سيتم تفعيل خدمة تيم السند في محافظتك قريباً!"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">الوصف والرسالة التوضيحية</label>
+                  <textarea
+                    className="form-input"
+                    rows={3}
+                    value={settings.unsupportedGovDriverSub || ''}
+                    onChange={e => setSettings({ ...settings, unsupportedGovDriverSub: e.target.value })}
+                    placeholder="حسابك نشط وجاهز. فور إطلاق خدمة التوصيل في منطقتك ستتمكن من استلام الطلبات مباشرة."
+                  />
+                </div>
+              </div>
+
+              {/* Restaurant / Partner Message */}
+              <div style={{ background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                <h4 style={{ margin: '0 0 12px 0', color: '#1e293b', fontSize: 14, fontWeight: 700 }}>
+                  رسالة المطعم والتاجر (عند التسجيل في محافظة غير مدعومة)
+                </h4>
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label className="form-label">العنوان الرئيسي</label>
+                  <input
+                    className="form-input"
+                    type="text"
+                    value={settings.unsupportedGovPartnerTitle || ''}
+                    onChange={e => setSettings({ ...settings, unsupportedGovPartnerTitle: e.target.value })}
+                    placeholder="منطقتك غير مدعومة حالياً"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">الوصف والرسالة التوضيحية</label>
+                  <textarea
+                    className="form-input"
+                    rows={3}
+                    value={settings.unsupportedGovPartnerSub || ''}
+                    onChange={e => setSettings({ ...settings, unsupportedGovPartnerSub: e.target.value })}
+                    placeholder="أهلاً بك في تيم السند! تم تسجيل طلب متجرك بنجاح. خدمة التوصيل غير متوفرة في محافظتك حالياً..."
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -674,7 +1343,7 @@ export default function SettingsPage() {
                 {preview}
               </div>
               <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 8, width: '100%', justifyContent: 'center' }} onClick={generatePreview}>
-                🔄 توليد معاينة جديدة
+                توليد معاينة جديدة
               </button>
             </div>
           </div>
@@ -682,153 +1351,235 @@ export default function SettingsPage() {
       )}
 
       {activeTab === 'privacy' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
-          {/* Privacy Policy Editor */}
-          <div className="card">
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 16 }}>
-              <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <FileTextIcon size={18} />
-                <span>سياسة الخصوصية</span>
-              </span>
-              <button
-                type="button"
-                className={`btn btn-sm ${privacyPreview ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setPrivacyPreview(!privacyPreview)}
-                style={{ fontSize: 12, fontWeight: 'bold' }}
-              >
-                {privacyPreview ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EditIcon size={12} />
-                    <span>تعديل النص</span>
-                  </span>
-                ) : (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EyeIcon size={12} />
-                    <span>معاينة التنسيق</span>
-                  </span>
-                )}
-              </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* تنبيه الصلاحية للسوبر أدمن */}
+          {!isSuperAdmin && (
+            <div style={{ padding: '12px 18px', background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 'bold' }}>
+              <span> تنبيه أمني:</span>
+              <span>تعديل شروط الاستخدام وسياسة الخصوصية مقتصر حصرياً على صلاحيات السوبر أدمن (SuperAdmin). البيانات معروضة للقراءة فقط.</span>
             </div>
+          )}
 
-            {privacyPreview ? (
-              <div
-                style={{
-                  padding: '16px 20px',
-                  borderRadius: 12,
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  minHeight: 300,
-                  overflowY: 'auto',
-                  fontSize: 14,
-                  lineHeight: '1.6',
-                  color: '#1e293b'
-                }}
-                dangerouslySetInnerHTML={{ __html: settings.privacyPolicy || '<i>لا يوجد محتوى لعرضه</i>' }}
-              />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <FormattingToolbar field="privacyPolicy" onFormat={insertFormatting} />
-                <textarea
-                  id="privacyPolicy"
-                  className="form-input"
-                  value={settings.privacyPolicy || ''}
-                  onChange={e => setSettings({ ...settings, privacyPolicy: e.target.value })}
-                  rows={12}
-                  placeholder="اكتب سياسة الخصوصية هنا..."
-                  style={{
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    resize: 'vertical',
-                    minHeight: 250,
-                    width: '100%',
-                    padding: '12px 14px',
-                    borderBottomLeftRadius: 8,
-                    borderBottomRightRadius: 8,
-                    borderTopLeftRadius: 0,
-                    borderTopRightRadius: 0,
-                    border: '1px solid #cbd5e1',
-                    borderTop: 'none',
-                    backgroundColor: '#f8fafc',
-                    color: '#1e293b',
-                    lineHeight: '1.6'
-                  }}
-                />
-              </div>
-            )}
+          {/* شريط اختيار التطبيق (المطعم vs السائق) */}
+          <div style={{ display: 'flex', gap: 12, borderBottom: '2px solid #E2E8F0', paddingBottom: 12 }}>
+            <button
+              type="button"
+              onClick={() => setPolicyAppTab('restaurant')}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 10,
+                border: 'none',
+                fontWeight: 'bold',
+                fontSize: 14,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                background: policyAppTab === 'restaurant' ? '#00A8A8' : '#F1F5F9',
+                color: policyAppTab === 'restaurant' ? '#FFFFFF' : '#475569',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              <StoreIcon size={18} />
+              <span>شروط وسياسة تطبيق المطعم والشركاء</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPolicyAppTab('driver')}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 10,
+                border: 'none',
+                fontWeight: 'bold',
+                fontSize: 14,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                background: policyAppTab === 'driver' ? '#D81B60' : '#F1F5F9',
+                color: policyAppTab === 'driver' ? '#FFFFFF' : '#475569',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              <TruckIcon size={18} />
+              <span>شروط وسياسة تطبيق الكباتن والسائقين</span>
+            </button>
           </div>
 
-          {/* Terms of Use Editor */}
-          <div className="card">
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 16 }}>
-              <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ScaleIcon size={18} />
-                <span>شروط وأحكام الاستخدام</span>
-              </span>
-              <button
-                type="button"
-                className={`btn btn-sm ${termsPreview ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setTermsPreview(!termsPreview)}
-                style={{ fontSize: 12, fontWeight: 'bold' }}
-              >
-                {termsPreview ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EditIcon size={12} />
-                    <span>تعديل النص</span>
-                  </span>
-                ) : (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EyeIcon size={12} />
-                    <span>معاينة التنسيق</span>
-                  </span>
-                )}
-              </button>
-            </div>
+          {/* محرر المحتوى المزدوج (الخصوصية + الشروط) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
+            {/* 1. محرر سياسة الخصوصية */}
+            <div className="card">
+              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 16 }}>
+                <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <FileTextIcon size={18} />
+                  <span>سياسة الخصوصية ({policyAppTab === 'restaurant' ? 'تطبيق المطعم' : 'تطبيق السائق'})</span>
+                </span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${privacyPreview ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setPrivacyPreview(!privacyPreview)}
+                  style={{ fontSize: 12, fontWeight: 'bold' }}
+                >
+                  {privacyPreview ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <EditIcon size={12} />
+                      <span>تعديل النص</span>
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <EyeIcon size={12} />
+                      <span>معاينة التنسيق</span>
+                    </span>
+                  )}
+                </button>
+              </div>
 
-            {termsPreview ? (
-              <div
-                style={{
-                  padding: '16px 20px',
-                  borderRadius: 12,
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  minHeight: 300,
-                  overflowY: 'auto',
-                  fontSize: 14,
-                  lineHeight: '1.6',
-                  color: '#1e293b'
-                }}
-                dangerouslySetInnerHTML={{ __html: settings.termsOfUse || '<i>لا يوجد محتوى لعرضه</i>' }}
-              />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <FormattingToolbar field="termsOfUse" onFormat={insertFormatting} />
-                <textarea
-                  id="termsOfUse"
-                  className="form-input"
-                  value={settings.termsOfUse || ''}
-                  onChange={e => setSettings({ ...settings, termsOfUse: e.target.value })}
-                  rows={12}
-                  placeholder="اكتب شروط الاستخدام هنا..."
+              {privacyPreview ? (
+                <div
                   style={{
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    resize: 'vertical',
-                    minHeight: 250,
-                    width: '100%',
-                    padding: '12px 14px',
-                    borderBottomLeftRadius: 8,
-                    borderBottomRightRadius: 8,
-                    borderTopLeftRadius: 0,
-                    borderTopRightRadius: 0,
+                    padding: '16px 20px',
+                    borderRadius: 12,
                     border: '1px solid #cbd5e1',
-                    borderTop: 'none',
                     backgroundColor: '#f8fafc',
-                    color: '#1e293b',
-                    lineHeight: '1.6'
+                    minHeight: 300,
+                    overflowY: 'auto',
+                    fontSize: 14,
+                    lineHeight: '1.6',
+                    color: '#1e293b'
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: (policyAppTab === 'restaurant' ? settings.restaurantPrivacyPolicy : settings.driverPrivacyPolicy) || '<i>لا يوجد محتوى لعرضه</i>'
                   }}
                 />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <FormattingToolbar
+                    field={policyAppTab === 'restaurant' ? 'restaurantPrivacyPolicy' : 'driverPrivacyPolicy'}
+                    onFormat={insertFormatting}
+                    disabled={!isSuperAdmin}
+                  />
+                  <textarea
+                    id={policyAppTab === 'restaurant' ? 'restaurantPrivacyPolicy' : 'driverPrivacyPolicy'}
+                    className="form-input"
+                    disabled={!isSuperAdmin}
+                    value={(policyAppTab === 'restaurant' ? settings.restaurantPrivacyPolicy : settings.driverPrivacyPolicy) || ''}
+                    onChange={e => {
+                      if (!isSuperAdmin) return;
+                      const field = policyAppTab === 'restaurant' ? 'restaurantPrivacyPolicy' : 'driverPrivacyPolicy';
+                      setSettings({ ...settings, [field]: e.target.value });
+                    }}
+                    rows={12}
+                    placeholder="اكتب سياسة الخصوصية هنا..."
+                    style={{
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      resize: 'vertical',
+                      minHeight: 250,
+                      width: '100%',
+                      padding: '12px 14px',
+                      borderBottomLeftRadius: 8,
+                      borderBottomRightRadius: 8,
+                      borderTopLeftRadius: 0,
+                      borderTopRightRadius: 0,
+                      border: '1px solid #cbd5e1',
+                      borderTop: 'none',
+                      backgroundColor: isSuperAdmin ? '#f8fafc' : '#f1f5f9',
+                      color: '#1e293b',
+                      lineHeight: '1.6',
+                      cursor: isSuperAdmin ? 'text' : 'not-allowed'
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* 2. محرر شروط وأحكام الاستخدام */}
+            <div className="card">
+              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 12, marginBottom: 16 }}>
+                <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ScaleIcon size={18} />
+                  <span>شروط وأحكام الاستخدام ({policyAppTab === 'restaurant' ? 'تطبيق المطعم' : 'تطبيق السائق'})</span>
+                </span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${termsPreview ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setTermsPreview(!termsPreview)}
+                  style={{ fontSize: 12, fontWeight: 'bold' }}
+                >
+                  {termsPreview ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <EditIcon size={12} />
+                      <span>تعديل النص</span>
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <EyeIcon size={12} />
+                      <span>معاينة التنسيق</span>
+                    </span>
+                  )}
+                </button>
               </div>
-            )}
+
+              {termsPreview ? (
+                <div
+                  style={{
+                    padding: '16px 20px',
+                    borderRadius: 12,
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#f8fafc',
+                    minHeight: 300,
+                    overflowY: 'auto',
+                    fontSize: 14,
+                    lineHeight: '1.6',
+                    color: '#1e293b'
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: (policyAppTab === 'restaurant' ? settings.restaurantTermsOfService : settings.driverTermsOfService) || '<i>لا يوجد محتوى لعرضه</i>'
+                  }}
+                />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <FormattingToolbar
+                    field={policyAppTab === 'restaurant' ? 'restaurantTermsOfService' : 'driverTermsOfService'}
+                    onFormat={insertFormatting}
+                    disabled={!isSuperAdmin}
+                  />
+                  <textarea
+                    id={policyAppTab === 'restaurant' ? 'restaurantTermsOfService' : 'driverTermsOfService'}
+                    className="form-input"
+                    disabled={!isSuperAdmin}
+                    value={(policyAppTab === 'restaurant' ? settings.restaurantTermsOfService : settings.driverTermsOfService) || ''}
+                    onChange={e => {
+                      if (!isSuperAdmin) return;
+                      const field = policyAppTab === 'restaurant' ? 'restaurantTermsOfService' : 'driverTermsOfService';
+                      setSettings({ ...settings, [field]: e.target.value });
+                    }}
+                    rows={12}
+                    placeholder="اكتب شروط الاستخدام هنا..."
+                    style={{
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      resize: 'vertical',
+                      minHeight: 250,
+                      width: '100%',
+                      padding: '12px 14px',
+                      borderBottomLeftRadius: 8,
+                      borderBottomRightRadius: 8,
+                      borderTopLeftRadius: 0,
+                      borderTopRightRadius: 0,
+                      border: '1px solid #cbd5e1',
+                      borderTop: 'none',
+                      backgroundColor: isSuperAdmin ? '#f8fafc' : '#f1f5f9',
+                      color: '#1e293b',
+                      lineHeight: '1.6',
+                      cursor: isSuperAdmin ? 'text' : 'not-allowed'
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1208,17 +1959,17 @@ export default function SettingsPage() {
       {canUpdate ? (
         <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-start', gap: 12 }}>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving} style={{ minWidth: 160, justifyContent: 'center' }}>
-            {saving ? 'جاري الحفظ...' : '💾 حفظ الإعدادات'}
+            {saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}
           </button>
           {saved && (
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#059669', fontWeight: 600, fontSize: 14 }}>
-              ✅ تم الحفظ بنجاح
+              تم الحفظ بنجاح
             </span>
           )}
         </div>
       ) : (
         <div style={{ marginTop: 24, color: '#e11d48', fontWeight: 700, fontSize: 13.5 }}>
-          ⚠️ وضع العرض فقط: لا تملك صلاحية لتعديل أو حفظ الإعدادات.
+          وضع العرض فقط: لا تملك صلاحية لتعديل أو حفظ الإعدادات.
         </div>
       )}
 
@@ -1272,7 +2023,7 @@ export default function SettingsPage() {
                   onClick={() => setPreviewScreenIdx(null)}
                   style={{ background: 'none', border: 'none', fontSize: 18, color: '#94a3b8', cursor: 'pointer', fontWeight: 'bold' }}
                 >
-                  ✕
+                  اغلاق
                 </button>
               </div>
 
@@ -1295,8 +2046,8 @@ export default function SettingsPage() {
                 }}>
                   <span>10:42 AM</span>
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <span>📶</span>
-                    <span>🔋 85%</span>
+                    <span>شبكة</span>
+                    <span>85%</span>
                   </div>
                 </div>
 
@@ -1342,7 +2093,7 @@ export default function SettingsPage() {
                             style={{ width: '80%', height: '80%', objectFit: 'contain', borderRadius: 10 }}
                           />
                         ) : (
-                          <span style={{ fontSize: 40 }}>🚀</span>
+                          <ActivityIcon size={40} />
                         )}
                       </div>
                     )}
@@ -1606,14 +2357,14 @@ function AppVersionCard() {
                 </div>
               </div>
             )}
-            {uploadDone && <span style={{ color: '#059669', fontWeight: 800, fontSize: 13 }}>✅ تم رفع الملف بنجاح!</span>}
+            {uploadDone && <span style={{ color: '#059669', fontWeight: 800, fontSize: 13 }}>تم رفع الملف بنجاح!</span>}
             {uploadError && <span style={{ color: '#ef4444', fontWeight: 700, fontSize: 12 }}>{uploadError}</span>}
           </div>
         </div>
 
         {/* ─── قسم عرض وحذف ملفات الـ APK المخزنة على السيرفر ─── */}
         <div style={{ marginTop: 24 }}>
-          <h4 style={{ fontSize: 13, fontWeight: 900, color: '#1e293b', marginBottom: 12 }}>📁 ملفات الـ APK المرفوعة حالياً على السيرفر</h4>
+          <h4 style={{ fontSize: 13, fontWeight: 900, color: '#1e293b', marginBottom: 12 }}>ملفات الـ APK المرفوعة حالياً على السيرفر</h4>
           {loadingFiles ? (
             <div style={{ fontSize: 12, color: '#64748b' }}>جاري تحميل قائمة الملفات...</div>
           ) : uploadedFiles.length === 0 ? (
@@ -1683,12 +2434,11 @@ function AppVersionCard() {
             disabled={saving || loading}
             style={{ background: '#d12363', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: 8, fontWeight: 800, fontSize: 13 }}
           >
-            {saving ? 'جاري الحفظ...' : '💾 حفظ إعدادات النسخة'}
+            {saving ? 'جاري الحفظ...' : 'حفظ إعدادات النسخة'}
           </button>
-          {saved && <span style={{ color: '#059669', fontWeight: 800, fontSize: 13 }}>✅ تم الحفظ بنجاح</span>}
+          {saved && <span style={{ color: '#059669', fontWeight: 800, fontSize: 13 }}>تم الحفظ بنجاح</span>}
         </div>
       </div>
     </div>
   );
 }
-

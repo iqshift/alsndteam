@@ -14,14 +14,19 @@ class OrderHistoryScreen extends StatelessWidget {
         if (state is! OrderReady) {
           return Center(
             child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
             ),
           );
         }
 
         final activeOrders = state.activeOrders;
-        final completedOrders = state.orderHistory.where((o) => o['status'] == 'delivered').toList();
-        final cancelledOrders = state.orderHistory.where((o) => o['status'] != 'delivered').toList();
+        final completedOrders = state.orderHistory
+            .where((o) => o['status'] == 'delivered')
+            .toList();
+        final cancelledOrders = state.orderHistory
+            .where((o) => o['status'] != 'delivered')
+            .toList();
 
         return DefaultTabController(
           length: 3,
@@ -42,8 +47,14 @@ class OrderHistoryScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   dividerColor: Colors.transparent,
-                  labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, fontFamily: 'Cairo'),
-                  unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, fontFamily: 'Cairo'),
+                  labelStyle: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      fontFamily: 'Cairo'),
+                  unselectedLabelStyle: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      fontFamily: 'Cairo'),
                   tabs: const [
                     Tab(text: 'الحالية'),
                     Tab(text: 'مكتمل'),
@@ -54,9 +65,12 @@ class OrderHistoryScreen extends StatelessWidget {
               Expanded(
                 child: TabBarView(
                   children: [
-                    _buildOrderList(context, activeOrders, 'لا توجد طلبات نشطة حالياً'),
-                    _buildOrderList(context, completedOrders, 'لا توجد طلبات مكتملة حالياً'),
-                    _buildOrderList(context, cancelledOrders, 'لا توجد طلبات ملغية حالياً'),
+                    _buildOrderList(
+                        context, activeOrders, 'لا توجد طلبات نشطة حالياً'),
+                    _buildOrderList(context, completedOrders,
+                        'لا توجد طلبات مكتملة حالياً'),
+                    _buildOrderList(
+                        context, cancelledOrders, 'لا توجد طلبات ملغية حالياً'),
                   ],
                 ),
               ),
@@ -101,7 +115,8 @@ class OrderHistoryScreen extends StatelessWidget {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: Colors.grey, fontFamily: 'Cairo'),
+              style: const TextStyle(
+                  fontSize: 12, color: Colors.grey, fontFamily: 'Cairo'),
             ),
           ],
         ),
@@ -109,7 +124,8 @@ class OrderHistoryScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderList(BuildContext context, List<dynamic> orders, String emptyMessage) {
+  Widget _buildOrderList(
+      BuildContext context, List<dynamic> orders, String emptyMessage) {
     if (orders.isEmpty) {
       return _buildEmptyState('لا توجد طلبات', emptyMessage);
     }
@@ -121,7 +137,8 @@ class OrderHistoryScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         itemCount: orders.length,
         itemBuilder: (context, index) {
-          final Map<String, dynamic> order = orders[index] as Map<String, dynamic>;
+          final Map<String, dynamic> order =
+              orders[index] as Map<String, dynamic>;
           return _buildOrderTile(order);
         },
       ),
@@ -131,8 +148,10 @@ class OrderHistoryScreen extends StatelessWidget {
   Widget _buildOrderTile(Map<String, dynamic> order) {
     final status = order['status'] ?? '';
     final id = order['id']?.toString() ?? '';
-    final rawNum = order['orderNumber']?.toString() ?? 
-        (int.tryParse(id.replaceAll('-', '').substring(0, 8), radix: 16)?.toString() ?? id);
+    final rawNum = order['orderNumber']?.toString() ??
+        (int.tryParse(id.replaceAll('-', '').substring(0, 8), radix: 16)
+                ?.toString() ??
+            id);
     final orderNum = rawNum.length > 6 ? rawNum.substring(0, 6) : rawNum;
 
     // تنسيق التاريخ والوقت
@@ -184,10 +203,10 @@ class OrderHistoryScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.withOpacity(0.08)),
+        border: Border.all(color: Colors.grey.withValues(alpha: 0.08)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 12,
             offset: const Offset(0, 3),
           ),
@@ -202,7 +221,7 @@ class OrderHistoryScreen extends StatelessWidget {
               height: 48,
               width: 48,
               decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.1),
+                color: statusColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(statusIcon, color: statusColor, size: 24),
@@ -254,9 +273,10 @@ class OrderHistoryScreen extends StatelessWidget {
                     ),
                   const SizedBox(height: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.1),
+                      color: statusColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(

@@ -24,6 +24,7 @@ export class AuthService {
     businessType: string;
     imageUrl?: string;
     restaurantZoneId?: string;
+    governorateId?: string;
   }) {
     const existing = await this.prisma.restaurant.findUnique({
       where: { phone: data.phone },
@@ -31,6 +32,71 @@ export class AuthService {
     if (existing) throw new ConflictException('Phone already registered');
 
     const passwordHash = await bcrypt.hash(data.password, 12);
+
+    let governorateId: string | null = null;
+    let governorateName: string | null = null;
+
+    // 1. استخدام المحافظة المحددة صراحة من قبل التطبيق أولاً
+    if (data.governorateId) {
+      const explicitGov = await this.prisma.governorate.findUnique({
+        where: { id: data.governorateId },
+      });
+      if (explicitGov) {
+        governorateId = explicitGov.id;
+        governorateName = explicitGov.name;
+      }
+    }
+
+    // 2. كشف المحافظة تلقائياً من الإحداثيات كـ Fallback
+    if (!governorateId && data.lat && data.lng) {
+      const governoratesService = (this as any).governoratesService;
+      if (governoratesService) {
+        governorateId = await governoratesService.getGovernorateIdByCoords(data.lat, data.lng);
+      }
+    }
+
+    // البحث السريع عن المحافظة المربوطة
+    if (!governorateId && data.lat && data.lng) {
+      // فحص كود المحافظة المباشر من الإحداثيات
+      const bounds = [
+        { code: 'BG', name: 'بغداد', minLat: 33.1, maxLat: 33.7, minLng: 44.0, maxLng: 44.7 },
+        { code: 'BS', name: 'البصرة', minLat: 29.8, maxLat: 31.3, minLng: 46.8, maxLng: 48.3 },
+        { code: 'NJ', name: 'النجف', minLat: 29.8, maxLat: 32.2, minLng: 43.5, maxLng: 44.8 },
+        { code: 'KR', name: 'كربلاء', minLat: 32.2, maxLat: 32.9, minLng: 43.6, maxLng: 44.5 },
+        { code: 'BB', name: 'بابل', minLat: 32.1, maxLat: 33.2, minLng: 44.0, maxLng: 44.9 },
+        { code: 'WS', name: 'واسط', minLat: 31.8, maxLat: 33.1, minLng: 45.3, maxLng: 46.5 },
+        { code: 'DY', name: 'ديالى', minLat: 33.0, maxLat: 34.8, minLng: 44.4, maxLng: 46.3 },
+        { code: 'AN', name: 'الأنبار', minLat: 32.0, maxLat: 34.7, minLng: 39.7, maxLng: 44.5 },
+        { code: 'SL', name: 'صلاح الدين', minLat: 33.6, maxLat: 35.4, minLng: 42.7, maxLng: 45.3 },
+        { code: 'NK', name: 'نينوى', minLat: 35.2, maxLat: 37.4, minLng: 41.2, maxLng: 43.9 },
+        { code: 'KK', name: 'كركوك', minLat: 34.5, maxLat: 35.8, minLng: 43.5, maxLng: 45.5 },
+        { code: 'AR', name: 'أربيل', minLat: 35.5, maxLat: 37.2, minLng: 43.4, maxLng: 45.5 },
+        { code: 'DH', name: 'دهوك', minLat: 36.6, maxLat: 37.4, minLng: 42.2, maxLng: 43.7 },
+        { code: 'SL2', name: 'السليمانية', minLat: 34.9, maxLat: 36.6, minLng: 44.7, maxLng: 46.5 },
+        { code: 'MY', name: 'ميسان', minLat: 31.3, maxLat: 33.0, minLng: 46.3, maxLng: 47.6 },
+        { code: 'DQ', name: 'ذي قار', minLat: 30.3, maxLat: 32.3, minLng: 45.3, maxLng: 47.1 },
+        { code: 'MT', name: 'المثنى', minLat: 29.3, maxLat: 31.8, minLng: 43.5, maxLng: 46.2 },
+        { code: 'QD', name: 'القادسية', minLat: 31.5, maxLat: 32.7, minLng: 44.2, maxLng: 45.5 },
+      ];
+      const match = bounds.find(b => data.lat >= b.minLat && data.lat <= b.maxLat && data.lng >= b.minLng && data.lng <= b.maxLng);
+      if (match) {
+        governorateName = match.name;
+        const govInDb = await this.prisma.governorate.findUnique({ where: { code: match.code } });
+        if (govInDb) governorateId = govInDb.id;
+      }
+    }
+
+    // 3. Fallback: إذا تعذر تحديد المحافظة، يتم ربطه تلقائياً بالمحافظة الرئيسية الفعالة (بغداد)
+    if (!governorateId) {
+      const defaultGov = await this.prisma.governorate.findFirst({
+        where: { isActive: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (defaultGov) {
+        governorateId = defaultGov.id;
+        governorateName = defaultGov.name;
+      }
+    }
 
     const restaurant = await this.prisma.restaurant.create({
       data: {
@@ -42,11 +108,24 @@ export class AuthService {
         businessType: data.businessType,
         imageUrl: data.imageUrl || null,
         restaurantZoneId: data.restaurantZoneId || null,
+        governorateId: governorateId || null,
         status: 'pending',
       },
     });
 
-    return { message: 'Registration request submitted successfully', id: restaurant.id };
+    const adminSettings = await this.prisma.adminSettings.findUnique({
+      where: { id: 'default' },
+    });
+    const settings = (adminSettings?.settings as any) || {};
+
+    return {
+      message: 'Registration request submitted successfully',
+      id: restaurant.id,
+      isGovernorateSupported: !!governorateId,
+      governorateName: governorateName,
+      unsupportedGovPartnerTitle: settings.unsupportedGovPartnerTitle || 'منطقتك غير مدعومة حالياً 📍',
+      unsupportedGovPartnerSub: settings.unsupportedGovPartnerSub || 'أهلاً بك في تيم السند! تم تسجيل طلب متجرك بنجاح. خدمة التوصيل غير متوفرة في محافظتك حالياً وسوف تتوفر قريباً جداً. سيتم تفعيل حسابك والتواصل معك فور انطلاق الخدمة!',
+    };
   }
 
   // ─── Driver Registration ───
@@ -54,6 +133,7 @@ export class AuthService {
     name: string;
     phone: string;
     password: string;
+    governorateId?: string;
   }) {
     const existing = await this.prisma.driver.findUnique({
       where: { phone: data.phone },
@@ -62,11 +142,30 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(data.password, 10);
 
+    let selectedGovId = data.governorateId;
+    if (selectedGovId) {
+      const gov = await this.prisma.governorate.findUnique({
+        where: { id: selectedGovId },
+      });
+      if (!gov || !gov.isActive) {
+        selectedGovId = undefined;
+      }
+    }
+
+    if (!selectedGovId) {
+      const defaultGov = await this.prisma.governorate.findFirst({
+        where: { isActive: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      selectedGovId = defaultGov ? defaultGov.id : undefined;
+    }
+
     const driver = await this.prisma.driver.create({
       data: {
         name: data.name,
         phone: data.phone,
         passwordHash,
+        governorateId: selectedGovId ?? null,
       },
     });
 
@@ -245,13 +344,15 @@ export class AuthService {
         phone: true,
         role: true,
         permissions: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
         createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async createStaff(data: { name: string; phone: string; password: string; permissions?: any }) {
+  async createStaff(data: { name: string; phone: string; password: string; permissions?: any; governorateId?: string | null }) {
     const existing = await this.prisma.admin.findUnique({
       where: { phone: data.phone },
     });
@@ -266,6 +367,7 @@ export class AuthService {
         passwordHash,
         role: 'staff',
         permissions: data.permissions || {},
+        governorateId: data.governorateId || null,
       },
       select: {
         id: true,
@@ -273,11 +375,13 @@ export class AuthService {
         phone: true,
         role: true,
         permissions: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
       },
     });
   }
 
-  async updateStaff(id: string, data: { name?: string; phone?: string; password?: string; permissions?: any }) {
+  async updateStaff(id: string, data: { name?: string; phone?: string; password?: string; permissions?: any; governorateId?: string | null }) {
     const staff = await this.prisma.admin.findUnique({ where: { id } });
     if (!staff || staff.role !== 'staff') {
       throw new NotFoundException('حساب المساعد غير موجود');
@@ -297,6 +401,7 @@ export class AuthService {
     if (data.name) updateData.name = data.name;
     if (data.phone) updateData.phone = data.phone;
     if (data.permissions) updateData.permissions = data.permissions;
+    if (data.governorateId !== undefined) updateData.governorateId = data.governorateId;
     if (data.password) {
       updateData.passwordHash = await bcrypt.hash(data.password, 10);
     }
@@ -310,6 +415,8 @@ export class AuthService {
         phone: true,
         role: true,
         permissions: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
       },
     });
   }

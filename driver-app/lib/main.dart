@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:driver_app/core/services/foreground_service.dart';
 import 'package:driver_app/core/services/startup_probe.dart';
 import 'package:driver_app/core/services/driver_theme_controller.dart';
+import 'package:provider/provider.dart';
 
 void main() async {
   StartupProbe.start();
@@ -117,151 +118,155 @@ class _DriverAppState extends State<DriverApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MultiRepositoryProvider(
-      providers: [
-        RepositoryProvider.value(value: widget.apiService),
-        RepositoryProvider.value(value: widget.socketService),
-        RepositoryProvider.value(value: widget.locationService),
-        RepositoryProvider.value(value: widget.themeController),
-      ],
-      child: MultiBlocProvider(
+    return ListenableProvider<DriverThemeController>.value(
+      value: widget.themeController,
+      child: MultiRepositoryProvider(
         providers: [
-          BlocProvider(
-            lazy: false,
-            create: (context) => AuthBloc(
-              apiService: context.read<ApiService>(),
-              socketService: context.read<SocketService>(),
-              locationService: context.read<LocationService>(),
-            )..add(AuthCheckRequested()),
-          ),
-          BlocProvider(
-            create: (context) => OrderBloc(
-              apiService: context.read<ApiService>(),
-              socketService: context.read<SocketService>(),
-            ),
-          ),
-          BlocProvider(
-            create: (context) => WalletBloc(
-              apiService: context.read<ApiService>(),
-            ),
-          ),
+          RepositoryProvider.value(value: widget.apiService),
+          RepositoryProvider.value(value: widget.socketService),
+          RepositoryProvider.value(value: widget.locationService),
         ],
-        child: ValueListenableBuilder<ThemeMode>(
-          valueListenable: widget.themeController,
-          builder: (context, mode, _) => MaterialApp(
-            title: 'كابتن السند',
-            debugShowCheckedModeBanner: false,
-            navigatorKey: _navigatorKey,
-            themeMode: mode,
-            darkTheme: _buildDarkTheme(_primaryColor),
-            builder: (context, child) => InternetConnectionGuard(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              lazy: false,
+              create: (context) => AuthBloc(
+                apiService: context.read<ApiService>(),
+                socketService: context.read<SocketService>(),
+                locationService: context.read<LocationService>(),
+              )..add(AuthCheckRequested()),
+            ),
+            BlocProvider(
+              create: (context) => OrderBloc(
+                apiService: context.read<ApiService>(),
+                socketService: context.read<SocketService>(),
+              ),
+            ),
+            BlocProvider(
+              create: (context) => WalletBloc(
+                apiService: context.read<ApiService>(),
+              ),
+            ),
+          ],
+          child: ValueListenableBuilder<ThemeMode>(
+            valueListenable: widget.themeController,
+            builder: (context, mode, _) => MaterialApp(
+              title: 'كابتن السند',
+              debugShowCheckedModeBanner: false,
               navigatorKey: _navigatorKey,
-              connectionChanges: _connectivity.onConnectivityChanged.map(
-                (results) =>
-                    results.any((item) => item != ConnectivityResult.none),
-              ),
-              checkTransport: _checkTransport,
-              onRecovered: () {
-                if (context.read<AuthBloc>().state is AuthAuthenticated) {
-                  context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
-                  context.read<WalletBloc>().add(WalletLoadBalance());
-                }
-              },
-              child: child ?? const SizedBox.shrink(),
-            ),
-            theme: ThemeData(
-              useMaterial3: true,
-              fontFamily: 'Cairo',
-              primaryColor: _primaryColor,
-              scaffoldBackgroundColor: const Color(0xFFF4F7FE),
-              colorScheme: ColorScheme.light(
-                primary: _primaryColor,
-                secondary: const Color(0xFF10B981),
-                error: const Color(0xFFEF4444),
-                surface: Colors.white,
-              ),
-              cardTheme: CardThemeData(
-                elevation: 0,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                      color: Colors.grey.withValues(alpha: 0.08), width: 1),
+              themeMode: mode,
+              darkTheme: _buildDarkTheme(_primaryColor),
+              builder: (context, child) => InternetConnectionGuard(
+                navigatorKey: _navigatorKey,
+                connectionChanges: _connectivity.onConnectivityChanged.map(
+                  (results) =>
+                      results.any((item) => item != ConnectivityResult.none),
                 ),
+                checkTransport: _checkTransport,
+                onRecovered: () {
+                  if (context.read<AuthBloc>().state is AuthAuthenticated) {
+                    context
+                        .read<OrderBloc>()
+                        .add(OrderLoadMyOrders(force: true));
+                    context.read<WalletBloc>().add(WalletLoadBalance());
+                  }
+                },
+                child: child ?? const SizedBox.shrink(),
               ),
-              appBarTheme: const AppBarTheme(
-                backgroundColor: Colors.white,
-                elevation: 0,
-                centerTitle: true,
-                iconTheme: IconThemeData(color: Color(0xFF1E293B)),
-                titleTextStyle: TextStyle(
-                  fontFamily: 'Cairo',
-                  color: Color(0xFF1E293B),
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+              theme: ThemeData(
+                useMaterial3: true,
+                fontFamily: 'Cairo',
+                primaryColor: _primaryColor,
+                scaffoldBackgroundColor: const Color(0xFFF4F7FE),
+                colorScheme: ColorScheme.light(
+                  primary: _primaryColor,
+                  secondary: const Color(0xFF10B981),
+                  error: const Color(0xFFEF4444),
+                  surface: Colors.white,
                 ),
-              ),
-              inputDecorationTheme: InputDecorationTheme(
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide:
-                      BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide:
-                      BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: _primaryColor, width: 2),
-                ),
-                labelStyle:
-                    const TextStyle(color: Color(0xFF64748B), fontSize: 14),
-              ),
-              elevatedButtonTheme: ElevatedButtonThemeData(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primaryColor,
-                  foregroundColor: Colors.white,
+                cardTheme: CardThemeData(
                   elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-                  alignment: Alignment.center,
+                  color: Colors.white,
                   shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                        color: Colors.grey.withValues(alpha: 0.08), width: 1),
+                  ),
+                ),
+                appBarTheme: const AppBarTheme(
+                  backgroundColor: Colors.white,
+                  elevation: 0,
+                  centerTitle: true,
+                  iconTheme: IconThemeData(color: Color(0xFF1E293B)),
+                  titleTextStyle: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: Color(0xFF1E293B),
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                inputDecorationTheme: InputDecorationTheme(
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
+                    borderSide:
+                        BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
                   ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    height: 1.2,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide:
+                        BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: _primaryColor, width: 2),
+                  ),
+                  labelStyle:
+                      const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                ),
+                elevatedButtonTheme: ElevatedButtonThemeData(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 12, horizontal: 20),
+                    alignment: Alignment.center,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                textButtonTheme: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    foregroundColor: _primaryColor,
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  foregroundColor: _primaryColor,
-                  textStyle: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+              locale: const Locale('ar', 'AE'),
+              supportedLocales: const [
+                Locale('ar', 'AE'),
+              ],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const SplashScreen(),
             ),
-            locale: const Locale('ar', 'AE'),
-            supportedLocales: const [
-              Locale('ar', 'AE'),
-            ],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: const SplashScreen(),
           ),
         ),
       ),

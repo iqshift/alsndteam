@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
 import 'package:restaurant_app/core/services/socket_service.dart';
@@ -16,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/features/auth/screens/login_screen.dart';
 import 'package:restaurant_app/core/services/notification_service.dart';
 import 'package:restaurant_app/core/widgets/whatsapp_icon.dart';
+import 'package:restaurant_app/features/home/widgets/banner_carousel_widget.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -24,7 +27,14 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  Timer? _serviceRetry;
+  bool _startingServices = false;
+  bool _servicesReady = false;
+  bool _openingNotification = false;
+  bool _alwaysOnTop = false;
+  bool _changingAlwaysOnTop = false;
+  NotificationService? _notificationService;
   int _currentIndex = 0;
   Map<String, dynamic>? _profile;
   StreamSubscription<Map<String, dynamic>>? _approveSub;
@@ -34,46 +44,161 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    NotificationService.requestPermissionExplicitly();
+    WidgetsBinding.instance.addObserver(this);
+    _serviceRetry = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _retryServices();
+      }
+    });
     _initSocket();
     context.read<OrderBloc>().add(OrderLoadZones());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _retryServices();
+  }
+
+  void _retryServices() {
+    if (!mounted) return;
+    if (!_servicesReady) {
+      _initSocket();
+    } else {
+      final id = _profile?['id']?.toString();
+      if (id != null &&
+          context.read<ApiService>().isAuthenticated &&
+          !context.read<ApiService>().isLoggingOut) {
+        context.read<SocketService>().connect(id);
+      }
+      _notificationService?.syncToken();
+    }
+  }
+
+  Future<void> _toggleAlwaysOnTop() async {
+    if (_changingAlwaysOnTop) return;
+    setState(() => _changingAlwaysOnTop = true);
+    try {
+      final changed = await const MethodChannel('restaurant_app/window')
+          .invokeMethod<bool>('setAlwaysOnTop', !_alwaysOnTop);
+      if (!mounted) return;
+      if (changed == true) {
+        setState(() => _alwaysOnTop = !_alwaysOnTop);
+      } else {
+        throw StateError('Could not change window priority');
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('تعذر تغيير تثبيت النافذة'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _changingAlwaysOnTop = false);
+    }
+  }
+
   void _initSocket() async {
+    if (_startingServices || !mounted) return;
+    _startingServices = true;
     final apiService = context.read<ApiService>();
     final socketService = context.read<SocketService>();
     try {
+      if (!apiService.isAuthenticated || apiService.isLoggingOut) return;
       final profile = await apiService.getProfile();
+      if (!mounted || !apiService.isAuthenticated || apiService.isLoggingOut) {
+        return;
+      }
       setState(() {
         _profile = profile;
       });
       socketService.connect(profile['id']);
 
       // تهيئة ومزامنة الإشعارات - تمرير userId مباشرة
-      final notificationService = NotificationService(apiService);
-      await notificationService.init(userId: profile['id'].toString());
+      if (defaultTargetPlatform != TargetPlatform.windows) {
+        final notificationService = _notificationService ??
+            NotificationService(
+              apiService,
+              onNotificationOpened: _openNotification,
+            );
+        _notificationService = notificationService;
+        await notificationService.init(userId: profile['id'].toString());
+      }
+      if (!mounted) return;
 
       // الاستماع لحدث تفعيل الحساب الفوري
-      _approveSub = socketService.onAccountApproved.listen((data) {
+      _approveSub ??= socketService.onAccountApproved.listen((data) {
         _showApprovalDialog();
       });
 
       // الاستماع لحدث رفض الحساب الفوري
-      _rejectSub = socketService.onAccountRejected.listen((data) {
+      _rejectSub ??= socketService.onAccountRejected.listen((data) {
         _showRejectionDialog(
             data['reason']?.toString() ?? 'تم رفض طلبك من قبل الإدارة');
       });
-    } catch (_) {}
+      _servicesReady = defaultTargetPlatform == TargetPlatform.windows ||
+          (_notificationService?.initialized ?? false);
+      context.read<OrderBloc>().add(OrderLoadZones());
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to initialize home services: $e');
+    } finally {
+      _startingServices = false;
+    }
 
     // جلب رقم هاتف الدعم الفني من إعدادات المنصة
     try {
       final settings = await apiService.getPublicSettings();
+      if (!mounted) return;
       if (settings['platformPhone'] != null) {
         setState(() {
           _platformPhone = settings['platformPhone'].toString();
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to load platform support phone: $e');
+    }
+  }
+
+  Future<void> _openNotification(Map<String, dynamic> data) async {
+    if (!mounted || _openingNotification) return;
+    final api = context.read<ApiService>();
+    if (!api.isAuthenticated || api.isLoggingOut) return;
+    if (data['type'] != 'order_status' && data['orderId'] == null) {
+      _initSocket();
+      return;
+    }
+    _openingNotification = true;
+    try {
+      final orders = await api.getMyOrders();
+      if (!mounted || !api.isAuthenticated || api.isLoggingOut) return;
+      context.read<OrderBloc>().add(OrderLoadHistory());
+      final matches = orders.where((order) =>
+          (data['orderId'] != null &&
+              order['id'].toString() == data['orderId'].toString()) ||
+          (data['orderNumber'] != null &&
+              order['orderNumber'].toString() ==
+                  data['orderNumber'].toString()));
+      if (matches.isEmpty) {
+        setState(() => _currentIndex = 1);
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('تفاصيل الطلب')),
+                body: SingleChildScrollView(
+                    child: OrderTrackingScreen(
+                        order: Map<String, dynamic>.from(matches.first))),
+              )));
+    } catch (_) {
+      if (mounted) {
+        setState(() => _currentIndex = 1);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('تعذر تحميل الطلب. تحقق من الاتصال وحاول مجدداً.'),
+          duration: Duration(seconds: 3),
+        ));
+      }
+    } finally {
+      _openingNotification = false;
+    }
   }
 
   void _openSupportWhatsApp() async {
@@ -81,18 +206,28 @@ class _HomeScreenState extends State<HomeScreen> {
     String phone = _platformPhone.trim();
 
     try {
-      // جلب رقم هاتف منصة الدعم الفني مباشرة وبشكل لحظي عند الضغط
-      final settings = await apiService.getPublicSettings();
-      if (settings['platformPhone'] != null &&
-          settings['platformPhone'].toString().trim().isNotEmpty) {
-        phone = settings['platformPhone'].toString().trim();
-        if (mounted) {
-          setState(() {
-            _platformPhone = phone;
-          });
+      // 1. محاولة جلب رقم هاتف الدعم الخاص بالمحافظة من ملف المطعم
+      final profile = await apiService.getProfile();
+      if (profile['supportPhone'] != null &&
+          profile['supportPhone'].toString().trim().isNotEmpty) {
+        phone = profile['supportPhone'].toString().trim();
+      } else {
+        // 2. البديل الاحتياطي: جلب رقم هاتف منصة الدعم العام من الإعدادات
+        final settings = await apiService.getPublicSettings();
+        if (settings['platformPhone'] != null &&
+            settings['platformPhone'].toString().trim().isNotEmpty) {
+          phone = settings['platformPhone'].toString().trim();
         }
       }
-    } catch (_) {}
+
+      if (mounted && phone.isNotEmpty) {
+        setState(() {
+          _platformPhone = phone;
+        });
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to resolve support phone: $e');
+    }
 
     if (phone.isEmpty) {
       if (mounted) {
@@ -145,6 +280,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _serviceRetry?.cancel();
+    _notificationService?.dispose();
     _approveSub?.cancel();
     _rejectSub?.cancel();
     super.dispose();
@@ -194,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF5C6BC0).withOpacity(0.3),
+                        color: const Color(0xFF5C6BC0).withValues(alpha: 0.3),
                         blurRadius: 6,
                         offset: const Offset(0, 2),
                       ),
@@ -215,12 +353,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Column(
+                Flexible(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      currentProfile['name'] ?? 'تيم السند',
+                      currentProfile['name'] ?? 'زون دليفري',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -238,6 +378,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   : _currentIndex == 2
                                       ? 'دليل أسعار التوصيل'
                                       : 'إعدادات الحساب والسياسات',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF64748B),
@@ -245,24 +387,38 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ],
-                ),
+                )),
               ],
             ),
             actions: [
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+                IconButton(
+                  tooltip: _alwaysOnTop
+                      ? 'إلغاء تثبيت النافذة'
+                      : 'تثبيت النافذة فوق النوافذ الأخرى',
+                  icon: Icon(_alwaysOnTop
+                      ? Icons.push_pin
+                      : Icons.push_pin_outlined),
+                  color: _alwaysOnTop
+                      ? const Color(0xFF00A8A8)
+                      : const Color(0xFF64748B),
+                  onPressed: _changingAlwaysOnTop ? null : _toggleAlwaysOnTop,
+                ),
               // ── أيقونة واتساب الدعم الكبيرة وتحتها كلمة "الدعم" ──
               Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8, top: 2, bottom: 2),
+                padding: const EdgeInsets.only(
+                    left: 12, right: 8, top: 2, bottom: 2),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: _openSupportWhatsApp,
                     borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
+                        children: [
                           WhatsAppIcon(size: 30),
                           SizedBox(height: 1),
                           Text(
@@ -322,7 +478,7 @@ class _HomeScreenState extends State<HomeScreen> {
             decoration: BoxDecoration(
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
+                  color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 20,
                   offset: const Offset(0, -4),
                 ),
@@ -400,7 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 20),
               const Text(
-                'مبروك! 🎉',
+                'مبروك!',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -455,9 +611,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final authState = context.read<AuthBloc>().state;
     final isPending =
         authState is AuthAuthenticated && authState.user['status'] == 'pending';
-    final businessType = authState is AuthAuthenticated
-        ? authState.user['businessType']?.toString()
-        : null;
 
     return BlocBuilder<OrderBloc, OrderState>(
       builder: (context, state) {
@@ -484,52 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(0, 8, 0, 100),
                   children: [
-                    // رأس الصفحة
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF5C6BC0).withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.radar_rounded,
-                                color: Color(0xFF5C6BC0), size: 18),
-                          ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'الطلبات النشطة',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF1E293B),
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF5C6BC0).withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '${state.activeOrders.length} طلب',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF5C6BC0),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // بطاقات الطلبات النشطة
+                    // بطاقات الطلبات
                     ...state.activeOrders
                         .map((order) => OrderTrackingScreen(order: order)),
                   ],
@@ -538,7 +646,185 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
 
-          // لا يوجد طلب نشط
+          // إذا كان حساب المطعم قيد المراجعة، نعرض كارت الانضمام المدمج الفاخر مباشرة تحت البانر بدون فراغ علوي كبير
+          if (isPending) {
+            return RefreshIndicator(
+              onRefresh: () async {
+                context.read<AuthBloc>().add(AuthCheckRequested());
+                context.read<OrderBloc>().add(OrderLoadZones());
+              },
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                  child: Column(
+                    children: [
+                      // 1. شريط البانر العشرين بالأعلى
+                      BannerCarouselWidget(
+                          apiService: context.read<ApiService>()),
+                      const SizedBox(height: 14),
+
+                      // 2. كارت قيد المراجعة المدمج والأنيق
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF0F172A)
+                                  .withValues(alpha: 0.04),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                          border: Border.all(
+                              color: const Color(0xFFFFEDD5), width: 1.5),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFF7ED),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                        color: const Color(0xFFFFEDD5)),
+                                  ),
+                                  child: const Icon(
+                                    Icons.verified_user_rounded,
+                                    size: 24,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'حسابك قيد المراجعة',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                          color: Color(0xFF0F172A),
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'يقوم فريق الإدارة بمراجعة الحساب وتفعيله قريباً',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF64748B),
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFF7ED),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                        color: const Color(0xFFFFEDD5)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFF59E0B),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'قيد التدقيق',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFFD97706),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+
+                            // شريط المراحل السريع والمدمج
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(14),
+                                border:
+                                    Border.all(color: const Color(0xFFF1F5F9)),
+                              ),
+                              child: Row(
+                                children: [
+                                  _buildStepProgressItem(
+                                    icon: Icons.check_circle_rounded,
+                                    title: 'التسجيل',
+                                    isCompleted: true,
+                                    isCurrent: false,
+                                  ),
+                                  Expanded(
+                                    child: Container(
+                                      height: 2,
+                                      margin: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      color: const Color(0xFFF59E0B),
+                                    ),
+                                  ),
+                                  _buildStepProgressItem(
+                                    icon: Icons.timelapse_rounded,
+                                    title: 'المراجعة',
+                                    isCompleted: false,
+                                    isCurrent: true,
+                                  ),
+                                  Expanded(
+                                    child: Container(
+                                      height: 2,
+                                      margin: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  _buildStepProgressItem(
+                                    icon: Icons.rocket_launch_rounded,
+                                    title: 'التفعيل',
+                                    isCompleted: false,
+                                    isCurrent: false,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          // لا يوجد طلب نشط - عرض التصميم البسيط والنظيف بالكامل
           return RefreshIndicator(
             onRefresh: () async {
               context.read<AuthBloc>().add(AuthCheckRequested());
@@ -546,76 +832,124 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              child: Container(
-                constraints: BoxConstraints(
-                    minHeight: MediaQuery.of(context).size.height - 200),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Image.asset(
-                      'assets/images/logo.png',
-                      height: 180,
-                      width: 180,
-                      fit: BoxFit.contain,
+              child: Column(
+                children: [
+                  BannerCarouselWidget(apiService: context.read<ApiService>()),
+                  Container(
+                    width: double.infinity,
+                    alignment: Alignment.topCenter,
+                    padding: const EdgeInsets.only(
+                        top: 24, left: 28, right: 28, bottom: 40),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(height: 16),
+                        // 2. العنوان والنص التوجيهي البسيط المريح للعين
+                        Text(
+                          'لا يوجد طلب نشط حالياً',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF1E293B),
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        SizedBox(height: 12),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'اضغط على زر "طلب سائق جديد" أسفل الشاشة لإرسال طلب شحن وتوصيل فوري للزبائن.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF64748B),
+                              fontFamily: 'Cairo',
+                              height: 1.6,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 32),
-                    Text(
-                      isPending
-                          ? 'حسابك قيد المراجعة والتدقيق ⌛'
-                          : 'لا يوجد طلب نشط حالياً',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E293B),
-                        fontFamily: 'Cairo',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      isPending
-                          ? 'لقد تم تقديم معلومات ${businessType == 'مطعم' ? 'مطعمك' : businessType == 'بقالة' ? 'بقالتك' : businessType == 'مكتبة' ? 'مكتبتك' : businessType == 'ماركت' ? 'متجرك' : 'نشاطك التجاري'} بنجاح. حسابك الآن في حالة المراجعة بانتظار موافقة الإدارة لتتمكن من إرسال وتوصيل طلباتك للزبائن.'
-                          : 'اضغط على زر "طلب سائق جديد" أسفل الشاشة لإرسال طلب شحن وتوصيل فوري',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: Color(0xFF64748B),
-                        fontFamily: 'Cairo',
-                        height: 1.6,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );
         }
 
-        return Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 48, color: Colors.red),
-              const SizedBox(height: 16),
-              const Text(
-                'فشل تحميل الطلبات',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B)),
+        return RefreshIndicator(
+          onRefresh: () async {
+            context.read<OrderBloc>().add(OrderLoadZones());
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Container(
+              constraints: BoxConstraints(
+                  minHeight: MediaQuery.of(context).size.height - 200),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: const Color(0xFFFCA5A5), width: 1.5),
+                    ),
+                    child: const Icon(Icons.error_outline_rounded,
+                        size: 44, color: Color(0xFFEF4444)),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'فشل تحميل الطلبات',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF1E293B),
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'يرجى التأكد من الاتصال بالإنترنت ثم الضغط على زر إعادة المحاولة',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF64748B),
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      context.read<OrderBloc>().add(OrderLoadZones());
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                    label: const Text(
+                      'إعادة المحاولة',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
-                onPressed: () {
-                  context.read<OrderBloc>().add(OrderLoadZones());
-                },
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('إعادة المحاولة'),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -721,48 +1055,95 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showPendingAlert() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded,
-                color: Color(0xFFD97706), size: 28),
-            SizedBox(width: 10),
-            Text(
-              'الحساب قيد المراجعة',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontFamily: 'Cairo',
-                fontSize: 18,
-              ),
-            ),
-          ],
-        ),
-        content: const Text(
-          'حسابك قيد المراجعة حالياً من قبل الإدارة. يرجى الانتظار لحين تفعيل الحساب لتتمكن من إرسال طلبات جديدة وتتبع السائقين.',
+  Widget _buildStepProgressItem({
+    required IconData icon,
+    required String title,
+    required bool isCompleted,
+    required bool isCurrent,
+  }) {
+    final color = isCompleted
+        ? const Color(0xFF10B981)
+        : isCurrent
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF94A3B8);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 20, color: color),
+        const SizedBox(height: 4),
+        Text(
+          title,
           style: TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 14,
-            height: 1.5,
+            fontSize: 11,
+            fontWeight:
+                isCurrent || isCompleted ? FontWeight.bold : FontWeight.w500,
+            color: color,
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'حسناً',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
+}
+
+class RectangleStreetRoadPainter extends CustomPainter {
+  final Color roadColor;
+  final Color dashColor;
+  RectangleStreetRoadPainter(
+      {required this.roadColor, required this.dashColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.width;
+    final height = size.height;
+
+    // 1. مسار الشارع المستطيلي الإحاطي منحني الزوايا
+    final rectPath = Path();
+    final RRect rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(14, 14, width - 28, height - 28),
+      const Radius.circular(28),
+    );
+    rectPath.addRRect(rrect);
+
+    // رسم هيكل الشارع المستطيلي العريض
+    final outerRoadPaint = Paint()
+      ..color = roadColor.withValues(alpha: 0.15)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 38
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(rectPath, outerRoadPaint);
+
+    final innerRoadPaint = Paint()
+      ..color = roadColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 24
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(rectPath, innerRoadPaint);
+
+    // 2. خط الشارع المتقطع الأبيض الناصع المحيط بالمستطيل بالكامل
+    final dashPaint = Paint()
+      ..color = dashColor
+      ..strokeWidth = 3.0
+      ..style = PaintingStyle.stroke;
+
+    const dashWidth = 8.0;
+    const dashSpace = 6.0;
+
+    for (var pathMetric in rectPath.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < pathMetric.length) {
+        canvas.drawPath(
+          pathMetric.extractPath(distance, distance + dashWidth),
+          dashPaint,
+        );
+        distance += dashWidth + dashSpace;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

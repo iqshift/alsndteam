@@ -4,6 +4,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ACTIVE_DRIVER_ORDER_STATUSES, MAX_AUTOMATIC_DRIVER_ORDERS, committedDriverBalance } from '../orders/order-capacity';
 
 @Injectable()
 export class DispatchService implements OnModuleInit {
@@ -79,14 +80,30 @@ export class DispatchService implements OnModuleInit {
 
     if (!order || order.status !== 'searching_driver') return;
 
-    // جلب الإعدادات من قاعدة البيانات
-    const adminSettings = await this.prisma.adminSettings.findUnique({
-      where: { id: 'default' },
-    });
-    const settings = (adminSettings?.settings as any) || {};
-    const maxSearchDuration = settings.maxSearchDuration ?? 20; // بالدقائق
-    const maxSearchRadius = settings.maxSearchRadius ?? 10;   // بالكيلومترات
-    const driverDecisionDuration = settings.driverDecisionDuration ?? 30; // بالثواني
+    // جلب الإعدادات (الأولوية لإعدادات المحافظة التابع لها الطلب)
+    let maxSearchDuration = 20;
+    let maxSearchRadius = 10;
+    let driverDecisionDuration = 30;
+
+    if (order.governorateId || order.restaurant?.governorateId) {
+      const govId = order.governorateId || order.restaurant?.governorateId;
+      const gov = await this.prisma.governorate.findUnique({
+        where: { id: govId },
+      });
+      if (gov) {
+        maxSearchDuration = gov.maxSearchDuration ?? 20;
+        maxSearchRadius = Number(gov.maxSearchRadius ?? 10);
+        driverDecisionDuration = gov.driverDecisionDuration ?? 30;
+      }
+    } else {
+      const adminSettings = await this.prisma.adminSettings.findUnique({
+        where: { id: 'default' },
+      });
+      const settings = (adminSettings?.settings as any) || {};
+      maxSearchDuration = settings.maxSearchDuration ?? 20;
+      maxSearchRadius = settings.maxSearchRadius ?? 10;
+      driverDecisionDuration = settings.driverDecisionDuration ?? 30;
+    }
 
     // 1. التحقق من انتهاء دورة حياة الطلب (الوقت المنقضي)
     const elapsedMs = Date.now() - order.createdAt.getTime();
@@ -131,16 +148,22 @@ export class DispatchService implements OnModuleInit {
     // حساب الاستقطاع الكلي المطلوب (استقطاع السائق + عمولة المطعم)
     const totalRequiredDeduction = Number(order.driverDeduction) + Number(order.restaurantCommission);
 
+    const whereDriver: any = {
+      availabilityStatus: { in: ['available', 'on_delivery'] },
+      status: 'active',
+      walletBalance: { gt: 0, gte: totalRequiredDeduction },
+      locationUpdatedAt: {
+        gte: new Date(Date.now() - 15 * 60 * 1000), // 15 minutes ago
+      },
+    };
+
+    if (order.governorateId) {
+      whereDriver.governorateId = order.governorateId;
+    }
+
     // Find available drivers
     const allDrivers = await this.prisma.driver.findMany({
-      where: {
-        availabilityStatus: 'available',
-        status: 'active',
-        walletBalance: { gt: 0, gte: totalRequiredDeduction },
-        locationUpdatedAt: {
-          gte: new Date(Date.now() - 15 * 60 * 1000), // 15 minutes ago
-        },
-      },
+      where: whereDriver,
       select: {
         id: true,
         name: true,
@@ -148,6 +171,10 @@ export class DispatchService implements OnModuleInit {
         walletBalance: true,
         lat: true,
         lng: true,
+        orders: {
+          where: { status: { in: ACTIVE_DRIVER_ORDER_STATUSES } },
+          select: { driverDeduction: true, restaurantCommission: true },
+        },
       },
     });
 
@@ -160,8 +187,11 @@ export class DispatchService implements OnModuleInit {
       existingBroadcasts.map((b) => b.driverId),
     );
 
-    const filteredDrivers = allDrivers.filter(
-      (d) => !broadcastedDriverIds.has(d.id),
+    const filteredDrivers = allDrivers.filter((driver) =>
+      !broadcastedDriverIds.has(driver.id) &&
+      driver.orders.length < MAX_AUTOMATIC_DRIVER_ORDERS &&
+      Number(driver.walletBalance) >=
+        committedDriverBalance(driver.orders) + totalRequiredDeduction,
     );
 
     // Calculate distance and sort
@@ -199,12 +229,14 @@ export class DispatchService implements OnModuleInit {
       this.events.notifyDriverNewOrder(driver.id, {
         orderId,
         restaurantName: order.restaurant.name,
+        restaurantImage: order.restaurant.imageUrl,
         businessType: order.restaurant.businessType,
         deliveryPrice: order.deliveryPrice,
         driverDeduction: order.driverDeduction,
         restaurantCommission: order.restaurantCommission,
         orderValue: order.orderValue,
         customerAddress: order.customerAddress,
+        isFreeDelivery: order.isFreeDelivery ?? false,
         tier: effectiveTier,
         decisionDuration: driverDecisionDuration,
       });
@@ -216,6 +248,8 @@ export class DispatchService implements OnModuleInit {
           order.orderNumber,
           order.customerAddress,
           Number(order.deliveryPrice),
+          order.id,
+          driverDecisionDuration,
         );
       } catch (notifErr) {
         this.logger.warn(`FCM driver broadcast failed for ${driver.id}: ${notifErr.message}`);

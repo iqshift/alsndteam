@@ -186,15 +186,16 @@ export default function EmployeeDetailPage() {
                 <th>الكود</th>
                 <th>القيمة</th>
                 <th>الحالة</th>
+                <th>المستخدم بواسطة (السائق)</th>
                 <th>تاريخ الإنشاء</th>
                 <th>تاريخ الاستخدام</th>
               </tr>
             </thead>
             <tbody>
               {reportLoading ? (
-                <tr><td colSpan={5} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري تحميل التقرير...</td></tr>
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري تحميل التقرير...</td></tr>
               ) : !report?.codes || report.codes.length === 0 ? (
-                <tr><td colSpan={5}>
+                <tr><td colSpan={6}>
                   <div className="empty-state">
                     <div className="empty-state-icon"><TicketIcon size={48} /></div>
                     <div className="empty-state-text">لا توجد بطاقات منشأة في هذه الفترة</div>
@@ -213,6 +214,22 @@ export default function EmployeeDetailPage() {
                       <span className={`badge ${code.isUsed ? 'badge-danger' : 'badge-success'}`}>
                         {code.isUsed ? 'مستخدمة' : 'متاحة'}
                       </span>
+                    </td>
+                    <td>
+                      {code.usedByDriver ? (
+                        <a
+                          href={`/drivers/${code.usedByDriver.id}`}
+                          onClick={(e) => { e.preventDefault(); navigate(`/drivers/${code.usedByDriver.id}`); }}
+                          style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                          <span>{code.usedByDriver.name}</span>
+                          <span style={{ fontSize: 11, color: 'var(--text-secondary)', direction: 'ltr' }}>({code.usedByDriver.phone})</span>
+                        </a>
+                      ) : code.isUsed ? (
+                        <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>سائق</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>-</span>
+                      )}
                     </td>
                     <td>{new Date(code.createdAt).toLocaleString('ar-IQ')}</td>
                     <td>{code.usedAt ? new Date(code.usedAt).toLocaleString('ar-IQ') : '-'}</td>

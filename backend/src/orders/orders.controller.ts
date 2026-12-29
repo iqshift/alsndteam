@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
+import { AdminScope } from '../common/decorators/admin-scope.decorator';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { CreateOrderDto, UpdateOrderStatusDto, BroadcastResponseDto } from './dto/orders.dto';
@@ -16,17 +17,89 @@ export class OrdersController {
     private dispatchService: DispatchService,
   ) {}
 
-  // ─── Restaurant endpoints ───
+  // ─── Admin endpoints (اللمسارات الثابتة للأدمن - توضع في البداية لمنع المسارات العامة) ───
+  @Get('admin')
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'read' })
+  getAllOrders(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.ordersService.getAllOrders({ governorateId: govId });
+  }
+
+  @Get('admin/page')
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'read' })
+  getOrdersPage(
+    @Req() req: any,
+    @Query('page') page?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('date') date?: string,
+  ) {
+    return this.ordersService.getAdminOrdersPage({
+      governorateId: req.user?.governorateId ?? null,
+      page: Number(page) || 1,
+      status,
+      search,
+      date,
+    });
+  }
+
+  @Get('admin/:id')
+  @AdminScope({ model: 'order', source: 'params', key: 'id' })
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'read' })
+  getAdminOrder(@Req() req: any, @UuidParam('id') id: string) {
+    return this.ordersService.getAdminOrder(id, req.user?.governorateId ?? null);
+  }
+
+  @Post('admin/assign')
+  @AdminScope({ model: 'order', source: 'body', key: 'orderId' }, { model: 'driver', source: 'body', key: 'driverId' })
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'update' })
+  manuallyAssign(
+    @CurrentUser() user: any,
+    @Body() body: { orderId: string; driverId: string },
+  ) {
+    return this.ordersService.manuallyAssign(body.orderId, body.driverId, user.id);
+  }
+
+  @Post('admin/transfer')
+  @AdminScope({ model: 'order', source: 'body', key: 'orderId' }, { model: 'driver', source: 'body', key: 'driverId' })
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'update' })
+  transferOrder(
+    @CurrentUser() user: any,
+    @Body() body: { orderId: string; driverId: string },
+  ) {
+    return this.ordersService.transferOrder(body.orderId, body.driverId, user.id);
+  }
+
+  @Post('admin/retry-broadcast')
+  @AdminScope({ model: 'order', source: 'body', key: 'orderId' })
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'update' })
+  async retryBroadcast(@Body() body: { orderId: string }) {
+    await this.dispatchService.broadcastOrder(body.orderId, 1);
+    return { message: 'Broadcast retry triggered', orderId: body.orderId };
+  }
+
+  @Post('admin/cancel')
+  @AdminScope({ model: 'order', source: 'body', key: 'orderId' })
+  @Roles('admin')
+  @Permissions({ resource: 'orders', action: 'update' })
+  adminCancelOrder(
+    @CurrentUser() user: any,
+    @Body() body: { orderId: string },
+  ) {
+    return this.ordersService.adminCancelOrder(body.orderId, user.id);
+  }
+
+  // ─── Restaurant static endpoints ───
   @Post()
   @Roles('restaurant')
   createOrder(@CurrentUser() user: any, @Body() dto: CreateOrderDto) {
     return this.ordersService.createOrder(user.id, dto);
-  }
-
-  @Post(':id/cancel')
-  @Roles('restaurant')
-  cancelOrder(@CurrentUser() user: any, @UuidParam('id') id: string) {
-    return this.ordersService.cancelOrder(user.id, id);
   }
 
   @Get('restaurant')
@@ -35,7 +108,7 @@ export class OrdersController {
     return this.ordersService.getRestaurantOrders(user.id);
   }
 
-  // ─── Driver endpoints ───
+  // ─── Driver static endpoints ───
   @Get('driver')
   @Roles('driver')
   getDriverOrders(@CurrentUser() user: any) {
@@ -60,6 +133,13 @@ export class OrdersController {
     return this.ordersService.rejectOrder(user.id, dto.orderId);
   }
 
+  // ─── Parameterized / Wildcard endpoints (توضع في النهاية) ───
+  @Post(':id/cancel')
+  @Roles('restaurant')
+  cancelOrder(@CurrentUser() user: any, @UuidParam('id') id: string) {
+    return this.ordersService.cancelOrder(user.id, id);
+  }
+
   @Patch('driver/:id/status')
   @Roles('driver')
   updateStatus(
@@ -68,32 +148,5 @@ export class OrdersController {
     @Body() dto: UpdateOrderStatusDto,
   ) {
     return this.ordersService.updateOrderStatus(id, user.id, dto.status);
-  }
-
-  // ─── Admin endpoints ───
-  @Get('admin')
-  @Roles('admin')
-  @Permissions({ resource: 'orders', action: 'read' })
-  getAllOrders() {
-    return this.ordersService.getAllOrders();
-  }
-
-  @Post('admin/assign')
-  @Roles('admin')
-  @Permissions({ resource: 'orders', action: 'update' })
-  manuallyAssign(
-    @CurrentUser() user: any,
-    @Body() body: { orderId: string; driverId: string },
-  ) {
-    return this.ordersService.manuallyAssign(body.orderId, body.driverId, user.id);
-  }
-
-  // ─── Admin: Retry Broadcast ───
-  @Post('admin/retry-broadcast')
-  @Roles('admin')
-  @Permissions({ resource: 'orders', action: 'update' })
-  async retryBroadcast(@Body() body: { orderId: string }) {
-    await this.dispatchService.broadcastOrder(body.orderId, 1);
-    return { message: 'Broadcast retry triggered', orderId: body.orderId };
   }
 }

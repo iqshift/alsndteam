@@ -43,3 +43,6 @@
 Thumbs.db
 Ehthumbs.db
 Desktop.ini
+
+# Isolated local financial integration database (never deploy)
+/.finance-test-db/

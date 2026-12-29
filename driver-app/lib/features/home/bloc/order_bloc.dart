@@ -129,6 +129,7 @@ class OrderError extends OrderState {
 }
 
 const String noInternetMessage = 'لا يوجد اتصال بالإنترنت';
+const int maxAutomaticActiveOrders = 2;
 
 bool _isNetworkError(Object error) {
   if (error is TimeoutException) return true;
@@ -224,8 +225,10 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       orderHistory: orders
           .where((o) => ['delivered', 'cancelled'].contains(o['status']))
           .toList(),
-      pendingBroadcasts:
-          active.isEmpty && _isDriverAvailable && !stale ? pending : const [],
+      pendingBroadcasts: active.length < maxAutomaticActiveOrders &&
+              _isDriverAvailable && !stale
+          ? pending
+          : const [],
       actionError: error,
       lastUpdatedStatus: status,
       isStale: stale,
@@ -314,7 +317,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       if (event.isAvailable) _reload();
     } else if (event is OrderNewBroadcastReceived) {
       if (!_isDriverAvailable) return;
-      if (current?.activeOrders.isNotEmpty == true) return;
+      if ((current?.activeOrders.length ?? 0) >= maxAutomaticActiveOrders) return;
       // Socket events are hints; show only offers confirmed by the HTTP API.
       _reload();
     } else if (event is OrderUnavailable) {
@@ -338,7 +341,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       final orders = _orders(current);
       if (event is OrderAcceptRequested &&
           (!_isDriverAvailable ||
-              current.activeOrders.isNotEmpty ||
+              current.activeOrders.length >= maxAutomaticActiveOrders ||
               !current.pendingBroadcasts
                   .any((o) => o['orderId'] == event.orderId))) {
         return;

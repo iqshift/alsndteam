@@ -42,8 +42,8 @@ export class AppVersionService {
 
   async listFiles(appType: string) {
     const fs = require('fs');
-    const { join } = require('path');
-    const apkDir = join(process.cwd(), 'uploads', 'apk');
+    const { join, resolve } = require('path');
+    const apkDir = resolve(process.cwd(), 'uploads', 'apk');
     if (!fs.existsSync(apkDir)) return [];
 
     const files = fs.readdirSync(apkDir);
@@ -61,12 +61,12 @@ export class AppVersionService {
 
   async deleteFile(appType: string, filename: string) {
     const fs = require('fs');
-    const { join } = require('path');
-    const apkDir = join(process.cwd(), 'uploads', 'apk');
-    const filePath = join(apkDir, filename);
+    const { resolve, sep } = require('path');
+    const apkDir = resolve(process.cwd(), 'uploads', 'apk');
+    const filePath = resolve(apkDir, filename);
 
     // التحقق الأمني: عدم الخروج عن مجلد الـ apk
-    if (!filePath.startsWith(apkDir)) {
+    if (!filePath.startsWith(apkDir + sep)) {
       throw new Error('مسار غير مصرح به');
     }
 

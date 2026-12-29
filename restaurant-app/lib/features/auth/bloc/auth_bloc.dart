@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:dio/dio.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
+import 'package:restaurant_app/core/services/socket_service.dart';
 
 // ─── Events ───
 abstract class AuthEvent extends Equatable {
@@ -28,14 +29,18 @@ abstract class AuthState extends Equatable {
 }
 
 class AuthInitial extends AuthState {}
+
 class AuthLoading extends AuthState {}
+
 class AuthAuthenticated extends AuthState {
   final Map<String, dynamic> user;
   AuthAuthenticated({required this.user});
   @override
   List<Object?> get props => [user];
 }
+
 class AuthUnauthenticated extends AuthState {}
+
 class AuthError extends AuthState {
   final String message;
   AuthError({required this.message});
@@ -46,9 +51,13 @@ class AuthError extends AuthState {
 // ─── BLoC ───
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final ApiService _apiService;
+  final SocketService _socketService;
 
-  AuthBloc({required ApiService apiService})
-      : _apiService = apiService,
+  AuthBloc({
+    required ApiService apiService,
+    required SocketService socketService,
+  })  : _apiService = apiService,
+        _socketService = socketService,
         super(AuthInitial()) {
     on<AuthCheckRequested>(_onCheckRequested);
     on<AuthLoginRequested>(_onLoginRequested);
@@ -61,43 +70,42 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await _apiService.loadTokens();
       if (_apiService.isAuthenticated) {
         final cachedUser = await _apiService.getCachedUser();
-        if (cachedUser != null && cachedUser['status'] != 'rejected') {
+        if (cachedUser != null) {
           emit(AuthAuthenticated(user: cachedUser));
         }
 
         try {
           final user = await _apiService.getProfile();
-          if (user['status'] == 'rejected') {
-            await _apiService.clearTokens();
-            emit(AuthUnauthenticated());
-            return;
-          }
           await _apiService.saveCachedUser(user);
           emit(AuthAuthenticated(user: user));
           return;
         } catch (e) {
-          if (e is DioException && e.response?.statusCode != null) {
-            final statusCode = e.response!.statusCode;
-            if (statusCode == 401 || statusCode == 403) {
-              await _apiService.clearTokens();
-              emit(AuthUnauthenticated());
-              return;
-            }
-          }
-          if (cachedUser != null && cachedUser['status'] != 'rejected') {
+          if (cachedUser != null) {
             emit(AuthAuthenticated(user: cachedUser));
             return;
           }
-          await _apiService.clearTokens();
-          emit(AuthUnauthenticated());
+          emit(AuthAuthenticated(user: _retainedSessionUser()));
           return;
         }
       } else {
         emit(AuthUnauthenticated());
       }
     } catch (e) {
-      emit(AuthUnauthenticated());
+      if (_apiService.isAuthenticated) {
+        emit(AuthAuthenticated(user: _retainedSessionUser()));
+      } else {
+        emit(AuthUnauthenticated());
+      }
     }
+  }
+
+  Map<String, dynamic> _retainedSessionUser() {
+    return const {
+      'id': '',
+      'name': 'المطعم',
+      'phone': '',
+      'status': 'session_retained',
+    };
   }
 
   Future<void> _onLoginRequested(
@@ -106,6 +114,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       await _apiService.login(phone: event.phone, password: event.password);
       final user = await _apiService.getProfile();
+      await _apiService.saveCachedUser(user);
       emit(AuthAuthenticated(user: user));
     } catch (e) {
       String errMsg = 'فشل تسجيل الدخول. يرجى التحقق من البيانات والاتصال.';
@@ -127,6 +136,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _onLogout(
       AuthLogoutRequested event, Emitter<AuthState> emit) async {
+    _socketService.disconnect();
     await _apiService.logout();
     emit(AuthUnauthenticated());
   }

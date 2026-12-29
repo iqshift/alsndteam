@@ -128,17 +128,17 @@ export default function ReportsPage() {
   const handleExportCSV = () => {
     let csvContent = 'data:text/csv;charset=utf-8,\uFEFF';
     if (activeTab === 'drivers') {
-      csvContent += 'اسم السائق,الهاتف,عدد التوصيلات المكتملة,إجمالي الاستقطاع المكتسب,متوسط زمن التوصيل (دقيقة)\n';
+      csvContent += 'اسم السائق,الهاتف,عدد التوصيلات المكتملة,إجمالي خصومات المحفظة التشغيلية,متوسط زمن التوصيل (دقيقة)\n';
       filteredDrivers.forEach(d => {
         csvContent += `"${d.name || d.driverName || ''}","${d.phone || ''}",${d.totalDeliveries || d.total_deliveries || 0},${d.totalEarned || d.total_earned || 0},${Math.round(Number(d.avgDeliveryTime || d.avg_delivery_time || 0))}\n`;
       });
     } else if (activeTab === 'restaurants') {
-      csvContent += 'اسم المطعم,الهاتف,نوع الاشتراك,إجمالي الطلبات,الطلبات المكتملة,إجمالي التوصيل,إجمالي عمولة المنصة\n';
+      csvContent += 'اسم المطعم,الهاتف,نوع الاشتراك,إجمالي الطلبات,الطلبات المكتملة,إجمالي التوصيل,إجمالي عمولات الطلبات التشغيلية\n';
       filteredRestaurants.forEach(r => {
         csvContent += `"${r.name || ''}","${r.phone || ''}","${r.billingMode === 'subscription' ? 'اشتراك شهري' : 'عمولة بالطلب'}",${r.totalOrders || 0},${r.deliveredOrders || 0},${r.totalDeliveryPrice || 0},${r.totalCommissions || 0}\n`;
       });
     } else {
-      csvContent += 'المنطقة,عدد الطلبات,إجمالي إيرادات التوصيل\n';
+      csvContent += 'المنطقة,عدد الطلبات,إجمالي أجور التوصيل\n';
       filteredZones.forEach(z => {
         csvContent += `"${z.name || z.zoneName || ''}",${z.totalOrders || z.total_orders || 0},${z.totalRevenue || z.total_revenue || 0}\n`;
       });
@@ -381,7 +381,7 @@ export default function ReportsPage() {
         <div className="card" style={{ padding: 18, borderRadius: 12, borderRight: '4px solid #8b5cf6' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>استقطاعات السائقين</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>خصومات محافظ السائقين</div>
               <div style={{ fontSize: 22, fontWeight: 900, color: '#7c3aed', marginTop: 4 }}>
                 {Number(summary?.totalDriverDeductions || 0).toLocaleString()} <span style={{ fontSize: 12, fontWeight: 700 }}>د.ع</span>
               </div>
@@ -391,7 +391,7 @@ export default function ReportsPage() {
             </div>
           </div>
           <div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>
-            خصومات محافظ الكباتن
+            مبلغ تشغيلي مستهلك من أرصدة مشحونة مسبقاً
           </div>
         </div>
 
@@ -399,7 +399,7 @@ export default function ReportsPage() {
         <div className="card" style={{ padding: 18, borderRadius: 12, borderRight: '4px solid #f59e0b' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>عمولات المطاعم</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>عمولات الطلبات التشغيلية</div>
               <div style={{ fontSize: 22, fontWeight: 900, color: '#d97706', marginTop: 4 }}>
                 {Number(summary?.totalRestaurantCommissions || 0).toLocaleString()} <span style={{ fontSize: 12, fontWeight: 700 }}>د.ع</span>
               </div>
@@ -409,7 +409,7 @@ export default function ReportsPage() {
             </div>
           </div>
           <div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>
-            عمولات المطاعم بالطلب
+            خصومات تشغيلية لا تُضاف إلى أرباح المنصة
           </div>
         </div>
 
@@ -450,7 +450,7 @@ export default function ReportsPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {top3Restaurants.map((res: any, idx: number) => {
-                const rankBadge = idx === 0 ? '🥇 المركز الأول' : idx === 1 ? '🥈 المركز الثاني' : '🥉 المركز الثالث';
+                const rankBadge = idx === 0 ? 'المركز الأول' : idx === 1 ? 'المركز الثاني' : 'المركز الثالث';
                 const rankColor = idx === 0 ? '#b45309' : idx === 1 ? '#475569' : '#b45309';
                 const rankBg = idx === 0 ? '#fef3c7' : idx === 1 ? '#f1f5f9' : '#fff7ed';
 
@@ -532,7 +532,7 @@ export default function ReportsPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {top3Drivers.map((drv: any, idx: number) => {
-                const rankBadge = idx === 0 ? '🥇 المركز الأول' : idx === 1 ? '🥈 المركز الثاني' : '🥉 المركز الثالث';
+                const rankBadge = idx === 0 ? 'المركز الأول' : idx === 1 ? 'المركز الثاني' : 'المركز الثالث';
                 const rankColor = idx === 0 ? '#047857' : idx === 1 ? '#475569' : '#b45309';
                 const rankBg = idx === 0 ? '#d1fae5' : idx === 1 ? '#f1f5f9' : '#fff7ed';
 
@@ -631,7 +631,7 @@ export default function ReportsPage() {
           {/* Bar 2: Driver Deductions */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 800, marginBottom: 6 }}>
-              <span style={{ color: '#7c3aed' }}>استقطاعات الكباتن والمحافظ (Driver Deductions)</span>
+              <span style={{ color: '#7c3aed' }}>خصومات محافظ السائقين التشغيلية</span>
               <span style={{ color: '#7c3aed' }}>{Number(summary?.totalDriverDeductions || 0).toLocaleString()} د.ع</span>
             </div>
             <div style={{ height: 14, borderRadius: 7, backgroundColor: '#f3e8ff', overflow: 'hidden' }}>
@@ -650,7 +650,7 @@ export default function ReportsPage() {
           {/* Bar 3: Restaurant Commissions */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 800, marginBottom: 6 }}>
-              <span style={{ color: '#d97706' }}>عمولات المطاعم (Restaurant Commissions)</span>
+              <span style={{ color: '#d97706' }}>عمولات الطلبات التشغيلية</span>
               <span style={{ color: '#d97706' }}>{Number(summary?.totalRestaurantCommissions || 0).toLocaleString()} د.ع</span>
             </div>
             <div style={{ height: 14, borderRadius: 7, backgroundColor: '#fef3c7', overflow: 'hidden' }}>
@@ -756,7 +756,7 @@ export default function ReportsPage() {
                   <th>السائق / الكابتن</th>
                   <th>رقم الهاتف</th>
                   <th>الرحلات المكتملة</th>
-                  <th>استقطاعات المحفظة المكتسبة</th>
+                  <th>خصومات المحفظة التشغيلية</th>
                   <th>متوسط سرعة التوصيل</th>
                 </tr>
               </thead>
@@ -825,7 +825,7 @@ export default function ReportsPage() {
                   <th>إجمالي الطلبات</th>
                   <th>الطلبات المكتملة</th>
                   <th>إجمالي أجور التوصيل</th>
-                  <th>عمولات المنصة</th>
+                  <th>عمولات الطلبات التشغيلية</th>
                 </tr>
               </thead>
               <tbody>
@@ -888,7 +888,7 @@ export default function ReportsPage() {
                 <tr>
                   <th>المنطقة / الحي</th>
                   <th>عدد الطلبات</th>
-                  <th>إجمالي إيرادات التوصيل</th>
+                  <th>إجمالي أجور التوصيل</th>
                 </tr>
               </thead>
               <tbody>

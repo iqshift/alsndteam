@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
 
@@ -79,6 +79,32 @@ export class WalletService {
         },
       });
 
+      // Update supervisor collected cash for governorate
+      if (driver.governorateId) {
+        const supervisor = await tx.admin.findFirst({
+          where: {
+            role: 'admin',
+            governorateId: driver.governorateId,
+          },
+        });
+
+        if (supervisor) {
+          await tx.supervisorBalance.upsert({
+            where: { adminId: supervisor.id },
+            update: {
+              collectedCash: {
+                increment: rechargeCode.value,
+              },
+            },
+            create: {
+              adminId: supervisor.id,
+              governorateId: driver.governorateId,
+              collectedCash: rechargeCode.value,
+            },
+          });
+        }
+      }
+
       return driver.walletBalance;
     });
 
@@ -150,8 +176,20 @@ export class WalletService {
     return { codes, count: codes.length };
   }
 
-  async getAllCodes() {
+  async getAllCodes(governorateId?: string | null) {
+    if (!governorateId) {
+      return [];
+    }
+
+    const where: any = {
+      OR: [
+        { createdByEmployee: { governorateId } },
+        { usedByDriverId: { in: (await this.prisma.driver.findMany({ where: { governorateId }, select: { id: true } })).map(d => d.id) } },
+      ],
+    };
+
     return this.prisma.rechargeCode.findMany({
+      where,
       orderBy: { createdAt: 'desc' },
       include: {
         createdByEmployee: {
@@ -182,8 +220,15 @@ export class WalletService {
   }
 
   // ─── Admin: Get Driver Wallet Overview ───
-  async getDriverWallets() {
+  async getDriverWallets(governorateId?: string | null) {
+    if (!governorateId) {
+      return [];
+    }
+
+    const where: any = { governorateId };
+
     return this.prisma.driver.findMany({
+      where,
       select: {
         id: true,
         name: true,
@@ -197,9 +242,16 @@ export class WalletService {
 
   // ─── Admin: Give Reward to Driver ───
   async rewardDriver(adminId: string, data: { driverId: string; amount: number; message: string }) {
+    if (typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) {
+      throw new BadRequestException('مبلغ المكافأة يجب أن يكون رقماً موجباً');
+    }
     const result = await this.prisma.$transaction(async (tx) => {
       const driver = await tx.driver.findUnique({ where: { id: data.driverId } });
       if (!driver) throw new NotFoundException('Driver not found');
+      const adminActor = await tx.admin.findUnique({ where: { id: adminId } });
+      if (!adminActor || (adminActor.governorateId && adminActor.governorateId !== driver.governorateId)) {
+        throw new ForbiddenException('لا يمكن منح مكافأة لسائق خارج محافظتك');
+      }
 
       const updated = await tx.driver.update({
         where: { id: data.driverId },
@@ -218,6 +270,23 @@ export class WalletService {
           balanceAfter: updated.walletBalance,
         },
       });
+
+      // Update supervisor collected cash if admin is a governorate supervisor
+      if (adminActor?.governorateId) {
+        await tx.supervisorBalance.upsert({
+          where: { adminId: adminActor.id },
+          update: {
+            collectedCash: {
+              increment: data.amount,
+            },
+          },
+          create: {
+            adminId: adminActor.id,
+            governorateId: adminActor.governorateId,
+            collectedCash: data.amount,
+          },
+        });
+      }
 
       return updated.walletBalance;
     });

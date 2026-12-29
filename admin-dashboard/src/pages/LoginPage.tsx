@@ -28,9 +28,9 @@ export default function LoginPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-logo">
-          <img src="/logo_remove_bg.png" alt="تيم السند" style={{ height: 80, objectFit: 'contain', marginBottom: 16 }} />
+          <img src="/logo_remove_bg.png" alt="زون دليفري" style={{ height: 100, objectFit: 'contain', marginBottom: 12, borderRadius: 16 }} />
           <h1>لوحة تحكم الإدارة</h1>
-          <p style={{ color: 'var(--primary, #D81B60)', fontWeight: 800, fontSize: 16, marginTop: 4 }}>تيم السند</p>
+          <p style={{ color: '#00A8A8', fontWeight: 800, fontSize: 18, marginTop: 4 }}>زون دليفري</p>
         </div>
 
         {error && <div className="login-error">{error}</div>}

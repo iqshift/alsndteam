@@ -61,7 +61,9 @@ export default function RestaurantsPage() {
   const markerRef = useRef<L.Marker | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { loadRestaurants(); loadOriginZones(); }, []);
+  const { activeGovernorateId } = useAuth();
+
+  useEffect(() => { loadRestaurants(); loadOriginZones(); }, [activeGovernorateId]);
 
   useEffect(() => {
     if (showForm && mapContainerRef.current && !mapRef.current) {
@@ -539,7 +541,7 @@ export default function RestaurantsPage() {
                 >
                   <option value="">-- بدون منطقة (يستخدم الأسعار الافتراضية) --</option>
                   {originZones.map(z => (
-                    <option key={z.id} value={z.id}>📁 {z.name}</option>
+                    <option key={z.id} value={z.id}>{z.name}</option>
                   ))}
                 </select>
                 <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -612,7 +614,7 @@ export default function RestaurantsPage() {
                     style={{ flex: 1 }}
                   />
                   <button type="button" className="btn btn-ghost btn-sm" onClick={handleGeneratePassword} style={{ flexShrink: 0 }}>
-                    🎲 عشوائي
+                    عشوائي
                   </button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword(!showPassword)} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 36 }}>
                     {showPassword ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
@@ -659,7 +661,7 @@ export default function RestaurantsPage() {
                       gap: 4,
                     }}
                   >
-                    ⛶ ملء الشاشة
+                    ملء الشاشة
                   </button>
                 </div>
 
@@ -691,7 +693,7 @@ export default function RestaurantsPage() {
                 {selectedLocation && (
                   <div style={{ marginTop: 8, padding: '8px 12px', background: 'rgba(16,185,129,0.06)', borderRadius: 8, border: '1px solid rgba(16,185,129,0.15)' }}>
                     <span style={{ fontSize: 13, color: '#059669', fontWeight: 600 }}>
-                      ✅ {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
+                      {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
                     </span>
                   </div>
                 )}
@@ -729,7 +731,7 @@ export default function RestaurantsPage() {
                 className="btn btn-primary btn-sm"
                 onClick={() => setMapFullscreen(false)}
               >
-                ✅ تم التحديد
+                تم التحديد
               </button>
             </div>
           </div>

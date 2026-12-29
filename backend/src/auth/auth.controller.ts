@@ -1,4 +1,6 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Put, Request, UnauthorizedException, Get, Delete, Param, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { Controller, UseGuards, Post, Body, HttpCode, HttpStatus, Put, Request, UnauthorizedException, Get, Delete, Param, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import {
   RegisterRestaurantDto,
@@ -21,6 +23,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Public()
+  @SkipThrottle({ default: true })
   @Post('register/restaurant')
   registerRestaurant(@Body() dto: RegisterRestaurantDto) {
     return this.authService.registerRestaurant(dto);
@@ -48,12 +51,14 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 3600000 } }) // الحد الأقصى 5 محاولات تسجيل سائق لكل ساعة لكل IP
   @Post('register/driver')
   registerDriver(@Body() dto: RegisterDriverDto) {
     return this.authService.registerDriver(dto);
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } }) // ✋ حماية Brute Force: 5 محاولات فقط كل دقيقة لجميع أنواع الدخول
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: LoginDto) {
@@ -61,12 +66,14 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } }) // ✋ حماية استنزاف OTP: 3 طلبات فقط كل دقيقة لكل IP
   @Post('otp/send')
   sendOtp(@Body() dto: SendOtpDto) {
     return this.authService.sendOtp(dto.phone);
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } }) // ✋ حماية تخمين كود OTP: 5 محاولات فقط كل دقيقة
   @Post('otp/verify')
   verifyOtp(@Body() dto: VerifyOtpDto) {
     return this.authService.verifyOtpLogin(dto.phone, dto.code, dto.userType);
@@ -95,6 +102,7 @@ export class AuthController {
   }
 
   @Get('staff')
+  @UseGuards(SuperAdminGuard)
   getAllStaff(@Request() req) {
     if (!req.user || req.user.userType !== 'admin' || req.user.role !== 'admin') {
       throw new UnauthorizedException('هذه الصلاحية للمشرف الرئيسي فقط');
@@ -103,6 +111,7 @@ export class AuthController {
   }
 
   @Post('staff')
+  @UseGuards(SuperAdminGuard)
   createStaff(@Request() req, @Body() dto: CreateStaffDto) {
     if (!req.user || req.user.userType !== 'admin' || req.user.role !== 'admin') {
       throw new UnauthorizedException('هذه الصلاحية للمشرف الرئيسي فقط');
@@ -111,6 +120,7 @@ export class AuthController {
   }
 
   @Put('staff/:id')
+  @UseGuards(SuperAdminGuard)
   updateStaff(@Request() req, @Param('id') id: string, @Body() dto: UpdateStaffDto) {
     if (!req.user || req.user.userType !== 'admin' || req.user.role !== 'admin') {
       throw new UnauthorizedException('هذه الصلاحية للمشرف الرئيسي فقط');
@@ -119,6 +129,7 @@ export class AuthController {
   }
 
   @Delete('staff/:id')
+  @UseGuards(SuperAdminGuard)
   deleteStaff(@Request() req, @Param('id') id: string) {
     if (!req.user || req.user.userType !== 'admin' || req.user.role !== 'admin') {
       throw new UnauthorizedException('هذه الصلاحية للمشرف الرئيسي فقط');

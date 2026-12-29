@@ -5,8 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AuditService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(filters?: { action?: string; from?: string; to?: string }) {
+  async findAll(filters?: { action?: string; from?: string; to?: string; governorateId?: string | null }) {
     const where: any = {};
+
+    if (filters?.governorateId) {
+      where.admin = { governorateId: filters.governorateId };
+    }
 
     if (filters?.action) {
       where.action = { contains: filters.action };

@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
+import { ACTIVE_DRIVER_ORDER_STATUSES, MAX_MANUAL_DRIVER_ORDERS, committedDriverBalance } from '../orders/order-capacity';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class DriversService {
@@ -9,8 +11,76 @@ export class DriversService {
     private eventsGateway: EventsGateway,
   ) {}
 
+  // ─── Driver Stats ───
+  async getStats(driverId: string, period: string = 'today') {
+    const now = new Date();
+    let startDate = new Date();
+    let endDate: Date | undefined = undefined;
+
+    if (period === 'today') {
+      startDate.setHours(0, 0, 0, 0);
+    } else if (period === 'yesterday') {
+      startDate.setDate(startDate.getDate() - 1);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(startDate);
+      endDate.setHours(23, 59, 59, 999);
+    } else if (period === 'week') {
+      const day = startDate.getDay();
+      const diff = startDate.getDate() - day + (day === 0 ? -6 : 1);
+      startDate = new Date(startDate.setDate(diff));
+      startDate.setHours(0, 0, 0, 0);
+    } else if (period === 'month') {
+      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate.setHours(0, 0, 0, 0);
+    }
+
+    const whereCondition: any = {
+      driverId,
+      status: 'delivered',
+      createdAt: {
+        gte: startDate,
+      },
+    };
+
+    if (endDate) {
+      whereCondition.createdAt.lte = endDate;
+    }
+
+    const completedOrders = await this.prisma.order.findMany({
+      where: whereCondition,
+      select: {
+        id: true,
+        deliveryPrice: true,
+        driverDeduction: true,
+        createdAt: true,
+      },
+    });
+
+    let totalEarnings = 0;
+    for (const order of completedOrders) {
+      const price = Number(order.deliveryPrice) || 0;
+      const deduction = Number(order.driverDeduction) || 0;
+      totalEarnings += Math.max(0, price - deduction);
+    }
+
+    return {
+      period,
+      completedOrdersCount: completedOrders.length,
+      netEarnings: totalEarnings,
+    };
+  }
+
   // ─── Driver: Update Availability ───
   async updateAvailability(driverId: string, status: 'available' | 'offline') {
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+      select: { walletBalance: true },
+    });
+
+    if (status === 'available' && driver && Number(driver.walletBalance) <= 0) {
+      throw new BadRequestException('رصيدك 0 د.ع. يرجى شحن محفظتك أولاً لفتح فترة العمل واستلام الطلبات');
+    }
+
     const updated = await this.prisma.driver.update({
       where: { id: driverId },
       data: { availabilityStatus: status },
@@ -91,6 +161,7 @@ export class DriversService {
             restaurantCommission: bestOrder.restaurantCommission,
             orderValue: bestOrder.orderValue,
             customerAddress: bestOrder.customerAddress,
+            isFreeDelivery: bestOrder.isFreeDelivery ?? false,
             tier: 1,
             decisionDuration: driverDecisionDuration,
           });
@@ -125,11 +196,41 @@ export class DriversService {
 
   // ─── Driver: Update Location ───
   async updateLocation(driverId: string, lat: number, lng: number) {
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+      select: { governorateId: true },
+    });
+
+    let governorateId = driver?.governorateId;
+    if (!governorateId) {
+      const activeGovs = await this.prisma.governorate.findMany({
+        where: { isActive: true },
+      });
+      if (activeGovs.length > 0) {
+        let minDist = Infinity;
+        let matchedGovId = activeGovs[0].id;
+        for (const gov of activeGovs) {
+          const dist = this.calculateDistance(
+            lat,
+            lng,
+            Number(gov.lat),
+            Number(gov.lng),
+          );
+          if (dist < minDist) {
+            minDist = dist;
+            matchedGovId = gov.id;
+          }
+        }
+        governorateId = matchedGovId;
+      }
+    }
+
     return this.prisma.driver.update({
       where: { id: driverId },
       data: {
         lat,
         lng,
+        governorateId,
         locationUpdatedAt: new Date(),
       },
     });
@@ -137,7 +238,7 @@ export class DriversService {
 
   // ─── Driver: Get Profile ───
   async getProfile(driverId: string) {
-    const driver = await this.prisma.driver.findUnique({
+    let driver = await this.prisma.driver.findUnique({
       where: { id: driverId },
       select: {
         id: true,
@@ -147,10 +248,61 @@ export class DriversService {
         walletBalance: true,
         status: true,
         photo: true,
+        lat: true,
+        lng: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
       },
     });
     if (!driver) throw new NotFoundException('Driver not found');
-    return driver;
+
+    // إذا لم تكن المحافظة مسجلة للسائق، يتم ربطه تلقائياً بالمحافظة النشطة (مثل بغداد)
+    if (!driver.governorateId) {
+      const activeGovs = await this.prisma.governorate.findMany({
+        where: { isActive: true },
+      });
+      if (activeGovs.length > 0) {
+        let matchedGovId = activeGovs[0].id;
+        if (driver.lat && driver.lng) {
+          let minDist = Infinity;
+          for (const gov of activeGovs) {
+            const dist = this.calculateDistance(
+              Number(driver.lat),
+              Number(driver.lng),
+              Number(gov.lat),
+              Number(gov.lng),
+            );
+            if (dist < minDist) {
+              minDist = dist;
+              matchedGovId = gov.id;
+            }
+          }
+        }
+        await this.prisma.driver.update({
+          where: { id: driverId },
+          data: { governorateId: matchedGovId },
+        });
+
+        const updatedGov = await this.prisma.governorate.findUnique({
+          where: { id: matchedGovId },
+          select: { id: true, name: true, code: true },
+        });
+        driver.governorateId = matchedGovId;
+        driver.governorate = updatedGov;
+      }
+    }
+    
+    const adminSettings = await this.prisma.adminSettings.findUnique({
+      where: { id: 'default' },
+    });
+    const settings = (adminSettings?.settings as any) || {};
+
+    return {
+      ...driver,
+      isGovernorateSupported: !!driver.governorateId,
+      unsupportedGovDriverTitle: settings.unsupportedGovDriverTitle || 'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
+      unsupportedGovDriverSub: settings.unsupportedGovDriverSub || 'حسابك نشط وجاهز. فور إطلاق خدمة التوصيل في منطقتك ستتمكن من استلام الطلبات مباشرة.',
+    };
   }
 
   // ─── Driver: Update Photo ───
@@ -166,20 +318,92 @@ export class DriversService {
     const updateData: any = {};
     if (data.name) updateData.name = data.name.trim();
     if (data.phone) updateData.phone = data.phone.trim();
-    if (data.photo !== undefined) updateData.photo = data.photo;
-    if (data.password && data.password.trim().length > 0) {
-      const bcrypt = require('bcrypt');
-      updateData.passwordHash = await bcrypt.hash(data.password.trim(), 10);
+    if (data.password) {
+      updateData.passwordHash = await bcrypt.hash(data.password, 10);
     }
+    if (data.photo !== undefined) updateData.photo = data.photo;
+
     return this.prisma.driver.update({
       where: { id: driverId },
       data: updateData,
     });
   }
 
-  // ─── Admin: Get All Drivers ───
-  async findAll() {
+  // ─── Admin: Delete Driver and all linked records ───
+  async deleteDriverByAdmin(driverId: string) {
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+    });
+    if (!driver) throw new NotFoundException('السائق غير موجود');
+
+    return this.prisma.$transaction(async (tx) => {
+      const driverOrders = await tx.order.findMany({
+        where: { driverId },
+        select: { id: true },
+      });
+      const driverOrderIds = driverOrders.map((order) => order.id);
+
+      // 1. حذف جميع رسائل الدعم الفني الخاصة بالسائق
+      await tx.supportMessage.deleteMany({
+        where: { driverId },
+      });
+
+      // 2. حذف جميع بثوث الطلبات المرتبطة بالسائق أو بطلباته
+      await tx.orderBroadcast.deleteMany({
+        where: {
+          OR: [
+            { driverId },
+            ...(driverOrderIds.length > 0
+              ? [{ orderId: { in: driverOrderIds } }]
+              : []),
+          ],
+        },
+      });
+
+      // 3. حذف جميع معاملات المحفظة للسائق أو المرتبطة بطلباته
+      await tx.walletTransaction.deleteMany({
+        where: {
+          OR: [
+            { driverId },
+            ...(driverOrderIds.length > 0
+              ? [{ orderId: { in: driverOrderIds } }]
+              : []),
+          ],
+        },
+      });
+
+      // 4. تحديث كروت الشحن التي استخدمها السائق لإلغاء ربط المستخدِم
+      await tx.rechargeCode.updateMany({
+        where: { usedByDriverId: driverId },
+        data: { usedByDriverId: null },
+      });
+
+      // 5. حذف جميع الطلبات التي تخص السائق
+      await tx.order.deleteMany({
+        where: { id: { in: driverOrderIds } },
+      });
+
+      // 6. مسح توكنات الجلسة (Refresh tokens) الخاصة بالسائق
+      await tx.refreshToken.deleteMany({
+        where: { userId: driverId, userType: 'driver' },
+      });
+
+      // 7. حذف السائق نهائياً من قاعدة البيانات
+      return tx.driver.delete({
+        where: { id: driverId },
+      });
+    });
+  }
+
+  // ─── Admin: Get All Drivers (مع فلترة المحافظة للعزل الجغرافي) ───
+  async findAll(governorateId?: string | null) {
+    const where: any = {};
+    if (governorateId) {
+      where.governorateId = governorateId;
+    }
+
     return this.prisma.driver.findMany({
+      where,
       select: {
         id: true,
         name: true,
@@ -192,18 +416,27 @@ export class DriversService {
         lng: true,
         locationUpdatedAt: true,
         createdAt: true,
+        governorateId: true,
+        governorate: { select: { id: true, name: true, code: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   // ─── Admin: Get Available Drivers ───
-  async findAvailable() {
-    return this.prisma.driver.findMany({
-      where: {
-        availabilityStatus: 'available',
-        status: 'active',
-      },
+  async findAvailable(governorateId?: string | null, includeBusyForManualAssignment = false) {
+    const where: any = {
+      availabilityStatus: includeBusyForManualAssignment
+        ? { in: ['available', 'on_delivery'] }
+        : 'available',
+      status: 'active',
+    };
+    if (governorateId) {
+      where.governorateId = governorateId;
+    }
+
+    const drivers = await this.prisma.driver.findMany({
+      where,
       select: {
         id: true,
         name: true,
@@ -211,8 +444,20 @@ export class DriversService {
         walletBalance: true,
         lat: true,
         lng: true,
+        orders: {
+          where: { status: { in: ACTIVE_DRIVER_ORDER_STATUSES } },
+          select: { id: true, orderNumber: true, driverDeduction: true, restaurantCommission: true },
+        },
       },
     });
+    return drivers
+      .filter((driver) => !includeBusyForManualAssignment || driver.orders.length < MAX_MANUAL_DRIVER_ORDERS)
+      .map(({ orders, ...driver }) => ({
+        ...driver,
+        activeOrdersCount: orders.length,
+        activeOrderNumbers: orders.map((order) => order.orderNumber),
+        committedBalance: committedDriverBalance(orders),
+      }));
   }
 
   // ─── Admin: Suspend/Activate Driver ───
@@ -315,4 +560,3 @@ export class DriversService {
     };
   }
 }
-

@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:restaurant_app/core/config/constants.dart';
@@ -13,21 +15,26 @@ class ApiService {
   );
 
   bool _isRefreshing = false;
-  final List<void Function(String)> _refreshQueue = [];
+  bool _loggingOut = false;
+  Future<void>? _tokenRegistration;
+  bool get isLoggingOut => _loggingOut;
+  final List<void Function(String?)> _refreshQueue = [];
   late final Dio _refreshDio;
 
-  ApiService() {
-    _dio = Dio(BaseOptions(
-      baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-    ));
+  ApiService({Dio? dio, Dio? refreshDio}) {
+    _dio = dio ??
+        Dio(BaseOptions(
+          baseUrl: baseUrl,
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+        ));
 
-    _refreshDio = Dio(BaseOptions(
-      baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-    ));
+    _refreshDio = refreshDio ??
+        Dio(BaseOptions(
+          baseUrl: baseUrl,
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+        ));
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
@@ -37,49 +44,72 @@ class ApiService {
         handler.next(options);
       },
       onError: (error, handler) async {
-        if (error.response?.statusCode == 401 && _refreshToken != null) {
-          // إذا كان الطلب الفاشل هو نفسه طلب refresh التوكن، لا نكرره ونقوم بالخروج مباشرة
+        if (error.response?.statusCode == 401 &&
+            _refreshToken != null &&
+            error.requestOptions.extra['authRetried'] != true) {
+          error.requestOptions.extra['authRetried'] = true;
+          // إذا كان الطلب الفاشل هو نفسه طلب refresh التوكن، لا نكرره.
           if (error.requestOptions.path == '/auth/refresh') {
-            await clearTokens();
             return handler.next(error);
           }
 
           if (_isRefreshing) {
             // إضافة الطلب إلى طابور الانتظار ليتم حله فوراً بمجرد انتهاء التجديد
             _refreshQueue.add((newToken) {
-              error.requestOptions.headers['Authorization'] = 'Bearer $newToken';
+              if (newToken == null) {
+                handler.next(error);
+                return;
+              }
+              error.requestOptions.headers['Authorization'] =
+                  'Bearer $newToken';
               _dio.fetch(error.requestOptions).then(
-                (response) => handler.resolve(response),
-                onError: (err) => handler.next(err),
-              );
+                    (response) => handler.resolve(response),
+                    onError: (err) => handler.next(err),
+                  );
             });
             return;
           }
 
           _isRefreshing = true;
           try {
+            final refreshingToken = _refreshToken;
             final response = await _refreshDio.post('/auth/refresh', data: {
-              'refreshToken': _refreshToken,
+              'refreshToken': refreshingToken,
             });
-            
+
+            if (_refreshToken == null || _refreshToken != refreshingToken) {
+              throw StateError('Session ended while refreshing');
+            }
             _accessToken = response.data['accessToken'];
             _refreshToken = response.data['refreshToken'];
             await _saveTokens();
 
             final token = _accessToken!;
-            
+
             // حل الطلب الأصلي الذي فشل
             error.requestOptions.headers['Authorization'] = 'Bearer $token';
-            final retryResponse = await _dio.fetch(error.requestOptions);
-            handler.resolve(retryResponse);
+            try {
+              final retryResponse = await _dio.fetch(error.requestOptions);
+              handler.resolve(retryResponse);
+            } catch (retryError) {
+              handler.next(
+                retryError is DioException ? retryError : error,
+              );
+            }
 
             // حل جميع الطلبات الأخرى المنتظرة في الطابور
             for (final callback in _refreshQueue) {
               callback(token);
             }
             _refreshQueue.clear();
-          } catch (_) {
-            await clearTokens();
+          } catch (refreshError) {
+            if (kDebugMode) {
+              debugPrint('Token refresh failed: $refreshError');
+            }
+            for (final callback in _refreshQueue) {
+              callback(null);
+            }
+            _refreshQueue.clear();
             handler.next(error);
           } finally {
             _isRefreshing = false;
@@ -100,14 +130,18 @@ class ApiService {
       if (_refreshToken != null) {
         await _secureStorage.write(key: 'refresh_token', value: _refreshToken!);
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to save auth tokens: $e');
+    }
   }
 
   Future<void> loadTokens() async {
     try {
       _accessToken = await _secureStorage.read(key: 'access_token');
       _refreshToken = await _secureStorage.read(key: 'refresh_token');
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to load auth tokens: $e');
+    }
   }
 
   Future<void> clearTokens() async {
@@ -117,22 +151,43 @@ class ApiService {
       await _secureStorage.delete(key: 'access_token');
       await _secureStorage.delete(key: 'refresh_token');
       await _secureStorage.delete(key: 'user_profile');
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to clear auth storage: $e');
+    }
   }
 
   Future<void> saveCachedUser(Map<String, dynamic> user) async {
     try {
-      await _secureStorage.write(key: 'user_profile', value: jsonEncode(user));
-    } catch (_) {}
+      await _secureStorage.write(
+        key: 'user_profile',
+        value: jsonEncode({
+          'cachedAt': DateTime.now().toUtc().toIso8601String(),
+          'user': user,
+        }),
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to cache user profile: $e');
+    }
   }
 
   Future<Map<String, dynamic>?> getCachedUser() async {
     try {
       final str = await _secureStorage.read(key: 'user_profile');
       if (str != null && str.isNotEmpty) {
-        return jsonDecode(str) as Map<String, dynamic>;
+        final decoded = jsonDecode(str);
+        if (decoded is! Map<String, dynamic>) return null;
+
+        if (decoded['user'] is Map<String, dynamic>) {
+          return Map<String, dynamic>.from(decoded['user'] as Map);
+        }
+
+        // Backward compatibility for profiles saved before cache metadata.
+        await saveCachedUser(decoded);
+        return decoded;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to read cached user profile: $e');
+    }
     return null;
   }
 
@@ -164,6 +219,7 @@ class ApiService {
     required String businessType,
     String? imageUrl,
     String? restaurantZoneId,
+    String? governorateId,
   }) async {
     final Map<String, dynamic> data = {
       'name': name,
@@ -179,22 +235,45 @@ class ApiService {
     if (restaurantZoneId != null && restaurantZoneId.trim().isNotEmpty) {
       data['restaurantZoneId'] = restaurantZoneId;
     }
+    if (governorateId != null && governorateId.trim().isNotEmpty) {
+      data['governorateId'] = governorateId;
+    }
 
     final response = await _dio.post('/auth/register/restaurant', data: data);
     return response.data;
   }
 
-
   Future<Map<String, dynamic>> uploadLogo(String filePath) async {
     final formData = FormData.fromMap({
       'file': await MultipartFile.fromFile(filePath),
     });
-    final response = await _dio.post('/auth/register/upload-logo', data: formData);
+    final response =
+        await _dio.post('/auth/register/upload-logo', data: formData);
     return response.data;
   }
 
-  Future<List<dynamic>> getPublicRestaurantZones() async {
-    final response = await _dio.get('/zones/restaurant-zones/all');
+  Future<List<dynamic>> getPublicGovernorates() async {
+    try {
+      final response = await _dio.get('/governorates/public');
+      return response.data;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to load public governorates: $e');
+      return [];
+    }
+  }
+
+  Future<List<dynamic>> getPublicRestaurantZones(
+      {double? lat, double? lng, String? governorateId}) async {
+    final queryParams = <String, String>{};
+    if (lat != null) queryParams['lat'] = lat.toString();
+    if (lng != null) queryParams['lng'] = lng.toString();
+    if (governorateId != null && governorateId.isNotEmpty) {
+      queryParams['governorateId'] = governorateId;
+    }
+    final response = await _dio.get(
+      '/zones/restaurant-zones/all',
+      queryParameters: queryParams.isNotEmpty ? queryParams : null,
+    );
     return response.data;
   }
 
@@ -261,15 +340,69 @@ class ApiService {
 
   // ─── Logout ───
   Future<void> logout() async {
-    await clearTokens();
+    _loggingOut = true;
+    try {
+      try {
+        await _tokenRegistration;
+      } catch (_) {}
+      final token = await _secureStorage.read(key: 'fcm_token');
+      if (token != null && token.isNotEmpty) {
+        try {
+          await _dio
+              .post('/notifications/unregister-token', data: {'token': token});
+        } catch (e) {
+          if (kDebugMode) debugPrint('FCM unregister failed: $e');
+        }
+      }
+      try {
+        await _secureStorage.write(key: 'delete_fcm_pending', value: 'true');
+        await FirebaseMessaging.instance.deleteToken();
+        await _secureStorage.delete(key: 'delete_fcm_pending');
+      } catch (e) {
+        if (kDebugMode) debugPrint('FCM token deletion failed: $e');
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Notification logout cleanup failed: $e');
+    } finally {
+      await clearTokens();
+      _loggingOut = false;
+    }
   }
 
   // ─── FCM Token ───
-  Future<void> registerFcmToken(String userId, String token) async {
+  Future<void> finishPendingNotificationDeletion() async {
+    if (await _secureStorage.read(key: 'delete_fcm_pending') == 'true') {
+      await FirebaseMessaging.instance.deleteToken();
+      await _secureStorage.delete(key: 'delete_fcm_pending');
+    }
+  }
+
+  Future<void> registerFcmToken(String userId, String token) {
+    if (_loggingOut || !isAuthenticated) return Future.value();
+    final previous = _tokenRegistration;
+    final operation = () async {
+      try {
+        await previous;
+      } catch (_) {}
+      if (_loggingOut || !isAuthenticated) return;
+      await _registerFcmToken(userId, token);
+    }();
+    _tokenRegistration = operation;
+    return operation;
+  }
+
+  Future<void> _registerFcmToken(String userId, String token) async {
+    await _secureStorage.write(key: 'fcm_token', value: token);
+    if (_loggingOut || !isAuthenticated) return;
     await _dio.post('/notifications/register-token', data: {
       'userId': userId,
       'userType': 'restaurant',
       'token': token,
     });
+  }
+
+  Future<Map<String, dynamic>> getBanners() async {
+    final response = await _dio.get('/banners/restaurant');
+    return response.data;
   }
 }

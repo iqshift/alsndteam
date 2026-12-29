@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { walletAPI, BACKEND_BASE_URL } from '../services/api';
 import { TicketIcon, CheckCircleIcon, XCircleIcon, WalletIcon, UserIcon } from '../components/common/Icons';
 import { formatInputPrice, parseInputPrice } from '../utils/formatters';
+import { useAuth } from '../hooks/useAuth';
 
 export default function WalletPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.isSuperAdmin ?? (user?.governorateId === null);
+
   const [codes, setCodes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showGenerate, setShowGenerate] = useState(false);
@@ -12,7 +16,13 @@ export default function WalletPage() {
   const [saving, setSaving] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState<any | null>(null);
 
-  useEffect(() => { loadCodes(); }, []);
+  useEffect(() => { 
+    if (isSuperAdmin) {
+      loadCodes(); 
+    } else {
+      setLoading(false);
+    }
+  }, [isSuperAdmin]);
 
   const loadCodes = async () => {
     try {
@@ -37,6 +47,35 @@ export default function WalletPage() {
       setSaving(false);
     }
   };
+
+  if (!isSuperAdmin) {
+    return (
+      <div style={{ padding: 30, textAlign: 'center' }}>
+        <div style={{
+          maxWidth: 600,
+          margin: '40px auto',
+          padding: 40,
+          background: '#ffffff',
+          borderRadius: 20,
+          border: '1px solid #fee2e2',
+          boxShadow: '0 10px 30px rgba(239, 68, 68, 0.08)',
+          direction: 'rtl',
+        }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: '50%', background: '#fef2f2',
+            color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 28, margin: '0 auto 20px auto',
+          }}></div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: '#1e293b', marginBottom: 12 }}>
+            قسم المحفظة مخصص لمشرف النظام الرئيسي (Super Admin) فقط
+          </h2>
+          <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, marginBottom: 24 }}>
+            عملية توليد الكروت المباشرة محصورة بالسوبر أدمن. بصفتك مدير محافظة، يمكنك إنشاء وإدارة حسابات <strong>الوكلاء</strong> من قسم <strong>"وكلاء الشحن"</strong>، والوكلاء هم من يتولون توليد بطاقات الشحن للسائقين عبر تطبيقاتهم.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const stats = {
     total: codes.length,
@@ -116,7 +155,7 @@ export default function WalletPage() {
                         <span>{code.createdByEmployee.name} (POS)</span>
                       </span>
                     ) : (
-                      <span style={{ color: '#94a3b8' }}>🏢 الإدارة</span>
+                      <span style={{ color: '#94a3b8' }}>الإدارة</span>
                     )}
                   </td>
                   <td>
@@ -167,7 +206,7 @@ export default function WalletPage() {
                   style={{ marginTop: 10 }}
                   onClick={() => { navigator.clipboard.writeText(generatedCode); }}
                 >
-                  📋 نسخ الكود
+                  نسخ الكود
                 </button>
               </div>
             )}
@@ -205,7 +244,7 @@ export default function WalletPage() {
                 onClick={() => setSelectedDriver(null)}
                 style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#9ca3af' }}
               >
-                ✕
+                اغلاق
               </button>
             </div>
 

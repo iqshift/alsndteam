@@ -1156,7 +1156,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _initServices();
             context.read<WalletBloc>().add(WalletLoadBalance());
             // ─── إجبار السائق على فحص التحديث فور إتمام التوصيل ───
-            UpdateService.checkAndPromptUpdate(context, hasActiveOrder: false);
+            UpdateService.checkAndPromptUpdate(context,
+                hasActiveOrder: state.activeOrders.isNotEmpty);
           }
         }
       },
@@ -1218,7 +1219,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 14),
                   // Pending Broadcast Cards (الطلبات الواردة المتعددة)
                   if (state.pendingBroadcasts.isNotEmpty &&
-                      state.activeOrder == null) ...[
+                      state.activeOrders.length < maxAutomaticActiveOrders) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
@@ -1257,7 +1258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
-                        'الطلب الحالي النشط',
+                        'طلباتي النشطة (${state.activeOrders.length})',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w900,

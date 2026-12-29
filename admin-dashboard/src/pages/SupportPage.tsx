@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { supportAPI, BACKEND_BASE_URL } from '../services/api';
+import { supportAPI, ordersAPI, BACKEND_BASE_URL } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 import io from 'socket.io-client';
 import { LockIcon, WhatsAppIcon, MessageIcon, PackageIcon, PhoneIcon, CameraIcon, UserIcon } from '../components/common/Icons';
 import { formatWhatsAppUrl } from '../utils/formatters';
@@ -7,6 +8,8 @@ import { formatWhatsAppUrl } from '../utils/formatters';
 const socket = io(BACKEND_BASE_URL);
 
 export default function SupportPage() {
+  const { user } = useAuth();
+  const canCancelOrders = user?.role === 'admin' || user?.permissions?.orders?.update === true;
   const [chats, setChats] = useState<any[]>([]);
   const [selectedChat, setSelectedChat] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
@@ -17,9 +20,17 @@ export default function SupportPage() {
   const [uploading, setUploading] = useState(false);
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [orderDetails, setOrderDetails] = useState<any | null>(null);
+  const [orderDetailsOpen, setOrderDetailsOpen] = useState(false);
+  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
+  const [orderDetailsError, setOrderDetailsError] = useState('');
+  const [cancellingOrder, setCancellingOrder] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const orderRequestRef = useRef(0);
+  // موبايل: تتحكم في عرض القائمة أو المحادثة
+  const [mobileShowChat, setMobileShowChat] = useState(false);
 
   // Maintain a ref of selectedChat so WebSocket event handlers always access the latest selected chat without recreating listeners
   const selectedChatRef = useRef(selectedChat);
@@ -97,6 +108,11 @@ export default function SupportPage() {
     try {
       const { data } = await supportAPI.getChats();
       setChats(data);
+      setSelectedChat((previous: any) => {
+        if (!previous) return previous;
+        const updated = data.find((chat: any) => chat.driver.id === previous.driver.id);
+        return updated ? { ...previous, activeOrder: updated.activeOrder } : previous;
+      });
     } catch (err) {
       console.error('Failed to load chats', err);
     } finally {
@@ -105,6 +121,11 @@ export default function SupportPage() {
   };
 
   const handleSelectChat = async (chat: any) => {
+    orderRequestRef.current += 1;
+    setOrderDetailsOpen(false);
+    setOrderDetails(null);
+    setOrderDetailsError('');
+    setOrderDetailsLoading(false);
     setSelectedChat(chat);
     setLoadingMessages(true);
     setMessages([]);
@@ -196,18 +217,72 @@ export default function SupportPage() {
   const translateOrderStatus = (status: string) => {
     const mapping: Record<string, string> = {
       searching_driver: 'جاري البحث عن سائق',
-      assigned: 'تم التعيين للسائق',
-      arrived_restaurant: 'وصل للمطعم',
-      picked_up: 'تم استلام الطلب',
+      assigned: 'قبله السائق',
+      arrived_at_restaurant: 'وصل إلى المطعم',
+      heading_to_customer: 'في الطريق إلى العميل',
       delivered: 'تم التوصيل بنجاح',
       cancelled: 'ملغي',
+      no_drivers_available: 'لا يوجد سائقون متاحون',
     };
     return mapping[status] || status;
   };
 
+  const openOrderDetails = async (orderId: string) => {
+    const requestId = ++orderRequestRef.current;
+    setOrderDetailsOpen(true);
+    setOrderDetails(null);
+    setOrderDetailsError('');
+    setOrderDetailsLoading(true);
+    try {
+      const { data } = await ordersAPI.getOne(orderId);
+      if (orderRequestRef.current === requestId) setOrderDetails(data);
+    } catch (err: any) {
+      if (orderRequestRef.current === requestId) {
+        setOrderDetailsError(err.response?.data?.message || 'تعذر تحميل تفاصيل الطلب');
+      }
+    } finally {
+      if (orderRequestRef.current === requestId) setOrderDetailsLoading(false);
+    }
+  };
+
+  const closeOrderDetails = () => {
+    orderRequestRef.current += 1;
+    setOrderDetailsOpen(false);
+    setOrderDetails(null);
+    setOrderDetailsError('');
+    setOrderDetailsLoading(false);
+  };
+
+  const cancelOrderFromSupport = async () => {
+    if (!orderDetails || cancellingOrder || !canCancelOrders) return;
+    if (!window.confirm(`هل تريد إلغاء الطلب #${orderDetails.orderNumber || orderDetails.id.slice(0, 8)}؟`)) return;
+    setCancellingOrder(true);
+    setOrderDetailsError('');
+    try {
+      await ordersAPI.cancelOrder(orderDetails.id);
+      await Promise.all([openOrderDetails(orderDetails.id), loadChats()]);
+    } catch (err: any) {
+      setOrderDetailsError(err.response?.data?.message || 'تعذر إلغاء الطلب');
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
+  const formatOrderTime = (value?: string | null) => value
+    ? new Date(value).toLocaleString('ar-IQ', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'لم يحدث بعد';
+
   return (
-    <div style={{ display: 'flex', height: 'calc(100vh - 110px)', margin: '-24px', background: 'var(--body-bg)', fontFamily: 'Cairo' }}>
-      
+    <div style={{
+      display: 'flex',
+      height: 'calc(100vh - 110px)',
+      margin: '-24px',
+      background: 'var(--body-bg)',
+      fontFamily: 'Cairo',
+      position: 'relative',
+      overflow: 'hidden',
+    }}>
+
       {/* CSS Styles */}
       <style dangerouslySetInnerHTML={{ __html: `
         @keyframes pulseLive {
@@ -312,7 +387,7 @@ export default function SupportPage() {
       `}} />
 
       {/* 1. Sidebar Chat List */}
-      <div className="chat-list-container">
+      <div className="chat-list-container" style={{ display: mobileShowChat ? 'none' : undefined } as any}>
         <div className="chat-list-header">
           <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0, color: 'var(--text)' }}>محادثات الدعم الفني</h2>
           <span style={{
@@ -359,7 +434,7 @@ export default function SupportPage() {
                 <div
                   key={chat.driver.id}
                   className={`chat-item ${isActive ? 'active' : ''}`}
-                  onClick={() => handleSelectChat(chat)}
+                  onClick={() => { handleSelectChat(chat); setMobileShowChat(true); }}
                 >
                   {/* Photo / Avatar */}
                   {chat.driver.photo ? (
@@ -436,12 +511,31 @@ export default function SupportPage() {
       </div>
 
       {/* 2. Chat Window */}
-      <div className="chat-window">
+      <div className="chat-window" style={{ display: !mobileShowChat ? 'none' : undefined } as any}>
         {selectedChat ? (
           <>
             {/* Header info */}
             <div className="chat-window-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                {/* ─── زر الرجوع (mobile only) ─── */}
+                <button
+                  className="mobile-back-btn"
+                  onClick={() => setMobileShowChat(false)}
+                  aria-label="رجوع"
+                  style={{
+                    display: 'none',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '4px 8px 4px 0',
+                    color: 'var(--primary)',
+                    fontWeight: 700,
+                    fontSize: 18,
+                    lineHeight: 1,
+                  }}
+                >
+                  ←
+                </button>
                 <div style={{ position: 'relative' }}>
                   {selectedChat.driver.photo ? (
                     <img
@@ -568,7 +662,14 @@ export default function SupportPage() {
                     <PackageIcon size={14} />
                     <span>الطلب النشط:</span>
                   </span>{' '}
-                  <strong>#{selectedChat.activeOrder.orderNumber || selectedChat.activeOrder.id.slice(0, 8)}</strong>
+                  <button
+                    type="button"
+                    onClick={() => openOrderDetails(selectedChat.activeOrder.id)}
+                    aria-label={`عرض تفاصيل الطلب ${selectedChat.activeOrder.orderNumber || selectedChat.activeOrder.id.slice(0, 8)}`}
+                    style={{ border: 0, padding: 0, background: 'transparent', color: 'var(--primary)', font: 'inherit', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}
+                  >
+                    #{selectedChat.activeOrder.orderNumber || selectedChat.activeOrder.id.slice(0, 8)}
+                  </button>
                 </div>
                 <div>
                   <span style={{ color: 'var(--text-muted)' }}>حالة الطلب:</span>{' '}
@@ -680,7 +781,7 @@ export default function SupportPage() {
                       boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
                     }}
                   >
-                    ✕
+                    اغلاق
                   </button>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 800 }}>صورة جاهزة للإرسال</div>
@@ -720,7 +821,7 @@ export default function SupportPage() {
                   title="إرسال صورة"
                   disabled={sending || uploading}
                 >
-                  {uploading ? '⏳' : '📎'}
+                  {uploading ? '...' : 'إرفاق'}
                 </button>
 
                 <input
@@ -778,6 +879,89 @@ export default function SupportPage() {
           </div>
         )}
       </div>
+
+      {orderDetailsOpen && (
+        <div className="modal-overlay" role="presentation" onClick={closeOrderDetails}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="تفاصيل الطلب" dir="rtl" style={{ width: 620, maxWidth: '94vw', padding: 24 }} onClick={event => event.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div className="modal-title" style={{ margin: 0 }}>تفاصيل الطلب {orderDetails ? `#${orderDetails.orderNumber || orderDetails.id.slice(0, 8)}` : ''}</div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={closeOrderDetails} aria-label="إغلاق تفاصيل الطلب">إغلاق</button>
+            </div>
+            {orderDetailsLoading ? (
+              <p style={{ color: 'var(--text-muted)' }}>جاري تحميل تفاصيل الطلب...</p>
+            ) : orderDetails ? (
+              <>
+                {orderDetailsError && <p role="alert" style={{ color: 'var(--danger)', marginBottom: 8 }}>{orderDetailsError}</p>}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginTop: 18 }}>
+                  {[
+                    ['المطعم', orderDetails.restaurant?.name || '—'],
+                    ['هاتف المطعم', orderDetails.restaurant?.phone || '—'],
+                    ['الحالة', translateOrderStatus(orderDetails.status)],
+                    ['السائق', orderDetails.driver?.name || 'لم يُعيّن بعد'],
+                    ['هاتف السائق', orderDetails.driver?.phone || '—'],
+                    ['هاتف العميل', orderDetails.customerPhone || '—'],
+                    ['عنوان العميل', orderDetails.customerAddress || '—'],
+                    ['النقطة الدالة', orderDetails.nearestLandmark || '—'],
+                    ['المنطقة', orderDetails.zone?.name || '—'],
+                    ['أجرة التوصيل', `${Number(orderDetails.deliveryPrice).toLocaleString('ar-IQ')} د.ع`],
+                    ['قيمة الطلب', `${Number(orderDetails.orderValue).toLocaleString('ar-IQ')} د.ع`],
+                    ['خصم السائق', `${Number(orderDetails.driverDeduction).toLocaleString('ar-IQ')} د.ع`],
+                    ['عمولة المطعم', `${Number(orderDetails.restaurantCommission).toLocaleString('ar-IQ')} د.ع`],
+                    ['توصيل مجاني', orderDetails.isFreeDelivery ? 'نعم' : 'لا'],
+                  ].map(([label, value]) => (
+                    <div key={label} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', minWidth: 0 }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{label}</div>
+                      {label === 'هاتف المطعم' && orderDetails.restaurant?.phone ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong style={{ color: 'var(--text)', overflowWrap: 'anywhere', fontSize: 13 }} dir="ltr">{value}</strong>
+                          <a
+                            href={formatWhatsAppUrl(orderDetails.restaurant.phone)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`مراسلة المطعم على واتساب ${orderDetails.restaurant.phone}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#25d366', color: '#fff', borderRadius: 7, padding: '4px 8px', fontSize: 11, fontWeight: 700, textDecoration: 'none' }}
+                          >
+                            <WhatsAppIcon size={14} /> واتساب
+                          </a>
+                        </div>
+                      ) : (
+                        <strong style={{ color: 'var(--text)', overflowWrap: 'anywhere', fontSize: 13 }}>{value}</strong>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <h3 style={{ fontSize: 14, color: 'var(--text)', margin: '20px 0 10px' }}>التسلسل الزمني</h3>
+                <div style={{ display: 'grid', gap: 8, color: 'var(--text)', fontSize: 13 }}>
+                  {[
+                    ['إنشاء الطلب', orderDetails.createdAt],
+                    [orderDetails.assignedManually ? 'تعيين السائق يدويًا' : 'قبول السائق للطلب', orderDetails.assignedAt],
+                    ['وصول السائق إلى المطعم', orderDetails.arrivedRestaurantAt],
+                    ['استلام الطلب من المطعم', orderDetails.pickedUpAt],
+                    ['تسليم الطلب', orderDetails.deliveredAt],
+                    ['إلغاء الطلب', orderDetails.cancelledAt],
+                  ].map(([label, value]) => (
+                    <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+                      <span>{label}</span><strong>{formatOrderTime(value)}</strong>
+                    </div>
+                  ))}
+                </div>
+                {canCancelOrders && !['delivered', 'cancelled'].includes(orderDetails.status) && (
+                  <div className="modal-actions" style={{ marginTop: 20 }}>
+                    <button type="button" className="btn btn-danger" disabled={cancellingOrder} onClick={cancelOrderFromSupport}>
+                      {cancellingOrder ? 'جاري إلغاء الطلب...' : 'إلغاء الطلب'}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div role="alert" style={{ marginTop: 16, color: 'var(--danger)' }}>
+                {orderDetailsError || 'تعذر تحميل تفاصيل الطلب'}
+                <button type="button" className="btn btn-ghost btn-sm" style={{ marginRight: 8 }} onClick={() => selectedChat?.activeOrder && openOrderDetails(selectedChat.activeOrder.id)}>إعادة المحاولة</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
     </div>
   );

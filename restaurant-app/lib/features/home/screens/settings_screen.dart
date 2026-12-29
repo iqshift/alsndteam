@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/core/config/constants.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:restaurant_app/features/auth/widgets/registration_location_map.dart';
+import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -14,6 +18,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   Map<String, dynamic>? _profile;
+  bool _openingLocation = false;
 
   @override
   void initState() {
@@ -25,151 +30,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final apiService = context.read<ApiService>();
       final profile = await apiService.getProfile();
+      if (!mounted) return;
       setState(() {
         _profile = profile;
       });
-    } catch (_) {}
-  }
-
-  Future<void> _handleUpdateLocation() async {
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text(
-            'تحديث موقع العمل',
-            textAlign: TextAlign.right,
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          content: const Text(
-            'هل أنت متأكد من أن الموقع الحالي هو موقع عملك؟ سيتم حفظ الإحداثيات الجغرافية الحالية لهذا الجهاز كموقع رسمي لتلقي الطلبات وتحديد المسافات.',
-            textAlign: TextAlign.right,
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Color(0xFF475569)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(
-                'إلغاء',
-                style: TextStyle(fontFamily: 'Cairo', color: Color(0xFF64748B), fontWeight: FontWeight.bold),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).primaryColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                elevation: 0,
-              ),
-              child: const Text(
-                'نعم، متأكد',
-                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirm != true) return;
-
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: Card(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text(
-                  'جاري تحديد الموقع وحفظه...',
-                  style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!mounted) return;
-      if (!serviceEnabled) {
-        Navigator.pop(context);
-        _showErrorSnackBar('خدمة الموقع الجغرافي (GPS) معطلة. يرجى تفعيلها أولاً.');
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          if (!mounted) return;
-          Navigator.pop(context);
-          _showErrorSnackBar('تم رفض صلاحية الوصول للموقع الجغرافي.');
-          return;
-        }
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        if (!mounted) return;
-        Navigator.pop(context);
-        _showErrorSnackBar('صلاحية الوصول للموقع مرفوضة دائماً. يرجى تفعيلها من إعدادات النظام.');
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-
-      if (!mounted) return;
-      final apiService = context.read<ApiService>();
-      await apiService.updateLocation(
-        lat: position.latitude,
-        lng: position.longitude,
-      );
-
-      if (!mounted) return;
-      Navigator.pop(context);
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'تم تحديث موقع عملك بنجاح!',
-            textAlign: TextAlign.right,
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: Color(0xFF10B981),
-        ),
-      );
-
-      _loadProfile();
     } catch (e) {
-      if (!mounted) return;
-      Navigator.pop(context);
-      _showErrorSnackBar('حدث خطأ أثناء جلب أو تحديث موقعك الجغرافي.');
+      if (kDebugMode) debugPrint('Failed to load restaurant profile: $e');
     }
   }
 
-  void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+  Future<void> _handleUpdateLocation() async {
+    if (_openingLocation) return;
+    _openingLocation = true;
+    final api = context.read<ApiService>();
+    Map<String, dynamic> profile;
+    try {
+      profile = await api.getProfile();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          duration: Duration(seconds: 3),
+          content:
+              Text('تعذر تحميل الموقع المحفوظ. تحقق من الاتصال وأعد المحاولة.'),
+        ));
+      }
+      return;
+    } finally {
+      _openingLocation = false;
+    }
+    if (!mounted) return;
+    setState(() => _profile = profile);
+    final lat = double.tryParse(profile['lat']?.toString() ?? '');
+    final lng = double.tryParse(profile['lng']?.toString() ?? '');
+    LatLng? selected = lat != null &&
+            lng != null &&
+            lat.isFinite &&
+            lng.isFinite &&
+            lat.abs() <= 90 &&
+            lng.abs() <= 180
+        ? LatLng(lat, lng)
+        : null;
+    final center = selected ?? const LatLng(33.3152, 44.3661);
+    var saving = false;
+    final orderState = context.read<OrderBloc>().state;
+    final searchHints = orderState is OrderReady
+        ? orderState.zones
+            .map((zone) => zone['name']?.toString() ?? '')
+            .where((name) => name.isNotEmpty)
+            .toList()
+        : <String>[];
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (routeContext) => StatefulBuilder(
+        builder: (context, update) => PopScope(
+          canPop: !saving,
+          child: Scaffold(
+            body: RegistrationLocationMap(
+              initialCenter: center,
+              selectedLocation: selected,
+              submitting: saving,
+              searchHints: searchHints,
+              submitLabel: 'تأكيد الموقع وحفظ التحديث',
+              onSelected: (point) => update(() => selected = point),
+              onBack: () => Navigator.of(routeContext).pop(),
+              onSubmit: () async {
+                if (saving || selected == null) return;
+                final point = selected!;
+                update(() => saving = true);
+                try {
+                  await api.updateLocation(
+                      lat: point.latitude, lng: point.longitude);
+                  if (routeContext.mounted) {
+                    Navigator.of(routeContext).pop(true);
+                  }
+                } catch (_) {
+                  if (!routeContext.mounted) return;
+                  update(() => saving = false);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(const SnackBar(
+                      duration: Duration(seconds: 3),
+                      persist: false,
+                      content: Text(
+                          'تعذر حفظ الموقع. تحقق من الاتصال وأعد المحاولة.'),
+                    ));
+                }
+              },
+            ),
+          ),
         ),
-        backgroundColor: const Color(0xFFEF4444),
       ),
-    );
+    ));
+    if (!mounted || saved != true) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+        duration: Duration(seconds: 3),
+        persist: false,
+        content: Text('تم تحديث موقع العمل بنجاح'),
+      ));
+    await _loadProfile();
   }
 
   @override
@@ -193,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: Colors.black.withValues(alpha: 0.02),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -205,16 +164,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: 60,
                     height: 60,
                     decoration: BoxDecoration(
-                      color: theme.primaryColor.withOpacity(0.1),
+                      color: theme.primaryColor.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(30),
-                      child: _profile?['imageUrl'] != null && _profile!['imageUrl'].toString().isNotEmpty
+                      child: _profile?['imageUrl'] != null &&
+                              _profile!['imageUrl'].toString().isNotEmpty
                           ? Image.network(
-                              AppConstants.formatImageUrl(_profile!['imageUrl'].toString()),
+                              AppConstants.formatImageUrl(
+                                  _profile!['imageUrl'].toString()),
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => _buildAvatarPlaceholder(),
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _buildAvatarPlaceholder(),
                             )
                           : _buildAvatarPlaceholder(),
                     ),
@@ -293,6 +255,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: 'تثبيت موقعك الجغرافي الحالي كموقع للنشاط',
                     onTap: () => _handleUpdateLocation(),
                   ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  _buildOptionTile(
+                    icon: Icons.delete_forever_outlined,
+                    title: 'طلب حذف الحساب',
+                    subtitle: 'تقديم طلب لإلغاء وتصفير بيانات حسابك نهائياً',
+                    onTap: () => _handleDeleteAccount(),
+                  ),
                 ],
               ),
             ),
@@ -348,6 +317,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _handleDeleteAccount() async {
+    final uri = Uri.parse('${AppConstants.socketUrl}/delete-account');
+    try {
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Failed to open delete account externally: $e');
+      }
+      try {
+        await launchUrl(uri, mode: LaunchMode.inAppWebView);
+      } catch (fallbackError) {
+        if (kDebugMode) {
+          debugPrint('Failed to open delete account fallback: $fallbackError');
+        }
+      }
+    }
+  }
+
   Widget _buildOptionTile({
     required IconData icon,
     required String title,
@@ -381,7 +372,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           color: Color(0xFF94A3B8),
         ),
       ),
-      trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF94A3B8), size: 14),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded,
+          color: Color(0xFF94A3B8), size: 14),
       onTap: onTap,
     );
   }
@@ -419,13 +411,17 @@ class _SettingsContentScreenState extends State<SettingsContentScreen> {
     try {
       final apiService = context.read<ApiService>();
       final data = await apiService.getPublicSettings();
+      if (!mounted) return;
       setState(() {
         _content = widget.isTerms
-            ? (data['termsOfUse'] ?? '')
-            : (data['privacyPolicy'] ?? '');
+            ? (data['restaurantTermsOfService'] ?? data['termsOfUse'] ?? '')
+            : (data['restaurantPrivacyPolicy'] ?? data['privacyPolicy'] ?? '');
         _platformName = data['platformName'] ?? 'منصة التوصيل';
       });
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Failed to fetch policy content: $e');
+    }
+    if (!mounted) return;
     setState(() {
       _loading = false;
     });
@@ -467,7 +463,8 @@ class _SettingsContentScreenState extends State<SettingsContentScreen> {
       body: _loading
           ? Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                    Theme.of(context).primaryColor),
               ),
             )
           : SingleChildScrollView(
@@ -483,11 +480,15 @@ class _SettingsContentScreenState extends State<SettingsContentScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).primaryColor.withOpacity(0.1),
+                            color: Theme.of(context)
+                                .primaryColor
+                                .withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            widget.isTerms ? Icons.gavel_rounded : Icons.security_rounded,
+                            widget.isTerms
+                                ? Icons.gavel_rounded
+                                : Icons.security_rounded,
                             size: 36,
                             color: Theme.of(context).primaryColor,
                           ),

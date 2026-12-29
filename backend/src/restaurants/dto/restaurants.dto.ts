@@ -1,6 +1,10 @@
 import { IsString, IsNotEmpty, IsNumber, IsOptional, IsEnum, IsDateString, IsUUID } from 'class-validator';
 
 export class CreateRestaurantDto {
+  @IsUUID()
+  @IsOptional()
+  governorateId?: string | null;
+
   @IsString()
   @IsNotEmpty()
   name: string;

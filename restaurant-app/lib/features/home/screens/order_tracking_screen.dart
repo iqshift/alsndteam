@@ -5,15 +5,14 @@ import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/core/config/constants.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
+import 'package:restaurant_app/core/widgets/whatsapp_icon.dart';
 
 // ── ألوان ثابتة ──────────────────────────────────
-const _primary = Color(0xFF5C6BC0);
 const _success = Color(0xFF10B981);
 const _warning = Color(0xFFF59E0B);
 const _danger = Color(0xFFEF4444);
 const _dark = Color(0xFF1E293B);
 const _muted = Color(0xFF64748B);
-const _bgPage = Color(0xFFF0F2FA);
 
 // ─────────────────────────────────────────────────
 class OrderTrackingScreen extends StatelessWidget {
@@ -108,7 +107,7 @@ class _OrderCardState extends State<_OrderCard> {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: primaryColor.withOpacity(0.03),
+            color: primaryColor.withValues(alpha: 0.03),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -165,6 +164,17 @@ class _OrderCardState extends State<_OrderCard> {
                 _InfoRow(Icons.place_rounded, 'نقطة دالة',
                     order['nearestLandmark'], _warning),
 
+              // إذا لم تكن هناك تفاصيل مالية (اشتراك شهري دون عمولة) تظهر الأسعار هنا مباشرة
+              if (!showFinancialDetails) ...[
+                _InfoRow(Icons.monetization_on_outlined, 'سعر الطلب',
+                    PriceFormatter.formatWithCurrency(orderValue), _success),
+                _InfoRow(
+                    Icons.delivery_dining_rounded,
+                    'سعر التوصيل',
+                    PriceFormatter.formatWithCurrency(deliveryPrice),
+                    const Color(0xFF0EA5E9)),
+              ],
+
               // تفاصيل المبالغ والعمولات للمطاعم غير المشتركة
               if (showFinancialDetails) ...[
                 const Padding(
@@ -200,8 +210,11 @@ class _OrderCardState extends State<_OrderCard> {
                     'السعر بعد الخصم',
                     PriceFormatter.formatWithCurrency(afterDiscount),
                     primaryColor),
-                _InfoRow(Icons.delivery_dining_rounded, 'سعر التوصيل',
-                    PriceFormatter.formatWithCurrency(deliveryPrice), _warning),
+                _InfoRow(
+                    Icons.delivery_dining_rounded,
+                    'سعر التوصيل',
+                    PriceFormatter.formatWithCurrency(deliveryPrice),
+                    const Color(0xFF0EA5E9)),
               ]
             ],
           ),
@@ -293,7 +306,7 @@ class _CardHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [statusColor.withOpacity(0.01), Colors.white],
+          colors: [statusColor.withValues(alpha: 0.01), Colors.white],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -305,7 +318,7 @@ class _CardHeader extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.12),
+              color: statusColor.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
             child: Icon(statusIcon, color: statusColor, size: 22),
@@ -338,19 +351,6 @@ class _CardHeader extends StatelessWidget {
               ],
             ),
           ),
-          // المبالغ
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _AmountChip(
-                  label: 'الطلب',
-                  value: PriceFormatter.formatWithCurrency(orderValue)),
-              const SizedBox(height: 4),
-              _AmountChip(
-                  label: 'التوصيل',
-                  value: PriceFormatter.formatWithCurrency(deliveryPrice)),
-            ],
-          ),
         ],
       ),
     );
@@ -380,14 +380,16 @@ class _HorizontalStepper extends StatelessWidget {
     final primaryColor = Theme.of(context).primaryColor;
     int active = _steps.indexWhere((s) => s['s'] == currentStatus);
     if (active == -1) active = currentStatus == 'delivered' ? 4 : 0;
-    final progress = (active + 1) / _steps.length;
 
     return Column(
       children: [
         const SizedBox(height: 16),
         // البطاقات
         SizedBox(
-          height: 88,
+          height: 88 +
+              44 *
+                  (MediaQuery.textScalerOf(context).scale(1) - 1)
+                      .clamp(0.0, 2.0),
           child: Row(
             children: List.generate(_steps.length, (i) {
               final isCompleted = i < active;
@@ -400,14 +402,14 @@ class _HorizontalStepper extends StatelessWidget {
                       ? primaryColor
                       : const Color(0xFFCBD5E1);
               final Color bg = isCompleted
-                  ? _success.withOpacity(0.07)
+                  ? _success.withValues(alpha: 0.07)
                   : isActive
-                      ? primaryColor.withOpacity(0.08)
+                      ? primaryColor.withValues(alpha: 0.08)
                       : const Color(0xFFF8FAFC);
               final Color border = isCompleted
-                  ? _success.withOpacity(0.3)
+                  ? _success.withValues(alpha: 0.3)
                   : isActive
-                      ? primaryColor.withOpacity(0.5)
+                      ? primaryColor.withValues(alpha: 0.5)
                       : const Color(0xFFE8ECF4);
 
               return Expanded(
@@ -427,7 +429,8 @@ class _HorizontalStepper extends StatelessWidget {
                           boxShadow: isActive
                               ? [
                                   BoxShadow(
-                                      color: primaryColor.withOpacity(0.2),
+                                      color:
+                                          primaryColor.withValues(alpha: 0.2),
                                       blurRadius: 10,
                                       offset: const Offset(0, 3))
                                 ]
@@ -441,7 +444,9 @@ class _HorizontalStepper extends StatelessWidget {
                               width: isActive ? 36 : 30,
                               height: isActive ? 36 : 30,
                               decoration: BoxDecoration(
-                                color: fg.withOpacity(isActive ? 0.15 : 0.1),
+                                color: fg.withValues(
+                                  alpha: isActive ? 0.15 : 0.1,
+                                ),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
@@ -477,7 +482,7 @@ class _HorizontalStepper extends StatelessWidget {
                         margin: const EdgeInsets.only(bottom: 10),
                         decoration: BoxDecoration(
                           color: i < active
-                              ? _success.withOpacity(0.5)
+                              ? _success.withValues(alpha: 0.5)
                               : const Color(0xFFE8ECF4),
                           borderRadius: BorderRadius.circular(2),
                         ),
@@ -513,15 +518,15 @@ class _StatusBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
+        color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.2)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-              color: color.withOpacity(0.15), shape: BoxShape.circle),
+              color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
           child: Icon(icon, color: color, size: 18),
         ),
         const SizedBox(width: 12),
@@ -537,7 +542,7 @@ class _StatusBanner extends StatelessWidget {
                     fontFamily: 'Cairo')),
             Text(subtitle,
                 style: TextStyle(
-                    color: color.withOpacity(0.75),
+                    color: color.withValues(alpha: 0.75),
                     fontSize: 11,
                     fontFamily: 'Cairo')),
           ],
@@ -563,7 +568,7 @@ class _InfoRow extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: color, size: 14),
@@ -606,12 +611,15 @@ class _DriverRow extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [_success.withOpacity(0.06), primaryColor.withOpacity(0.06)],
+          colors: [
+            _success.withValues(alpha: 0.06),
+            primaryColor.withValues(alpha: 0.06)
+          ],
           begin: Alignment.centerRight,
           end: Alignment.centerLeft,
         ),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _success.withOpacity(0.2)),
+        border: Border.all(color: _success.withValues(alpha: 0.2)),
       ),
       child: Row(children: [
         Container(
@@ -634,7 +642,7 @@ class _DriverRow extends StatelessWidget {
                 : null,
             boxShadow: [
               BoxShadow(
-                  color: primaryColor.withOpacity(0.3),
+                  color: primaryColor.withValues(alpha: 0.3),
                   blurRadius: 8,
                   offset: const Offset(0, 3))
             ],
@@ -665,44 +673,50 @@ class _DriverRow extends StatelessWidget {
             ]),
           ],
         )),
-        // أزرار التواصل
-        _CircleBtn(Icons.call_rounded, _success,
-            () => launchUrl(Uri.parse('tel:${driver['phone']}'))),
-        const SizedBox(width: 6),
-        _CircleBtn(Icons.chat_rounded, const Color(0xFF25D366), () {
-          final rawPhone = driver['phone'] ?? '';
-          String clean = rawPhone.replaceAll(RegExp(r'\D'), '');
-          if (clean.startsWith('0')) clean = clean.substring(1);
-          if (!clean.startsWith('964')) clean = '964$clean';
-          launchUrl(Uri.parse('https://wa.me/$clean'),
-              mode: LaunchMode.externalApplication);
-        }),
+        // أزرار التواصل بالسائق (أيقونة الاتصال الدائرية + أيقونة الواتساب بدون إطار)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // زر أيقونة الاتصال المباشر (بدون كلمة اتصال)
+            InkWell(
+              onTap: () => launchUrl(Uri.parse('tel:${driver['phone']}')),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  color: _success,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.phone_rounded,
+                    color: Colors.white, size: 18),
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // زر أيقونة الواتساب الرسمية (بدون أي إطار)
+            InkWell(
+              onTap: () {
+                final rawPhone = driver['phone'] ?? '';
+                String clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+                if (clean.startsWith('0')) clean = clean.substring(1);
+                if (!clean.startsWith('964')) clean = '964$clean';
+                launchUrl(
+                  Uri.parse('https://wa.me/$clean'),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              borderRadius: BorderRadius.circular(20),
+              child: const WhatsAppIcon(size: 34),
+            ),
+          ],
+        ),
       ]),
     );
   }
 }
 
-class _CircleBtn extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  const _CircleBtn(this.icon, this.color, this.onTap);
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            shape: BoxShape.circle,
-            border: Border.all(color: color.withOpacity(0.25)),
-          ),
-          child: Icon(icon, color: color, size: 16),
-        ),
-      );
-}
+// ─────────────────────────────────────────────────
 
 // ─────────────────────────────────────────────────
 class _CancelButton extends StatelessWidget {
@@ -718,15 +732,15 @@ class _CancelButton extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: _danger.withOpacity(0.06),
+            color: _danger.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _danger.withOpacity(0.2)),
+            border: Border.all(color: _danger.withValues(alpha: 0.2)),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(Icons.cancel_rounded,
-                color: _danger.withOpacity(0.8), size: 17),
+                color: _danger.withValues(alpha: 0.8), size: 17),
             const SizedBox(width: 8),
-            Text('إلغاء الطلب',
+            const Text('إلغاء الطلب',
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
@@ -772,42 +786,6 @@ class _CancelButton extends StatelessWidget {
       ),
     );
   }
-}
-
-// ─────────────────────────────────────────────────
-class _AmountChip extends StatelessWidget {
-  final String label;
-  final String value;
-  const _AmountChip({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: RichText(
-          text: TextSpan(
-            style: const TextStyle(fontFamily: 'Cairo'),
-            children: [
-              TextSpan(
-                  text: '$label: ',
-                  style: const TextStyle(
-                      fontSize: 10,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w600)),
-              TextSpan(
-                  text: value,
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E293B))),
-            ],
-          ),
-        ),
-      );
 }
 
 class _Divider extends StatelessWidget {
@@ -856,7 +834,7 @@ class _ExpandableSection extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: primaryColor.withOpacity(0.1),
+                    color: primaryColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(icon, color: primaryColor, size: 15),
@@ -880,7 +858,7 @@ class _ExpandableSection extends StatelessWidget {
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: isExpanded
-                          ? primaryColor.withOpacity(0.1)
+                          ? primaryColor.withValues(alpha: 0.1)
                           : const Color(0xFFF1F4FB),
                       shape: BoxShape.circle,
                     ),
@@ -909,8 +887,8 @@ class _ExpandableSection extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFFF7F9FF),
               border: Border(
-                top: BorderSide(color: primaryColor.withOpacity(0.08)),
-                bottom: BorderSide(color: primaryColor.withOpacity(0.08)),
+                top: BorderSide(color: primaryColor.withValues(alpha: 0.08)),
+                bottom: BorderSide(color: primaryColor.withValues(alpha: 0.08)),
               ),
             ),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),

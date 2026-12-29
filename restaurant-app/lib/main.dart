@@ -1,57 +1,99 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
 import 'package:restaurant_app/core/services/socket_service.dart';
+import 'package:restaurant_app/core/services/notification_service.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/auth/screens/splash_screen.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 
-import 'package:firebase_core/firebase_core.dart';
-import 'package:restaurant_app/core/services/notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp();
-    await NotificationService.requestPermissionExplicitly();
-  } catch (e) {
-    // Keep silent if already initialized or failed
-  }
-  
-  final apiService = ApiService();
-  Color primaryColor = const Color(0xFFD81B60); // اللون الافتراضي (تيم السند)
-  
-  try {
-    // الانتظار لثانية واحدة كحد أقصى لجلب لون الثيم لضمان عدم تأخر إقلاع التطبيق
-    final settings = await apiService.getPublicSettings().timeout(const Duration(seconds: 1));
-    if (settings['restaurantThemeColor'] != null) {
-      final hexColor = settings['restaurantThemeColor'].toString().replaceAll('#', '');
-      primaryColor = Color(int.parse('FF$hexColor', radix: 16));
-    }
-  } catch (_) {
-    // Keep default color
+
+  // Register the background callback before runApp. A later service startup
+  // retries Firebase initialization if this first attempt fails transiently.
+  if (defaultTargetPlatform != TargetPlatform.windows) {
+    await initializeNotificationFirebase();
   }
 
-  runApp(RestaurantApp(initialPrimaryColor: primaryColor));
+  final prefs = await SharedPreferences.getInstance();
+  // 1. قراءة اللون المحفوظ محلياً فورياً بدون انتظار (افتراضياً #00A8A8)
+  Color primaryColor = _parseThemeColor(
+    prefs.getString('cached_restaurant_theme_color'),
+  );
+
+  final apiService = ApiService();
+  final socketService = SocketService();
+
+  try {
+    // 2. جلب لون الثيم المخصص من لوحة التحكم ومزامنته محلياً
+    final settings = await apiService
+        .getPublicSettings()
+        .timeout(const Duration(seconds: 3));
+    if (settings['restaurantThemeColor'] != null) {
+      final hexColor =
+          settings['restaurantThemeColor'].toString().replaceAll('#', '');
+      await prefs.setString('cached_restaurant_theme_color', hexColor);
+      primaryColor = _parseThemeColor(hexColor);
+    }
+  } catch (e) {
+    if (kDebugMode) debugPrint('Failed to sync restaurant theme settings: $e');
+    // Keep cached color
+  }
+
+  runApp(RestaurantApp(
+    initialPrimaryColor: primaryColor,
+    apiService: apiService,
+    socketService: socketService,
+  ));
+}
+
+Color _parseThemeColor(String? rawHex) {
+  const fallback = Color(0xFF00A8A8);
+  final clean = rawHex?.replaceAll('#', '').trim();
+  if (clean == null || clean.isEmpty) return fallback;
+  try {
+    if (clean.length == 6) {
+      return Color(int.parse('FF$clean', radix: 16));
+    }
+    if (clean.length == 8) {
+      return Color(int.parse(clean, radix: 16));
+    }
+  } catch (e) {
+    if (kDebugMode) debugPrint('Invalid cached theme color: $rawHex');
+  }
+  return fallback;
 }
 
 class RestaurantApp extends StatelessWidget {
   final Color initialPrimaryColor;
-  const RestaurantApp({super.key, required this.initialPrimaryColor});
+  final ApiService apiService;
+  final SocketService socketService;
+
+  const RestaurantApp({
+    super.key,
+    required this.initialPrimaryColor,
+    required this.apiService,
+    required this.socketService,
+  });
 
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider(create: (_) => ApiService()),
-        RepositoryProvider(create: (_) => SocketService()),
+        RepositoryProvider.value(value: apiService),
+        RepositoryProvider.value(value: socketService),
       ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider(
             create: (context) => AuthBloc(
               apiService: context.read<ApiService>(),
+              socketService: context.read<SocketService>(),
             )..add(AuthCheckRequested()),
           ),
           BlocProvider(
@@ -62,7 +104,7 @@ class RestaurantApp extends StatelessWidget {
           ),
         ],
         child: MaterialApp(
-          title: 'تطبيق المطعم',
+          title: 'زون دليفري',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
@@ -73,7 +115,6 @@ class RestaurantApp extends StatelessWidget {
               primary: initialPrimaryColor,
               secondary: const Color(0xFF10B981),
               error: const Color(0xFFEF4444),
-              background: const Color(0xFFF4F7FE),
               surface: Colors.white,
             ),
             cardTheme: CardThemeData(
@@ -81,7 +122,8 @@ class RestaurantApp extends StatelessWidget {
               color: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: Colors.grey.withOpacity(0.08), width: 1),
+                side: BorderSide(
+                    color: Colors.grey.withValues(alpha: 0.08), width: 1),
               ),
             ),
             appBarTheme: const AppBarTheme(
@@ -99,27 +141,33 @@ class RestaurantApp extends StatelessWidget {
             inputDecorationTheme: InputDecorationTheme(
               filled: true,
               fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: Colors.grey.withOpacity(0.15)),
+                borderSide:
+                    BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: Colors.grey.withOpacity(0.15)),
+                borderSide:
+                    BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(color: initialPrimaryColor, width: 2),
               ),
-              labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+              labelStyle:
+                  const TextStyle(color: Color(0xFF64748B), fontSize: 14),
             ),
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
                 backgroundColor: initialPrimaryColor,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+                alignment: Alignment.center,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -127,6 +175,7 @@ class RestaurantApp extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
+                  height: 1.2,
                 ),
               ),
             ),

@@ -1,4 +1,6 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { AdminScope } from '../common/decorators/admin-scope.decorator';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { Controller, Get, Post, Delete, Body, Param, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { SupportService } from './support.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -31,18 +33,24 @@ export class SupportController {
 
   // ─── Admin Routes ───
   @Get('admin/chats')
+  @Permissions({ resource: 'support', action: 'read' })
   @Roles('admin')
-  getAdminChats() {
-    return this.supportService.getAdminChats();
+  getAdminChats(@Req() req: any) {
+    const govId = req.user?.governorateId ?? null;
+    return this.supportService.getAdminChats(govId);
   }
 
   @Get('admin/chats/:driverId/messages')
+  @AdminScope({ model: 'driver', source: 'params', key: 'driverId' })
+  @Permissions({ resource: 'support', action: 'read' })
   @Roles('admin')
   getAdminChatMessages(@Param('driverId') driverId: string) {
     return this.supportService.getAdminChatMessages(driverId);
   }
 
   @Post('admin/chats/:driverId/messages')
+  @AdminScope({ model: 'driver', source: 'params', key: 'driverId' })
+  @Permissions({ resource: 'support', action: 'update' })
   @Roles('admin')
   sendAdminMessage(
     @Param('driverId') driverId: string,
@@ -52,6 +60,8 @@ export class SupportController {
   }
 
   @Delete('admin/chats/:driverId')
+  @AdminScope({ model: 'driver', source: 'params', key: 'driverId' })
+  @Permissions({ resource: 'support', action: 'delete' })
   @Roles('admin')
   clearChat(@Param('driverId') driverId: string) {
     return this.supportService.clearChat(driverId);

@@ -1,5 +1,7 @@
+import { AdminScope } from '../common/decorators/admin-scope.decorator';
 
-import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, UploadedFile, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, UploadedFile, Req, BadRequestException } from '@nestjs/common';
+import * as fs from 'fs';
 import { RestaurantsService } from './restaurants.service';
 import { SettingsService } from '../settings/settings.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -58,8 +60,11 @@ export class RestaurantsController {
   @Get('admin')
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'read' })
-  findAll() {
-    return this.restaurantsService.findAll();
+  findAll(@Req() req: any) {
+    // مدير المحافظة (governorateId != null) يرى مطاعم محافظته فقط
+    // Super Admin (governorateId == null) يرى كل المطاعم
+    const govId = req.user?.governorateId ?? null;
+    return this.restaurantsService.findAll(govId);
   }
 
   // ═══════════════════════════════════════════════════════
@@ -68,6 +73,7 @@ export class RestaurantsController {
 
   /** جلب أسعار التوصيل لمنطقة انطلاق محددة */
   @Get('admin/zone-pricing/:restaurantZoneId')
+  @AdminScope({ model: 'restaurantZone', source: 'params', key: 'restaurantZoneId' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'read' })
   getZonePrices(@Param('restaurantZoneId') restaurantZoneId: string) {
@@ -76,6 +82,7 @@ export class RestaurantsController {
 
   /** إنشاء أو تحديث سعر توصيل لزوج (منطقة المطعم ← حي التوصيل) */
   @Post('admin/zone-pricing')
+  @AdminScope({ model: 'restaurantZone', source: 'body', key: 'restaurantZoneId' }, { model: 'zone', source: 'body', key: 'deliveryZoneId' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   upsertZonePrice(
@@ -91,6 +98,7 @@ export class RestaurantsController {
 
   /** حذف سعر توصيل معين */
   @Delete('admin/zone-pricing/:restaurantZoneId/:deliveryZoneId')
+  @AdminScope({ model: 'restaurantZone', source: 'params', key: 'restaurantZoneId' }, { model: 'zone', source: 'params', key: 'deliveryZoneId' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   deleteZonePrice(
@@ -102,6 +110,7 @@ export class RestaurantsController {
 
   /** استيراد دفعة أسعار توصيل إلى منطقة مطعم */
   @Post('admin/zone-pricing/bulk')
+  @AdminScope({ model: 'restaurantZone', source: 'body', key: 'targetRestaurantZoneId' }, { model: 'zone', source: 'body', key: 'items[].deliveryZoneId' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   importZonePrices(
@@ -116,6 +125,47 @@ export class RestaurantsController {
     },
   ) {
     return this.restaurantsService.importZonePrices(body);
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  Per-Restaurant Custom Zone Pricing Endpoints
+  // ═══════════════════════════════════════════════════════
+
+  /** جلب أسعار التوصيل المخصصة للمطعم */
+  @Get('admin/:id/custom-zone-prices')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
+  @Roles('admin')
+  @Permissions({ resource: 'restaurants', action: 'read' })
+  getCustomZonePrices(@UuidParam('id') id: string) {
+    return this.restaurantsService.getRestaurantCustomZonePrices(id);
+  }
+
+  /** تحديث سعر توصيل مخصص لمطعم وحي معين */
+  @Post('admin/:id/custom-zone-prices')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' }, { model: 'zone', source: 'body', key: 'deliveryZoneId' })
+  @Roles('admin')
+  @Permissions({ resource: 'restaurants', action: 'update' })
+  upsertCustomZonePrice(
+    @UuidParam('id') id: string,
+    @Body()
+    body: {
+      deliveryZoneId: string;
+      deliveryPrice: number;
+      driverDeduction: number;
+      isDriverDeductionOverridden?: boolean;
+      isFreeDelivery?: boolean;
+    },
+  ) {
+    return this.restaurantsService.upsertRestaurantCustomZonePrice(id, body);
+  }
+
+  /** إعادة استيراد القالب الرئيسي للمطعم ومسح التخصيصات */
+  @Post('admin/:id/import-custom-zone-prices')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
+  @Roles('admin')
+  @Permissions({ resource: 'restaurants', action: 'update' })
+  importCustomZonePricesFromTemplate(@UuidParam('id') id: string) {
+    return this.restaurantsService.resetCustomZonePricesFromTemplate(id);
   }
 
   // ═══════════════════════════════════════════════════════
@@ -143,6 +193,7 @@ export class RestaurantsController {
   }
 
   @Post('admin')
+  @AdminScope({ model: 'restaurantZone', source: 'body', key: 'restaurantZoneId', optional: true })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'create' })
   create(
@@ -152,10 +203,70 @@ export class RestaurantsController {
     return this.restaurantsService.create({
       ...body,
       adminId: user.id,
+      governorateId: user.governorateId ?? body.governorateId ?? null,
     });
   }
 
+  @Post('admin/:id/activate-plan')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
+  @Roles('admin')
+  @Permissions({ resource: 'restaurants', action: 'update' })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (req, file, callback) => {
+          const dir = './uploads/contracts';
+          if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+          }
+          callback(null, dir);
+        },
+        filename: (req, file, callback) => {
+          const restaurantId = (req as any).params?.id || 'res';
+          const ext = extname(file.originalname || '') || '.jpg';
+          callback(null, `contract-${restaurantId}-${Date.now()}${ext}`);
+        },
+      }),
+    }),
+  )
+  async activatePlan(
+    @UuidParam('id') id: string,
+    @UploadedFile() file: any,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    const settings = await this.settingsService.getSettings();
+    const requireContractImage = settings.requireRestaurantContractImage !== false;
+    if (requireContractImage && !file) {
+      throw new BadRequestException('يجب ارفاق صورة العقد او إيصال التحويل المالي لتفعيل الخطة');
+    }
+    const proofUrl = file ? `/uploads/contracts/${file.filename}` : null;
+    const result = await this.restaurantsService.activatePlan(id, {
+      planType: body.planType === 'subscription' ? 'subscription' : 'commission',
+      amount: Number(body.amount) || 0,
+      periodDays: Number(body.periodDays) || 30,
+      startsAt: body.startsAt,
+      expiresAt: body.expiresAt,
+      notes: body.notes,
+      proofUrl,
+      adminName: user.name || user.phone || 'الأدمن',
+    });
+
+    // 1. WebSocket event
+    this.eventsGateway.notifyRestaurantApproved(id);
+
+    // 2. FCM Push Notification
+    try {
+      await this.notificationsService.notifyRestaurantApproved(id);
+    } catch (err: any) {
+      console.warn(`FCM notifyRestaurantApproved failed: ${err.message}`);
+    }
+
+    return result;
+  }
+
   @Patch('admin/:id/status')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   async updateStatus(@UuidParam('id') id: string, @Body() body: { status: string }) {
@@ -175,6 +286,7 @@ export class RestaurantsController {
   }
 
   @Post('admin/:id/reject')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   async rejectRestaurant(
@@ -198,6 +310,7 @@ export class RestaurantsController {
   }
 
   @Get('admin/:id/orders')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'read' })
   getRestaurantOrders(
@@ -209,6 +322,7 @@ export class RestaurantsController {
   }
 
   @Get('admin/:id')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'read' })
   getById(@UuidParam('id') id: string) {
@@ -216,6 +330,7 @@ export class RestaurantsController {
   }
 
   @Put('admin/:id')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' }, { model: 'restaurantZone', source: 'body', key: 'restaurantZoneId', optional: true })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'update' })
   update(
@@ -226,6 +341,7 @@ export class RestaurantsController {
   }
 
   @Delete('admin/:id')
+  @AdminScope({ model: 'restaurant', source: 'params', key: 'id' })
   @Roles('admin')
   @Permissions({ resource: 'restaurants', action: 'delete' })
   delete(@UuidParam('id') id: string) {

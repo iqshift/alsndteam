@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
@@ -11,7 +12,9 @@ abstract class OrderEvent extends Equatable {
 }
 
 class OrderLoadZones extends OrderEvent {}
+
 class OrderLoadHistory extends OrderEvent {}
+
 class OrderSubmit extends OrderEvent {
   final String customerPhone;
   final String customerAddress;
@@ -26,7 +29,8 @@ class OrderSubmit extends OrderEvent {
     required this.zoneId,
   });
   @override
-  List<Object?> get props => [customerPhone, customerAddress, orderValue, zoneId];
+  List<Object?> get props =>
+      [customerPhone, customerAddress, orderValue, zoneId];
 }
 
 class OrderStatusUpdated extends OrderEvent {
@@ -59,7 +63,9 @@ abstract class OrderState extends Equatable {
 }
 
 class OrderInitial extends OrderState {}
+
 class OrderLoading extends OrderState {}
+
 class OrderReady extends OrderState {
   final List<dynamic> zones;
   final List<dynamic> activeOrders;
@@ -72,13 +78,16 @@ class OrderReady extends OrderState {
   @override
   List<Object?> get props => [zones, activeOrders, orderHistory];
 }
+
 class OrderSubmitting extends OrderState {}
+
 class OrderSubmitted extends OrderState {
   final Map<String, dynamic> order;
   OrderSubmitted({required this.order});
   @override
   List<Object?> get props => [order];
 }
+
 class OrderError extends OrderState {
   final String message;
   OrderError({required this.message});
@@ -136,10 +145,24 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       OrderLoadZones event, Emitter<OrderState> emit) async {
     emit(OrderLoading());
     try {
-      final zones = await _apiService.getZones();
-      final orders = await _apiService.getMyOrders();
+      List<dynamic> zones = [];
+      List<dynamic> orders = [];
+
+      try {
+        zones = await _apiService.getZones();
+      } catch (e) {
+        if (kDebugMode) debugPrint('Error fetching restaurant zones: $e');
+      }
+
+      try {
+        orders = await _apiService.getMyOrders();
+      } catch (e) {
+        if (kDebugMode) debugPrint('Error fetching restaurant orders: $e');
+      }
+
       final activeOrders = orders
-          .where((o) => !['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+          .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
+              .contains(o['status']))
           .toList();
 
       for (var activeOrder in activeOrders) {
@@ -150,7 +173,8 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         zones: zones,
         activeOrders: activeOrders,
         orderHistory: orders
-            .where((o) => ['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+            .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
+                .contains(o['status']))
             .toList(),
       ));
     } catch (e) {
@@ -168,7 +192,8 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
           zones: currentState.zones,
           activeOrders: currentState.activeOrders,
           orderHistory: orders
-              .where((o) => ['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+              .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
+                  .contains(o['status']))
               .toList(),
         ));
       }
@@ -194,14 +219,16 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       final freshZones = await _apiService.getZones();
       final freshOrders = await _apiService.getMyOrders();
       final activeOrders = freshOrders
-          .where((o) => !['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+          .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
+              .contains(o['status']))
           .toList();
-      
+
       emit(OrderReady(
         zones: freshZones,
         activeOrders: activeOrders,
         orderHistory: freshOrders
-            .where((o) => ['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+            .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
+                .contains(o['status']))
             .toList(),
       ));
     } catch (e) {
@@ -211,16 +238,23 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         final freshZones = await _apiService.getZones();
         final freshOrders = await _apiService.getMyOrders();
         final activeOrders = freshOrders
-            .where((o) => !['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+            .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
+                .contains(o['status']))
             .toList();
         emit(OrderReady(
           zones: freshZones,
           activeOrders: activeOrders,
           orderHistory: freshOrders
-              .where((o) => ['delivered', 'cancelled', 'no_drivers_available'].contains(o['status']))
+              .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
+                  .contains(o['status']))
               .toList(),
         ));
-      } catch (_) {}
+      } catch (refreshError) {
+        if (kDebugMode) {
+          debugPrint(
+              'Failed to restore order state after submit error: $refreshError');
+        }
+      }
     }
   }
 
@@ -244,7 +278,10 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         orElse: () => null,
       );
 
-      final activeList = updatedOrders.where((o) => !['delivered', 'cancelled', 'no_drivers_available'].contains(o['status'])).toList();
+      final activeList = updatedOrders
+          .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
+              .contains(o['status']))
+          .toList();
       final historyList = List<dynamic>.from(currentState.orderHistory);
       if (finishedOrder != null) {
         historyList.insert(0, finishedOrder);
@@ -274,13 +311,16 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
     if (currentState is! OrderReady) return;
     try {
       await _apiService.cancelOrder(event.orderId);
-      final cancelledOrder = currentState.activeOrders.firstWhere((o) => o['id'] == event.orderId, orElse: () => null);
+      final cancelledOrder = currentState.activeOrders
+          .firstWhere((o) => o['id'] == event.orderId, orElse: () => null);
       if (cancelledOrder == null) return;
-      
+
       final updatedCancelled = Map<String, dynamic>.from(cancelledOrder);
       updatedCancelled['status'] = 'cancelled';
-      
-      final activeList = currentState.activeOrders.where((o) => o['id'] != event.orderId).toList();
+
+      final activeList = currentState.activeOrders
+          .where((o) => o['id'] != event.orderId)
+          .toList();
       emit(OrderReady(
         zones: currentState.zones,
         activeOrders: activeList,
