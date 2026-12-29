@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -105,14 +104,17 @@ class OrderHistoryScreen extends StatelessWidget {
                       color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    order['customerAddress'] ?? 'بدون عنوان',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
+                  if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
+                      order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      order['nearestLandmark'].toString().trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   Text(
                     _formatOrderDate(order['createdAt']),
@@ -125,17 +127,6 @@ class OrderHistoryScreen extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  PriceFormatter.formatWithCurrency(
-                      order['deliveryPrice'] ?? order['driverDeduction']),
-                  style: TextStyle(
-                    fontFamily: 'Plus Jakarta Sans',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: statusColor,
-                  ),
-                ),
-                const SizedBox(height: 4),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

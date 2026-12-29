@@ -236,6 +236,7 @@ export class DispatchService implements OnModuleInit {
         restaurantCommission: order.restaurantCommission,
         orderValue: order.orderValue,
         customerAddress: order.customerAddress,
+        nearestLandmark: order.nearestLandmark,
         isFreeDelivery: order.isFreeDelivery ?? false,
         tier: effectiveTier,
         decisionDuration: driverDecisionDuration,

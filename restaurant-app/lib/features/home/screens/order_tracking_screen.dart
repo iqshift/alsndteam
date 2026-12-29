@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/core/config/constants.dart';
-import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/core/widgets/whatsapp_icon.dart';
 
 // ── ألوان ثابتة ──────────────────────────────────
@@ -38,8 +36,6 @@ class _OrderCard extends StatefulWidget {
 }
 
 class _OrderCardState extends State<_OrderCard> {
-  bool _isExpanded = false;
-
   @override
   Widget build(BuildContext context) {
     final order = widget.order;
@@ -61,42 +57,6 @@ class _OrderCardState extends State<_OrderCard> {
     if (status == 'delivered') {
       statusColor = _success;
     }
-
-    // ─── التحقق من الاشتراك ───
-    final authState = context.read<AuthBloc>().state;
-    Map<String, dynamic>? restaurantProfile;
-    if (authState is AuthAuthenticated) {
-      restaurantProfile = authState.user;
-    }
-
-    final billingMode =
-        restaurantProfile?['billingMode']?.toString() ?? 'commission';
-    final subExpiresStr =
-        restaurantProfile?['subscriptionExpiresAt']?.toString();
-    bool isSubscribed = false;
-    if (billingMode == 'subscription') {
-      if (subExpiresStr != null) {
-        final expires = DateTime.tryParse(subExpiresStr);
-        if (expires != null && expires.isAfter(DateTime.now())) {
-          isSubscribed = true;
-        }
-      }
-    }
-
-    final double orderValue =
-        double.tryParse(order['orderValue']?.toString() ?? '0') ?? 0.0;
-    final double commission =
-        double.tryParse(order['restaurantCommission']?.toString() ?? '0') ??
-            0.0;
-    final double deliveryPrice =
-        double.tryParse(order['deliveryPrice']?.toString() ?? '0') ?? 0.0;
-    final double afterDiscount = orderValue - commission;
-
-    final businessType = restaurantProfile?['businessType']?.toString();
-    final String commissionLabel =
-        'خصم عمولة ${businessType == 'مطعم' ? 'المطعم' : businessType == 'بقالة' ? 'البقالة' : businessType == 'مكتبة' ? 'المكتبة' : businessType == 'ماركت' ? 'المتجر' : businessType ?? 'المطعم'}';
-
-    final bool showFinancialDetails = !isSubscribed || commission > 0;
 
     return Container(
       margin: widget.isFullScreen
@@ -145,79 +105,20 @@ class _OrderCardState extends State<_OrderCard> {
             ),
           ],
 
-          // ── Collapsible: تفاصيل الطلب ────────────
-          const _Divider(),
-          _ExpandableSection(
-            title: 'معلومات الطلب',
-            icon: Icons.info_outline_rounded,
-            isExpanded: _isExpanded,
-            onToggle: () => setState(() => _isExpanded = !_isExpanded),
-            children: [
-              _InfoRow(Icons.phone_rounded, 'العميل',
-                  order['customerPhone'] ?? '', const Color(0xFF0EA5E9)),
-              if ((order['customerAddress'] ?? '').toString().isNotEmpty)
-                _InfoRow(Icons.location_on_rounded, 'العنوان',
-                    order['customerAddress'] ?? '', _danger),
-              _InfoRow(Icons.map_rounded, 'المنطقة',
-                  order['zone']?['name'] ?? '', primaryColor),
-              if ((order['nearestLandmark'] ?? '').toString().isNotEmpty)
-                _InfoRow(Icons.place_rounded, 'نقطة دالة',
-                    order['nearestLandmark'], _warning),
-
-              // إذا لم تكن هناك تفاصيل مالية (اشتراك شهري دون عمولة) تظهر الأسعار هنا مباشرة
-              if (!showFinancialDetails) ...[
-                _InfoRow(Icons.monetization_on_outlined, 'سعر الطلب',
-                    PriceFormatter.formatWithCurrency(orderValue), _success),
-                _InfoRow(
-                    Icons.delivery_dining_rounded,
-                    'سعر التوصيل',
-                    PriceFormatter.formatWithCurrency(deliveryPrice),
-                    const Color(0xFF0EA5E9)),
-              ],
-
-              // تفاصيل المبالغ والعمولات للمطاعم غير المشتركة
-              if (showFinancialDetails) ...[
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Divider(
-                      height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      Icon(Icons.payment_rounded,
-                          color: primaryColor, size: 16),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'التفاصيل المالية والخصومات',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: _dark,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                _InfoRow(Icons.monetization_on_outlined, 'سعر الطلب',
-                    PriceFormatter.formatWithCurrency(orderValue), _success),
-                _InfoRow(Icons.percent_rounded, commissionLabel,
-                    PriceFormatter.formatWithCurrency(commission), _danger),
-                _InfoRow(
-                    Icons.account_balance_wallet_outlined,
-                    'السعر بعد الخصم',
-                    PriceFormatter.formatWithCurrency(afterDiscount),
-                    primaryColor),
-                _InfoRow(
-                    Icons.delivery_dining_rounded,
-                    'سعر التوصيل',
-                    PriceFormatter.formatWithCurrency(deliveryPrice),
-                    const Color(0xFF0EA5E9)),
-              ]
-            ],
-          ),
+          // ── الملاحظات (تظهر فقط إن وُجدت) ────────
+          if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
+              order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
+            const _Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: _InfoRow(
+                Icons.sticky_note_2_rounded,
+                'ملاحظات',
+                order['nearestLandmark'].toString().trim(),
+                _warning,
+              ),
+            ),
+          ],
 
           // ── معلومات السائق ───────────────────────
           if (order['driver'] != null && order['driver']['name'] != null) ...[
@@ -798,107 +699,4 @@ class _Divider extends StatelessWidget {
       color: Color(0xFFF0F2FA),
       indent: 16,
       endIndent: 16);
-}
-
-// ─────────────────────────────────────────────────
-/// قسم قابل للطي (Accordion)
-class _ExpandableSection extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool isExpanded;
-  final VoidCallback onToggle;
-  final List<Widget> children;
-
-  const _ExpandableSection({
-    required this.title,
-    required this.icon,
-    required this.isExpanded,
-    required this.onToggle,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).primaryColor;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // ── رأس القسم (زر التبديل) ───────────────
-        InkWell(
-          onTap: onToggle,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, color: primaryColor, size: 15),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _dark,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-                const Spacer(),
-                // سهم يتحرك عند الفتح/الإغلاق
-                AnimatedRotation(
-                  turns: isExpanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 250),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: isExpanded
-                          ? primaryColor.withValues(alpha: 0.1)
-                          : const Color(0xFFF1F4FB),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: isExpanded ? primaryColor : _muted,
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        AnimatedCrossFade(
-          duration: const Duration(milliseconds: 280),
-          firstCurve: Curves.easeInOut,
-          secondCurve: Curves.easeInOut,
-          sizeCurve: Curves.easeInOut,
-          crossFadeState:
-              isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-          firstChild: const SizedBox(width: double.infinity),
-          secondChild: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F9FF),
-              border: Border(
-                top: BorderSide(color: primaryColor.withValues(alpha: 0.08)),
-                bottom: BorderSide(color: primaryColor.withValues(alpha: 0.08)),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: children,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }

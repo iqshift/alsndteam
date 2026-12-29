@@ -12,6 +12,8 @@ class OrderFormScreen extends StatefulWidget {
 }
 
 class _OrderFormScreenState extends State<OrderFormScreen> {
+  final _notesController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -19,6 +21,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     if (orderState is! OrderReady || orderState.zones.isEmpty) {
       context.read<OrderBloc>().add(OrderLoadZones());
     }
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
   }
 
   String? _resolveDefaultZoneId(List<dynamic> zones) {
@@ -58,10 +66,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       return false;
     }
 
+    final notes = _notesController.text.trim();
     context.read<OrderBloc>().add(OrderSubmit(
           customerPhone: 'لا يوجد',
           customerAddress: 'لا يوجد',
-          nearestLandmark: 'لا يوجد',
+          nearestLandmark: notes.isNotEmpty ? notes : 'لا يوجد',
           orderValue: 0,
           zoneId: defaultZoneId,
         ));
@@ -125,8 +134,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               children: [
                 Expanded(
                   child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 28, vertical: 16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -189,42 +199,83 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     ),
                   ),
                   child: SafeArea(
-                    child: isSubmitting
-                        ? Container(
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEAEAEA),
-                              borderRadius: BorderRadius.circular(28),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Color(0xFF1A1A1A),
-                                  ),
-                                ),
-                                SizedBox(width: 12),
-                                Text(
-                                  'جاري إرسال الطلب للسائقين...',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF1A1A1A),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : SlideToConfirmButton(
-                            label: 'اسحب لطلب سائق',
-                            enabled: !isSubmitting,
-                            onConfirmed: () => _submitQuickOrder(context, zones),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _notesController,
+                          enabled: !isSubmitting,
+                          minLines: 1,
+                          maxLines: 3,
+                          textInputAction: TextInputAction.done,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1E293B),
                           ),
+                          decoration: InputDecoration(
+                            labelText: 'ملاحظات (اختياري)',
+                            hintText: 'أضف ملاحظة تظهر للسائق...',
+                            prefixIcon:
+                                const Icon(Icons.sticky_note_2_outlined),
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide:
+                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide:
+                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        isSubmitting
+                            ? Container(
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEAEAEA),
+                                  borderRadius: BorderRadius.circular(28),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Color(0xFF1A1A1A),
+                                      ),
+                                    ),
+                                    SizedBox(width: 12),
+                                    Text(
+                                      'جاري إرسال الطلب للسائقين...',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1A1A1A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : SlideToConfirmButton(
+                                label: 'اسحب لطلب سائق',
+                                enabled: !isSubmitting,
+                                onConfirmed: () =>
+                                    _submitQuickOrder(context, zones),
+                              ),
+                      ],
+                    ),
                   ),
                 ),
               ],

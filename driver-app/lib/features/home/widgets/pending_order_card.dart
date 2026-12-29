@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/new_order_sound_service.dart';
 
@@ -109,17 +108,6 @@ class _PendingOrderCardState extends State<PendingOrderCard>
     }
   }
 
-  String _getBusinessLabel(String? type) {
-    if (type == null || type.isEmpty) return 'للمطعم';
-    if (type.contains('مطعم')) return 'للمطعم';
-    if (type.contains('بقالة')) return 'للبقالة';
-    if (type.contains('مكتبة')) return 'للمكتبة';
-    if (type.contains('ماركت')) return 'للماركت';
-    if (type.contains('كوزمتك')) return 'للكوزمتك';
-    if (type.contains('محل')) return 'للمحل';
-    return 'لـ $type';
-  }
-
   String _getStoreLabel(String? type) {
     if (type == null || type.isEmpty) return 'المطعم';
     if (type.contains('مطعم')) return 'المطعم';
@@ -209,22 +197,6 @@ class _PendingOrderCardState extends State<PendingOrderCard>
     final restaurantName =
         widget.order['restaurantName']?.toString() ?? 'غير معروف';
     final restaurantImage = widget.order['restaurantImage']?.toString();
-
-    final orderValue =
-        double.tryParse(widget.order['orderValue']?.toString() ?? '0') ?? 0.0;
-    final deliveryPrice =
-        double.tryParse(widget.order['deliveryPrice']?.toString() ?? '0') ??
-            0.0;
-    final restaurantCommission = double.tryParse(
-            widget.order['restaurantCommission']?.toString() ?? '0') ??
-        0.0;
-
-    final isFreeDelivery = widget.order['isFreeDelivery'] == true;
-    final dueToRestaurant = isFreeDelivery
-        ? (orderValue - restaurantCommission - deliveryPrice)
-        : (orderValue - restaurantCommission);
-    final collectFromCustomer =
-        isFreeDelivery ? orderValue : (orderValue + deliveryPrice);
 
     final isUrgent = _countdown <= 10;
     final primaryAccent =
@@ -322,35 +294,19 @@ class _PendingOrderCardState extends State<PendingOrderCard>
               child: Divider(height: 1, color: Color(0xFFF1F5F9)),
             ),
 
-            // Information Tiles (NO EMOJIS - Vector Icons only)
-            _buildInfoRow(
-              Icons.location_on_rounded,
-              'عنوان العميل',
-              widget.order['customerAddress'] ?? 'غير محدد',
-              iconColor: const Color(0xFFEF4444),
-            ),
-            const SizedBox(height: 8),
-            _buildInfoRow(
-              Icons.payments_rounded,
-              'سعر التوصيل',
-              PriceFormatter.formatWithCurrency(deliveryPrice),
-              iconColor: const Color(0xFF10B981),
-            ),
-            const SizedBox(height: 8),
-            _buildInfoRow(
-              Icons.store_mall_directory_rounded,
-              'قيمة ما تدفعه ${_getBusinessLabel(type)}',
-              PriceFormatter.formatWithCurrency(dueToRestaurant),
-              iconColor: const Color(0xFFE11D48),
-            ),
-            const SizedBox(height: 8),
-            _buildInfoRow(
-              Icons.assignment_turned_in_rounded,
-              'قيمة ما تستلمه من الزبون',
-              PriceFormatter.formatWithCurrency(collectFromCustomer),
-              iconColor: const Color(0xFF059669),
-            ),
-            const SizedBox(height: 16),
+            // Notes (only if provided)
+            if (widget.order['nearestLandmark'] != null &&
+                widget.order['nearestLandmark'].toString().trim().isNotEmpty &&
+                widget.order['nearestLandmark'].toString().trim() !=
+                    'لا يوجد') ...[
+              _buildInfoRow(
+                Icons.sticky_note_2_rounded,
+                'ملاحظات',
+                widget.order['nearestLandmark'].toString().trim(),
+                iconColor: const Color(0xFFF59E0B),
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // Progress Bar & Countdown Label
             AnimatedBuilder(

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,17 +11,6 @@ class OrderCard extends StatelessWidget {
   final bool canUpdate;
 
   const OrderCard({super.key, required this.order, this.canUpdate = true});
-
-  String _getBusinessLabel(String? type) {
-    if (type == null || type.isEmpty) return 'للمطعم';
-    if (type.contains('مطعم')) return 'للمطعم';
-    if (type.contains('بقالة')) return 'للبقالة';
-    if (type.contains('مكتبة')) return 'للمكتبة';
-    if (type.contains('ماركت')) return 'للماركت';
-    if (type.contains('كوزمتك')) return 'للكوزمتك';
-    if (type.contains('محل')) return 'للمحل';
-    return 'لـ $type';
-  }
 
   String _getStoreLabel(String? type) {
     if (type == null || type.isEmpty) return 'المطعم';
@@ -124,20 +112,8 @@ class OrderCard extends StatelessWidget {
     final restaurantImage = restaurant?['imageUrl']?.toString() ??
         order['restaurantImage']?.toString();
 
-    final orderValue =
-        double.tryParse(order['orderValue']?.toString() ?? '0') ?? 0.0;
-    final deliveryPrice =
-        double.tryParse(order['deliveryPrice']?.toString() ?? '0') ?? 0.0;
-    final restaurantCommission =
-        double.tryParse(order['restaurantCommission']?.toString() ?? '0') ??
-            0.0;
-
-    final isFreeDelivery = order['isFreeDelivery'] == true;
-    final dueToRestaurant = isFreeDelivery
-        ? (orderValue - restaurantCommission - deliveryPrice)
-        : (orderValue - restaurantCommission);
-    final collectFromCustomer =
-        isFreeDelivery ? orderValue : (orderValue + deliveryPrice);
+    final notes = order['nearestLandmark']?.toString().trim() ?? '';
+    final hasNotes = notes.isNotEmpty && notes != 'لا يوجد';
 
     return Card(
       elevation: 0,
@@ -253,57 +229,35 @@ class OrderCard extends StatelessWidget {
               child: Divider(color: Color(0xFFF1F5F9), height: 1),
             ),
 
-            // Customer Address
-            _buildInfoTile(
-              context,
-              Icons.location_on_rounded,
-              'عنوان العميل',
-              (order['customerAddress'] ?? 'غير محدد').toString(),
-              iconColor: const Color(0xFFEF4444),
+            // Restaurant Location
+            InkWell(
+              onTap: () => _openMapChooser(context),
+              borderRadius: BorderRadius.circular(12),
+              child: _buildInfoTile(
+                context,
+                Icons.location_on_rounded,
+                'موقع ${_getStoreLabel(type)}',
+                'عرض الموقع على الخريطة',
+                iconColor: const Color(0xFF5C73FF),
+                trailing: const Icon(
+                  Icons.navigation_rounded,
+                  size: 18,
+                  color: Color(0xFF5C73FF),
+                ),
+              ),
             ),
 
-            // Landmark
-            if (order['nearestLandmark'] != null &&
-                order['nearestLandmark'].toString().isNotEmpty) ...[
+            // Notes
+            if (hasNotes) ...[
               const SizedBox(height: 8),
               _buildInfoTile(
                 context,
-                Icons.place_rounded,
-                'نقطة دالة',
-                order['nearestLandmark'].toString(),
+                Icons.sticky_note_2_rounded,
+                'ملاحظات',
+                notes,
                 iconColor: const Color(0xFFF59E0B),
               ),
             ],
-            const SizedBox(height: 8),
-
-            // Delivery Price
-            _buildInfoTile(
-              context,
-              Icons.directions_bike_rounded,
-              'أجور التوصيل',
-              PriceFormatter.formatWithCurrency(deliveryPrice),
-              iconColor: const Color(0xFF10B981),
-            ),
-            const SizedBox(height: 8),
-
-            // Due to Restaurant
-            _buildInfoTile(
-              context,
-              Icons.store_mall_directory_rounded,
-              'قيمة ما تدفعه ${_getBusinessLabel(type)}',
-              PriceFormatter.formatWithCurrency(dueToRestaurant),
-              iconColor: const Color(0xFFE11D48),
-            ),
-            const SizedBox(height: 8),
-
-            // Collect From Customer
-            _buildInfoTile(
-              context,
-              Icons.assignment_turned_in_rounded,
-              'قيمة ما تستلمه من الزبون',
-              PriceFormatter.formatWithCurrency(collectFromCustomer),
-              iconColor: const Color(0xFF059669),
-            ),
 
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
@@ -451,68 +405,28 @@ class OrderCard extends StatelessWidget {
 
       case 'heading_to_customer':
       case 'picked_up':
-        return Column(
-          children: [
-            // Customer Contact
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _callCustomer(),
-                    icon: const Icon(Icons.call_rounded, size: 18),
-                    label: const Text('اتصال بالعميل'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+        return SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: !canUpdate
+                ? null
+                : () => context.read<OrderBloc>().add(
+                      OrderUpdateStatus(
+                        orderId: order['id'],
+                        status: 'delivered',
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _whatsappCustomer(),
-                    icon:
-                        const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                    label: const Text('واتساب'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF10B981),
-                      side: const BorderSide(color: Color(0xFF10B981)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
+            icon: const Icon(Icons.check_circle_rounded, size: 20),
+            label: const Text('تم التوصيل وتسليم الطلب'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              elevation: 0,
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: !canUpdate
-                    ? null
-                    : () => context.read<OrderBloc>().add(
-                          OrderUpdateStatus(
-                            orderId: order['id'],
-                            status: 'delivered',
-                          ),
-                        ),
-                icon: const Icon(Icons.check_circle_rounded, size: 20),
-                label: const Text('تم التوصيل وتسليم الطلب'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  elevation: 0,
-                ),
-              ),
-            ),
-          ],
+          ),
         );
 
       default:
@@ -548,21 +462,6 @@ class OrderCard extends StatelessWidget {
 
   void _whatsappRestaurant() {
     final rawPhone = order['restaurant']?['phone'] ?? '';
-    if (rawPhone.isEmpty) return;
-    String clean = rawPhone.replaceAll(RegExp(r'\D'), '');
-    if (clean.startsWith('0')) clean = clean.substring(1);
-    if (!clean.startsWith('964')) clean = '964$clean';
-    launchUrl(Uri.parse('https://wa.me/$clean'),
-        mode: LaunchMode.externalApplication);
-  }
-
-  void _callCustomer() {
-    final phone = order['customerPhone'] ?? '';
-    launchUrl(Uri.parse('tel:$phone'));
-  }
-
-  void _whatsappCustomer() {
-    final rawPhone = order['customerPhone'] ?? '';
     if (rawPhone.isEmpty) return;
     String clean = rawPhone.replaceAll(RegExp(r'\D'), '');
     if (clean.startsWith('0')) clean = clean.substring(1);

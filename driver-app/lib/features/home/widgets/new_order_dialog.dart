@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/new_order_sound_service.dart';
 
@@ -199,20 +198,18 @@ class _NewOrderDialogState extends State<NewOrderDialog>
               ),
             ),
             const SizedBox(height: 18),
-            _buildInfoRow(
-              Icons.location_on_rounded,
-              'المنطقة',
-              widget.order['customerAddress'] ?? 'غير محدد',
-              iconColor: const Color(0xFFEF4444),
-            ),
-            const SizedBox(height: 10),
-            _buildInfoRow(
-              Icons.payments_rounded,
-              'سعر التوصيل',
-              PriceFormatter.formatWithCurrency(widget.order['deliveryPrice']),
-              iconColor: const Color(0xFF10B981),
-            ),
-            const SizedBox(height: 20),
+            if (widget.order['nearestLandmark'] != null &&
+                widget.order['nearestLandmark'].toString().trim().isNotEmpty &&
+                widget.order['nearestLandmark'].toString().trim() !=
+                    'لا يوجد') ...[
+              _buildInfoRow(
+                Icons.sticky_note_2_rounded,
+                'ملاحظات',
+                widget.order['nearestLandmark'].toString().trim(),
+                iconColor: const Color(0xFFF59E0B),
+              ),
+              const SizedBox(height: 20),
+            ],
 
             // Countdown Progress bar
             AnimatedBuilder(

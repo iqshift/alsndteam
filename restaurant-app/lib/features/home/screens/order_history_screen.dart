@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:intl/intl.dart';
 
@@ -241,26 +240,20 @@ class OrderHistoryScreen extends StatelessWidget {
                       fontFamily: 'Cairo',
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'الهاتف: ${order['customerPhone'] ?? ''}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF475569),
+                  if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
+                      order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'ملاحظات: ${order['nearestLandmark'].toString().trim()}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                        fontFamily: 'Cairo',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'العنوان: ${order['customerAddress'] ?? ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontFamily: 'Cairo',
-                    ),
-                  ),
+                  ],
                   const SizedBox(height: 2),
                   if (formattedDate.isNotEmpty)
                     Text(
@@ -291,29 +284,6 @@ class OrderHistoryScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-            // السعر والمنطقة
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  PriceFormatter.formatWithCurrency(order['deliveryPrice']),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: Color(0xFF1E293B),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  order['zone']?['name'] ?? '',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF94A3B8),
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-              ],
             ),
           ],
         ),
