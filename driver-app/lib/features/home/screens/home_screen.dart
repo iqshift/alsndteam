@@ -13,7 +13,7 @@ import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
 import 'package:driver_app/features/home/widgets/pending_order_card.dart';
 import 'package:driver_app/features/home/widgets/driver_live_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/wallet/screens/wallet_screen.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
@@ -665,13 +665,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           (!_isAvailable && !_hasActiveOrder)) {
         return;
       }
-      if (position == null) {
+      final resolvedPos = position;
+      if (resolvedPos == null) {
         unawaited(_handleLocationFailure());
         return;
       }
       if (mounted) {
         setState(() {
-          _driverLatLng = LatLng(position.latitude, position.longitude);
+          _driverLatLng = LatLng(resolvedPos.latitude, resolvedPos.longitude);
         });
       }
       _locationReady();
