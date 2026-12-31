@@ -255,8 +255,143 @@ class _RegistrationLocationMapState extends State<RegistrationLocationMap>
     }
   }
 
-  Future<void> _locate({bool requestPermission = true}) async {
+  Future<void> _showLocationDeniedDialog(LocationRequestException e) async {
+    final primaryColor = Theme.of(context).primaryColor;
+    final action = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 16),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.location_off_rounded,
+                  color: Color(0xFFD97706),
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                e.serviceDisabled
+                    ? 'خدمات الموقع (GPS) مغلقة'
+                    : 'لم يتم السماح بالوصول للموقع',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '${e.message}\n\nيمكنك منح الصلاحية لتحديد موقع مطعمك تلقائياً، أو النقر مباشرة على الخريطة لاختيار موقعك يدوياً.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.6,
+                  color: Color(0xFF475569),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx)
+                      .pop(e.openSettings ? 'settings' : 'retry'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(
+                    e.openSettings ? 'فتح الإعدادات وتفعيل الموقع' : 'إعادة المحاولة والسماح',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop('manual'),
+                  child: const Text(
+                    'سأحدد الموقع يدوياً على الخريطة',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (action == 'settings') {
+      _resumeLocation = true;
+      try {
+        final opened = await e.openRelevantSettings();
+        if (!opened && mounted) {
+          _resumeLocation = false;
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            duration: Duration(seconds: 3),
+            persist: false,
+            content: Text('افتح إعدادات الجهاز يدوياً لتعديل إذن الموقع.'),
+          ));
+        }
+      } catch (_) {
+        _resumeLocation = false;
+      }
+    } else if (action == 'retry') {
+      await _locate(requestPermission: true, skipDisclosure: true);
+    }
+  }
+
+  Future<void> _locate({
+    bool requestPermission = true,
+    bool skipDisclosure = false,
+  }) async {
     if (_locating || widget.submitting) return;
+    if (requestPermission && !skipDisclosure && !_permissionDialogShown) {
+      try {
+        final hasPermission = await LocationService.hasLocationPermission();
+        if (!mounted) return;
+        if (!hasPermission) {
+          _permissionDialogShown = true;
+          final shouldProceed = await _showLocationDisclosureDialog();
+          if (shouldProceed != true || !mounted) return;
+        }
+      } catch (_) {}
+    }
+
     final version = _selectionVersion;
     setState(() => _locating = true);
     try {
@@ -266,35 +401,9 @@ class _RegistrationLocationMapState extends State<RegistrationLocationMap>
       _select(LatLng(position.latitude, position.longitude), move: true);
     } on LocationRequestException catch (e) {
       if (!mounted || version != _selectionVersion) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        duration: const Duration(seconds: 3),
-        persist: false,
-        content:
-            Text('${e.message}\nيمكنك اختيار موقع المطعم يدوياً على الخريطة.'),
-        action: e.openSettings
-            ? SnackBarAction(
-                label: 'الإعدادات',
-                onPressed: () async {
-                  _resumeLocation = true;
-                  try {
-                    final opened = await e.openRelevantSettings();
-                    if (!opened && mounted) {
-                      _resumeLocation = false;
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        duration: Duration(seconds: 3),
-                        persist: false,
-                        content: Text(
-                            'افتح إعدادات الجهاز يدوياً لتعديل إذن الموقع.'),
-                      ));
-                    }
-                  } catch (_) {
-                    _resumeLocation = false;
-                  }
-                },
-              )
-            : null,
-      ));
+      setState(() => _locating = false);
+      await _showLocationDeniedDialog(e);
+      return;
     } catch (_) {
       if (!mounted || version != _selectionVersion) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
