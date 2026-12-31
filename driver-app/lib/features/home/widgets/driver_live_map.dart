@@ -227,24 +227,70 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     return 2 * r * math.asin(math.min(1.0, math.sqrt(h)));
   }
 
-  /// وضع الدراجة بدقة على نقطة المسار إذا كانت قريبة من الشارع (< 80 متر) كما في تطبيقات التوصيل
-  LatLng? get _snappedDriverLocation {
+  /// إسقاط موقع الدراجة على أقرب نقطة فوق خط المسار الفعلي (Snap to Route Polyline)
+  ({LatLng point, double bearing, int segmentIndex})? get _snappedRouteInfo {
     final driver = widget.driverLocation;
     if (driver == null) return null;
-    if (_routePoints.length >= 2) {
-      final firstRoutePt = _routePoints.first;
-      if (_haversineKm(driver, firstRoutePt) <= 0.08) {
-        return firstRoutePt;
+    if (_routePoints.length < 2) return null;
+
+    double bestDistSq = double.infinity;
+    LatLng bestPoint = _routePoints.first;
+    int bestSeg = 0;
+
+    for (var i = 0; i < _routePoints.length - 1; i++) {
+      final a = _routePoints[i];
+      final b = _routePoints[i + 1];
+      final dx = b.longitude - a.longitude;
+      final dy = b.latitude - a.latitude;
+      final lenSq = dx * dx + dy * dy;
+      double t = 0.0;
+      if (lenSq > 1e-14) {
+        t = (((driver.longitude - a.longitude) * dx) +
+                ((driver.latitude - a.latitude) * dy)) /
+            lenSq;
+        t = t.clamp(0.0, 1.0);
+      }
+      final projLng = a.longitude + t * dx;
+      final projLat = a.latitude + t * dy;
+      final dLng = driver.longitude - projLng;
+      final dLat = driver.latitude - projLat;
+      final distSq = dLng * dLng + dLat * dLat;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestPoint = LatLng(projLat, projLng);
+        bestSeg = i;
       }
     }
-    return driver;
+
+    // نثبت الدراجة مباشرة على خط المسار ما دامت ضمن 150 متراً من الطريق
+    if (_haversineKm(driver, bestPoint) <= 0.15) {
+      final segEnd = _routePoints[bestSeg + 1];
+      final bearing = _bearingDegrees(bestPoint, segEnd);
+      return (point: bestPoint, bearing: bearing, segmentIndex: bestSeg);
+    }
+    return null;
   }
 
-  /// توجيه وجه الدراجة تلقائياً يميناً أو يساراً مع اتجاه المسار نحو المطعم
+  LatLng? get _snappedDriverLocation =>
+      _snappedRouteInfo?.point ?? widget.driverLocation;
+
+  /// المسار المتبقي أمام الدراجة (يبدأ دائماً من تحت الدراجة بالضبط حتى المطعم)
+  List<LatLng> get _remainingRoutePoints {
+    if (_routePoints.length < 2) return _routePoints;
+    final snapped = _snappedRouteInfo;
+    if (snapped == null) return _routePoints;
+    return [
+      snapped.point,
+      ..._routePoints.sublist(snapped.segmentIndex + 1),
+    ];
+  }
+
+  /// توجيه وجه السيارة تلقائياً يميناً أو يساراً مع اتجاه المسار نحو المطعم
   bool get _shouldFaceRight {
-    if (_routePoints.length >= 2) {
-      final nextIdx = _routePoints.length > 3 ? 3 : 1;
-      return _routePoints[nextIdx].longitude > _routePoints.first.longitude;
+    final pts = _remainingRoutePoints;
+    if (pts.length >= 2) {
+      final nextIdx = pts.length > 3 ? 3 : 1;
+      return pts[nextIdx].longitude > pts.first.longitude;
     }
     if (widget.driverLocation != null && widget.restaurantLocation != null) {
       return widget.restaurantLocation!.longitude >
@@ -278,15 +324,15 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     );
   }
 
-  /// زاوية التوجيه الحالية للملاحة: إما من GPS heading أثناء السير أو من اتجاه المقطع القادم في المسار
+  /// زاوية التوجيه الحالية للملاحة: تتبع اتجاه مقطع المسار الحالي بدقة لتبقى الدراجة على المسار دائماً
   double get _navigationBearing {
-    final gpsHeading = widget.driverHeading;
-    if (gpsHeading != null && gpsHeading >= 0 && gpsHeading <= 360 && gpsHeading > 0.5) {
-      return gpsHeading;
+    final snapped = _snappedRouteInfo;
+    if (snapped != null) {
+      return snapped.bearing;
     }
-    if (_routePoints.length >= 2) {
-      final lookAheadIdx = math.min(2, _routePoints.length - 1);
-      return _bearingDegrees(_routePoints.first, _routePoints[lookAheadIdx]);
+    final gpsHeading = widget.driverHeading;
+    if (gpsHeading != null && gpsHeading > 0.5 && gpsHeading <= 360) {
+      return gpsHeading;
     }
     if (widget.driverLocation != null && widget.restaurantLocation != null) {
       return _bearingDegrees(widget.driverLocation!, widget.restaurantLocation!);
@@ -393,16 +439,16 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
               maxNativeZoom: 19,
               tileBuilder: _buildThemedTile,
             ),
-            if (_routePoints.length >= 2)
+            if (_remainingRoutePoints.length >= 2)
               PolylineLayer(
                 polylines: [
                   Polyline(
-                    points: _routePoints,
+                    points: _remainingRoutePoints,
                     strokeWidth: 7.5,
                     color: Colors.white.withValues(alpha: 0.92),
                   ),
                   Polyline(
-                    points: _routePoints,
+                    points: _remainingRoutePoints,
                     strokeWidth: 4.5,
                     color: primaryColor,
                   ),
