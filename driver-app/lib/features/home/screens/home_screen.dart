@@ -107,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _firstConfirmedOrdersFrame = false;
   String? _lastSwitchBlockReason;
   LatLng? _driverLatLng;
+  double? _driverHeading;
   final PageController _ordersPageController =
       PageController(viewportFraction: 0.93);
   int _focusedOrderIndex = 0;
@@ -676,6 +677,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _driverLatLng = LatLng(resolvedPos.latitude, resolvedPos.longitude);
+          if (resolvedPos.heading >= 0 && resolvedPos.speed > 0.8) {
+            _driverHeading = resolvedPos.heading;
+          }
         });
       }
       _locationReady();
@@ -724,6 +728,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
         setState(() {
           _driverLatLng = LatLng(position.latitude, position.longitude);
+          if (position.heading >= 0 && position.speed > 0.8) {
+            _driverHeading = position.heading;
+          }
         });
         _locationReady();
         if (_socketService.isConnected) {
@@ -1246,7 +1253,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final hasPending = state.pendingBroadcasts.isNotEmpty &&
               state.activeOrders.length < maxAutomaticActiveOrders;
           final hasActive = state.activeOrder != null;
-          final carouselItems = <({bool isPending, Map<String, dynamic> order})>[
+          final carouselItems =
+              <({bool isPending, Map<String, dynamic> order})>[
             if (hasPending)
               ...state.pendingBroadcasts
                   .map((o) => (isPending: true, order: o)),
@@ -1261,13 +1269,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final target = _extractRestaurantTargetFromOrder(focusedItem?.order);
 
           final screenHeight = MediaQuery.of(context).size.height;
-          final focusedRawNotes = (focusedItem?.order['nearestLandmark']
-                      ?.toString()
-                      .trim() ??
-                  '')
-              .replaceFirst(
-                  RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
-              .trim();
+          final focusedRawNotes =
+              (focusedItem?.order['nearestLandmark']?.toString().trim() ?? '')
+                  .replaceFirst(
+                      RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+                  .trim();
           final focusedHasNotes =
               focusedRawNotes.isNotEmpty && focusedRawNotes != 'لا يوجد';
           final cardViewportHeight = focusedItem == null
@@ -1285,6 +1291,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Positioned.fill(
                 child: DriverLiveMap(
                   driverLocation: _driverLatLng,
+                  driverHeading: _driverHeading,
                   driverVehicleType: _driverVehicleType,
                   restaurantLocation: target?.location,
                   restaurantName: target?.name,
@@ -1345,8 +1352,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       color: isDark
                           ? const Color(0xFF0F172A).withValues(alpha: 0.94)
                           : Colors.white.withValues(alpha: 0.95),
-                      borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(24)),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(24)),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.16),

@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 class DriverLiveMap extends StatefulWidget {
   final LatLng? driverLocation;
+  final double? driverHeading;
   final String driverVehicleType;
   final LatLng? restaurantLocation;
   final String? restaurantName;
@@ -16,6 +17,7 @@ class DriverLiveMap extends StatefulWidget {
   const DriverLiveMap({
     super.key,
     required this.driverLocation,
+    this.driverHeading,
     this.driverVehicleType = 'bike',
     this.restaurantLocation,
     this.restaurantName,
@@ -46,10 +48,12 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
   String? _lastRouteKey;
   bool _hasCenteredOnce = false;
   bool _mapReady = false;
-  double _currentZoom = 15.6;
+  double _currentZoom = 16.0;
+  bool _followNavigationMode = true;
+  bool _isProgrammaticMove = false;
 
   double get _driverMarkerSize =>
-      (24.0 + (_currentZoom - 13.0) * 3.5).clamp(22.0, 40.0);
+      (24.0 + (_currentZoom - 13.0) * 3.5).clamp(22.0, 42.0);
 
   // ثيم نظيف وهادئ لخريطة OpenStreetMap مع تباين واضح للشوارع والمباني
   static const List<double> _cleanLightMatrix = <double>[
@@ -80,7 +84,7 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     final driverChanged = !_samePoint(
       oldWidget.driverLocation,
       widget.driverLocation,
-      thresholdDeg: 0.00025,
+      thresholdDeg: 0.00005,
     );
     final restaurantChanged = !_samePoint(
       oldWidget.restaurantLocation,
@@ -96,18 +100,25 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     final paddingChanged =
         (oldWidget.bottomOverlayPadding - widget.bottomOverlayPadding).abs() >
             24;
+    final headingChanged = (oldWidget.driverHeading != widget.driverHeading) &&
+        widget.driverHeading != null;
+
+    if (becameActiveTrip) {
+      _followNavigationMode = true;
+    }
 
     if (_mapReady && !_hasCenteredOnce && widget.driverLocation != null) {
       _hasCenteredOnce = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _fitCameraToScene();
+        _updateCameraForCurrentMode();
       });
     } else if (_mapReady &&
-        (restaurantChanged || becameActiveTrip || paddingChanged)) {
+        (_followNavigationMode &&
+            (driverChanged || headingChanged || becameActiveTrip || paddingChanged || restaurantChanged))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _fitCameraToScene(zoomOnDriver: becameActiveTrip);
+        _updateCameraForCurrentMode();
       });
     }
   }
@@ -179,8 +190,8 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
                 ? math.max(1, (durSeconds / 60.0).round())
                 : null;
           });
-          if (_mapReady) {
-            _fitCameraToScene();
+          if (_mapReady && _followNavigationMode) {
+            _updateCameraForCurrentMode();
           }
           return;
         }
@@ -196,8 +207,8 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
         _routeDistanceKm = km;
         _routeDurationMin = math.max(1, (km * 2.5).round());
       });
-      if (_mapReady) {
-        _fitCameraToScene();
+      if (_mapReady && _followNavigationMode) {
+        _updateCameraForCurrentMode();
       }
     }
   }
@@ -242,28 +253,89 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     return false;
   }
 
-  void _fitCameraToScene({bool zoomOnDriver = false}) {
+  /// حساب زاوية الاتجاه (Bearing) بالدرجات من النقطة a إلى النقطة b (0 = شمال، 90 = شرق)
+  double _bearingDegrees(LatLng a, LatLng b) {
+    final lat1 = a.latitude * math.pi / 180.0;
+    final lat2 = b.latitude * math.pi / 180.0;
+    final dLng = (b.longitude - a.longitude) * math.pi / 180.0;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    final brng = math.atan2(y, x) * 180.0 / math.pi;
+    return (brng + 360.0) % 360.0;
+  }
+
+  /// إزاحة نقطة المركز قليلاً للأمام في اتجاه المسار حتى تبقى الدراجة أسفل المنتصف فوق البطاقة مثل Waze
+  LatLng _offsetAhead(LatLng origin, double bearingDeg, double meters) {
+    const earthR = 6378137.0;
+    final brng = bearingDeg * math.pi / 180.0;
+    final dLat = (meters * math.cos(brng)) / earthR;
+    final dLng = (meters * math.sin(brng)) /
+        (earthR * math.cos(origin.latitude * math.pi / 180.0));
+    return LatLng(
+      origin.latitude + dLat * 180.0 / math.pi,
+      origin.longitude + dLng * 180.0 / math.pi,
+    );
+  }
+
+  /// زاوية التوجيه الحالية للملاحة: إما من GPS heading أثناء السير أو من اتجاه المقطع القادم في المسار
+  double get _navigationBearing {
+    final gpsHeading = widget.driverHeading;
+    if (gpsHeading != null && gpsHeading >= 0 && gpsHeading <= 360 && gpsHeading > 0.5) {
+      return gpsHeading;
+    }
+    if (_routePoints.length >= 2) {
+      final lookAheadIdx = math.min(2, _routePoints.length - 1);
+      return _bearingDegrees(_routePoints.first, _routePoints[lookAheadIdx]);
+    }
+    if (widget.driverLocation != null && widget.restaurantLocation != null) {
+      return _bearingDegrees(widget.driverLocation!, widget.restaurantLocation!);
+    }
+    return 0.0;
+  }
+
+  /// وضع الملاحة مثل Waze: تقريب على الدراجة وتدوير الخريطة بحيث يكون المسار للأمام دائماً
+  void _updateCameraForCurrentMode() {
     if (!_mapReady) return;
     final driver = _snappedDriverLocation ?? widget.driverLocation;
     final restaurant = widget.restaurantLocation;
-    final screenH = MediaQuery.of(context).size.height;
-    final bottomPad = widget.bottomOverlayPadding.clamp(24.0, screenH * 0.62);
 
-    if (driver != null && restaurant != null) {
-      final pts = _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
-      final bounds = LatLngBounds.fromPoints(pts);
-      _mapController.fitCamera(
-        CameraFit.bounds(
-          bounds: bounds,
-          padding: EdgeInsets.fromLTRB(44, 78, 44, bottomPad + 72),
-          maxZoom: widget.isActiveTrip ? 17.2 : 16.5,
-        ),
-      );
-      return;
+    _isProgrammaticMove = true;
+    try {
+      if (widget.isActiveTrip && driver != null) {
+        // وضع الملاحة النشطة مثل Waze: تقريب 17.5 وتدوير الخريطة مع اتجاه الحركة/المسار
+        final bearing = _navigationBearing;
+        // إزاحة المركز للأمام قليلاً (~55م) لتظهر الدراجة بوضوح فوق البطاقة السفلية والمسار ممتداً أمامها
+        final lookAheadCenter = _offsetAhead(driver, bearing, 55);
+        _mapController.moveAndRotate(lookAheadCenter, 17.5, -bearing);
+        _currentZoom = 17.5;
+        return;
+      }
+
+      if (driver != null && restaurant != null) {
+        // عند عرض طلب وارد قبل القبول: نظهر كامل المسار والمطعم والسائق بوضوح
+        final screenH = MediaQuery.of(context).size.height;
+        final bottomPad = widget.bottomOverlayPadding.clamp(24.0, screenH * 0.62);
+        final pts = _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
+        final bounds = LatLngBounds.fromPoints(pts);
+        _mapController.rotate(0);
+        _mapController.fitCamera(
+          CameraFit.bounds(
+            bounds: bounds,
+            padding: EdgeInsets.fromLTRB(44, 78, 44, bottomPad + 72),
+            maxZoom: 16.5,
+          ),
+        );
+        return;
+      }
+
+      final target = driver ?? restaurant ?? _baghdadFallback;
+      _mapController.moveAndRotate(target, driver != null ? 16.2 : 13.0, 0);
+    } finally {
+      Future.delayed(const Duration(milliseconds: 250), () {
+        _isProgrammaticMove = false;
+      });
     }
-
-    final target = driver ?? restaurant ?? _baghdadFallback;
-    _mapController.move(target, driver != null ? 16.2 : 13.0);
   }
 
   Widget _buildThemedTile(BuildContext context, Widget tileWidget, TileImage tile) {
@@ -294,9 +366,12 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
             minZoom: 5,
             maxZoom: 18.5,
             interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+              flags: InteractiveFlag.all,
             ),
-            onPositionChanged: (position, _) {
+            onPositionChanged: (position, hasGesture) {
+              if (hasGesture && !_isProgrammaticMove && _followNavigationMode) {
+                setState(() => _followNavigationMode = false);
+              }
               final z = position.zoom;
               if (z != null && (z - _currentZoom).abs() > 0.25) {
                 setState(() => _currentZoom = z);
@@ -306,7 +381,7 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
               _mapReady = true;
               if (driver != null || restaurant != null) {
                 _hasCenteredOnce = driver != null;
-                _fitCameraToScene();
+                _updateCameraForCurrentMode();
               }
             },
           ),
@@ -341,6 +416,7 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
                     width: _driverMarkerSize,
                     height: _driverMarkerSize,
                     alignment: Alignment.bottomCenter,
+                    rotate: true,
                     child: _DriverVehicleMarker(
                       vehicleType: widget.driverVehicleType,
                       color: primaryColor,
@@ -354,6 +430,7 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
                     width: 150,
                     height: 70,
                     alignment: Alignment.bottomCenter,
+                    rotate: true,
                     child: _RestaurantPinMarker(
                       name: widget.restaurantName ?? 'المطعم',
                       isDark: isDark,
@@ -413,27 +490,32 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
             ),
           ),
 
-        // زر عائم لتوسيط موقع السائق / المسار
+        // زر عائم لتوسيط موقع السائق / إعادة تفعيل وضع الملاحة مثل Waze
         Positioned(
           left: 14,
           bottom: widget.bottomOverlayPadding + 14,
           child: Material(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: _followNavigationMode
+                ? primaryColor
+                : (isDark ? const Color(0xFF1E293B) : Colors.white),
             elevation: 4,
             shadowColor: Colors.black.withValues(alpha: 0.18),
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () {
+                setState(() => _followNavigationMode = true);
                 widget.onRecenterPressed?.call();
-                _fitCameraToScene();
+                _updateCameraForCurrentMode();
               },
               child: Padding(
                 padding: const EdgeInsets.all(11),
                 child: Icon(
-                  Icons.my_location_rounded,
+                  widget.isActiveTrip
+                      ? Icons.navigation_rounded
+                      : Icons.my_location_rounded,
                   size: 22,
-                  color: primaryColor,
+                  color: _followNavigationMode ? Colors.white : primaryColor,
                 ),
               ),
             ),
