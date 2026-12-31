@@ -46,3 +46,6 @@ Desktop.ini
 
 # Isolated local financial integration database (never deploy)
 /.finance-test-db/
+
+# Firebase Service Account secret (never commit)
+backend/firebase-service-account.json
