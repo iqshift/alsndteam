@@ -1,0 +1,51 @@
+/* Keep the WhatsApp control readable inside narrow tracking cards. */
+.driver-card:has(> .driver-info > div > button[title]) {
+  display: grid !important;
+  grid-template-columns: 40px minmax(0, 1fr) !important;
+  grid-template-rows: auto auto !important;
+  align-items: center !important;
+  column-gap: 12px !important;
+  row-gap: 8px !important;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > div:first-child {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > .driver-info {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > .driver-info > div {
+  min-width: 0;
+  gap: 8px !important;
+  margin-top: 4px !important;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > .driver-info > div > p {
+  min-width: 0;
+  white-space: nowrap;
+  text-align: right !important;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > .driver-info > div > button {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > .driver-info > div > button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.driver-card:has(> .driver-info > div > button[title]) > span:last-child {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+}

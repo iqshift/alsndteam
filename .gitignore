@@ -49,3 +49,11 @@ Desktop.ini
 
 # Firebase Service Account secret (never commit)
 backend/firebase-service-account.json
+
+# Large archives, backups, and ephemeral generated binaries (exceed GitHub 100MB limit)
+.restore-points/
+backend/deploy-backups/
+backend/scratch/
+restaurant-app/windows/flutter/ephemeral/
+zone-delivery-*.zip
+*.pdb

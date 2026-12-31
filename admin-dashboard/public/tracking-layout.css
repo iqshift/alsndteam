@@ -1,0 +1,95 @@
+.tracking-fullscreen {
+  height: 100dvh !important;
+}
+
+.tracking-fullscreen .tracking-map-region {
+  min-width: 0;
+}
+
+.tracking-fullscreen .tracking-toolbar {
+  top: 16px !important;
+  right: 16px !important;
+  left: 68px;
+  z-index: 1200 !important;
+  gap: 8px !important;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.tracking-fullscreen .tracking-toolbar > * {
+  pointer-events: auto;
+}
+
+.tracking-fullscreen .tracking-status-filters {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tracking-fullscreen .tracking-status-filters > label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tracking-fullscreen .tracking-status-filters > div:last-child {
+  flex-shrink: 0;
+}
+
+.tracking-fullscreen .tracking-settings-panel {
+  top: 76px !important;
+  right: 16px !important;
+  z-index: 1250 !important;
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 32px)) !important;
+  max-height: calc(100dvh - 92px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1050px) {
+  .tracking-fullscreen .tracking-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .tracking-fullscreen .tracking-toolbar .tracking-status-filters {
+    order: 4;
+    flex: 1 0 100%;
+  }
+
+  .tracking-fullscreen .tracking-settings-panel {
+    top: 128px !important;
+    max-height: calc(100dvh - 144px);
+  }
+}
+
+@media (max-width: 600px) {
+  .tracking-fullscreen .tracking-toolbar {
+    top: 10px !important;
+    right: 10px !important;
+    left: 56px;
+    gap: 6px !important;
+  }
+
+  .tracking-fullscreen .tracking-toolbar > button {
+    width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    justify-content: center;
+  }
+
+  .tracking-fullscreen .tracking-toolbar > button:last-child {
+    font-size: 0 !important;
+    gap: 0 !important;
+  }
+
+  .tracking-fullscreen .tracking-settings-panel {
+    top: 112px !important;
+    right: 10px !important;
+    width: min(360px, calc(100% - 20px)) !important;
+    max-height: calc(100dvh - 122px);
+  }
+}

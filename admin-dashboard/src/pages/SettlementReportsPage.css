@@ -1,0 +1,10 @@
+.settlement-reports{display:grid;gap:18px;color:var(--text-primary)}
+.settlement-reports .card{padding:18px}
+.report-filters,.report-tabs{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.report-filters label{display:grid;gap:6px}
+.report-filters input,.report-filters select{padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-xs);background:var(--bg-card);color:var(--text-primary);font:inherit}
+.report-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.report-cards strong{display:block;font-size:19px;margin-top:8px}
+.report-table-wrap{overflow:auto}.report-table-wrap table{width:100%;border-collapse:collapse}
+.report-table-wrap th,.report-table-wrap td{text-align:right;padding:12px;border-bottom:1px solid var(--border)}
+.report-error{padding:12px;border-radius:var(--radius-xs);color:var(--danger);background:var(--danger-bg)}
