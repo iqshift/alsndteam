@@ -93,6 +93,9 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     }
 
     final becameActiveTrip = !oldWidget.isActiveTrip && widget.isActiveTrip;
+    final paddingChanged =
+        (oldWidget.bottomOverlayPadding - widget.bottomOverlayPadding).abs() >
+            24;
 
     if (_mapReady && !_hasCenteredOnce && widget.driverLocation != null) {
       _hasCenteredOnce = true;
@@ -100,7 +103,8 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
         if (!mounted) return;
         _fitCameraToScene();
       });
-    } else if (_mapReady && (restaurantChanged || becameActiveTrip)) {
+    } else if (_mapReady &&
+        (restaurantChanged || becameActiveTrip || paddingChanged)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _fitCameraToScene(zoomOnDriver: becameActiveTrip);
@@ -243,32 +247,15 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     final driver = _snappedDriverLocation ?? widget.driverLocation;
     final restaurant = widget.restaurantLocation;
     final screenH = MediaQuery.of(context).size.height;
-    final bottomPad = widget.bottomOverlayPadding.clamp(24.0, screenH * 0.56);
+    final bottomPad = widget.bottomOverlayPadding.clamp(24.0, screenH * 0.62);
 
     if (driver != null && restaurant != null) {
-      if (zoomOnDriver && widget.isActiveTrip) {
-        // تقريب مريح على الدراجة والمسار القريب منها مع إزاحة بصرية للأعلى فوق البطاقة السفلية
-        final distKm = _haversineKm(driver, restaurant);
-        if (distKm <= 1.8) {
-          final pts =
-              _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
-          final bounds = LatLngBounds.fromPoints(pts);
-          _mapController.fitCamera(
-            CameraFit.bounds(
-              bounds: bounds,
-              padding: EdgeInsets.fromLTRB(48, 86, 48, bottomPad + 28),
-              maxZoom: 17.2,
-            ),
-          );
-          return;
-        }
-      }
       final pts = _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
       final bounds = LatLngBounds.fromPoints(pts);
       _mapController.fitCamera(
         CameraFit.bounds(
           bounds: bounds,
-          padding: EdgeInsets.fromLTRB(48, 86, 48, bottomPad + 28),
+          padding: EdgeInsets.fromLTRB(44, 78, 44, bottomPad + 72),
           maxZoom: widget.isActiveTrip ? 17.2 : 16.5,
         ),
       );
