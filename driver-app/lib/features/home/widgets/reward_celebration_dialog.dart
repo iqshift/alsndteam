@@ -27,31 +27,114 @@ class RewardCelebrationDialog extends StatelessWidget {
     250,
   ];
 
-  String? _resolveBanknoteAsset() {
-    final parsedDenom = denomination;
-    if (parsedDenom != null && _supportedDenominations.contains(parsedDenom)) {
-      return 'assets/images/iqd/iqd_$parsedDenom.webp';
-    }
+  /// تفكيك قيمة المكافأة إلى الأوراق النقدية العراقية المكوّنة لها (مثلاً 3000 -> 3 × 1000)
+  List<({int denom, int count})> _decomposeBanknotes() {
     final numAmount = amount is num
         ? amount.toInt()
-        : int.tryParse(amount?.toString().replaceAll(RegExp(r'[^0-9]'), '') ?? '');
-    if (numAmount == null || numAmount <= 0) return null;
-    if (_supportedDenominations.contains(numAmount)) {
-      return 'assets/images/iqd/iqd_$numAmount.webp';
-    }
-    // اختيار أقرب فئة عملة عراقية مناسبة لقيمة المكافأة
-    for (final d in _supportedDenominations) {
-      if (numAmount >= d) {
-        return 'assets/images/iqd/iqd_$d.webp';
+        : int.tryParse(
+            amount?.toString().replaceAll(RegExp(r'[^0-9]'), '') ?? '');
+    if (numAmount != null && numAmount > 0) {
+      var rem = numAmount;
+      final parts = <({int denom, int count})>[];
+      for (final d in _supportedDenominations) {
+        if (rem >= d) {
+          final c = rem ~/ d;
+          parts.add((denom: d, count: c));
+          rem -= c * d;
+        }
       }
+      if (parts.isNotEmpty) return parts;
     }
-    return 'assets/images/iqd/iqd_250.webp';
+
+    final parsedDenom = denomination;
+    if (parsedDenom != null && _supportedDenominations.contains(parsedDenom)) {
+      return [(denom: parsedDenom, count: 1)];
+    }
+    return const [];
+  }
+
+  Widget _buildBanknoteStack(int denom, int count, Color primaryColor, bool singleType) {
+    final asset = 'assets/images/iqd/iqd_$denom.webp';
+    final stackCount = count.clamp(1, 4);
+    final cardWidth = singleType ? 185.0 : 128.0;
+    final cardHeight = singleType ? 92.0 : 64.0;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+            top: (stackCount - 1) * 5.0,
+            right: (stackCount - 1) * 6.0,
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: List.generate(stackCount, (idx) {
+              final isTop = idx == stackCount - 1;
+              final img = Container(
+                width: cardWidth,
+                height: cardHeight,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.14),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(asset, fit: BoxFit.contain),
+                ),
+              );
+              if (isTop) return img;
+              return Positioned(
+                top: -(stackCount - 1 - idx) * 5.0,
+                right: -(stackCount - 1 - idx) * 6.0,
+                child: img,
+              );
+            }),
+          ),
+        ),
+        if (count > 1)
+          Positioned(
+            top: -4,
+            left: -8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 6,
+                  ),
+                ],
+              ),
+              child: Text(
+                '×$count',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
-    final banknoteAsset = _resolveBanknoteAsset();
+    final banknotes = _decomposeBanknotes();
 
     return PopScope(
       canPop: false,
@@ -97,10 +180,11 @@ class RewardCelebrationDialog extends StatelessWidget {
               ),
               const SizedBox(height: 14),
 
-              // صورة فئة الدينار العراقي
-              if (banknoteAsset != null) ...[
+              // عرض الأوراق النقدية العراقية المكوّنة للمبلغ (مع التكديس والعداد ×N)
+              if (banknotes.isNotEmpty) ...[
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 14),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -113,13 +197,18 @@ class RewardCelebrationDialog extends StatelessWidget {
                       color: const Color(0xFF10B981).withValues(alpha: 0.25),
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      banknoteAsset,
-                      height: 120,
-                      fit: BoxFit.contain,
-                    ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: banknotes
+                        .map((b) => _buildBanknoteStack(
+                              b.denom,
+                              b.count,
+                              primaryColor,
+                              banknotes.length == 1,
+                            ))
+                        .toList(),
                   ),
                 ),
                 const SizedBox(height: 14),

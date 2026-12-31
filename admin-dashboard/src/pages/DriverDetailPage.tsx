@@ -20,7 +20,7 @@ import {
 import { formatInputPrice, parseInputPrice } from '../utils/formatters';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import IqdDenominationPicker, { getIqdBanknoteImage } from '../components/common/IqdDenominationPicker';
+import IqdDenominationPicker, { IqdBanknotePreview } from '../components/common/IqdDenominationPicker';
 
 type PeriodRange = 'all' | 'today' | 'week' | 'month' | 'custom';
 
@@ -652,34 +652,14 @@ export default function DriverDetailPage() {
           <form onSubmit={handleReward}>
             <IqdDenominationPicker
               compact
-              title="اختر فئة العملة للمكافأة"
-              selectedAmount={rewardDenomination || parseInputPrice(rewardAmount) || 0}
+              title="اضغط على العملة لإضافتها أو كرّر الضغط (مثل 2,000 أو 3,000)"
+              selectedAmount={parseInputPrice(rewardAmount) || 0}
               onSelect={(val) => {
-                setRewardAmount(formatInputPrice(val));
-                setRewardDenomination(val);
+                setRewardAmount(val > 0 ? formatInputPrice(val) : '');
+                setRewardDenomination([250, 500, 1000, 5000, 10000, 25000, 50000].includes(val) ? val : undefined);
               }}
             />
-            {getIqdBanknoteImage(rewardDenomination || parseInputPrice(rewardAmount)) && (
-              <div
-                style={{
-                  marginBottom: 12,
-                  padding: 10,
-                  borderRadius: 12,
-                  background: 'var(--bg-page)',
-                  border: '1px solid var(--border)',
-                  textAlign: 'center',
-                }}
-              >
-                <img
-                  src={getIqdBanknoteImage(rewardDenomination || parseInputPrice(rewardAmount))!}
-                  alt="صورة العملة المختارة"
-                  style={{ maxWidth: '100%', maxHeight: 74, objectFit: 'contain', borderRadius: 8 }}
-                />
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
-                  ستظهر هذه الصورة للسائق مع إشعار المكافأة
-                </div>
-              </div>
-            )}
+            <IqdBanknotePreview amount={parseInputPrice(rewardAmount) || 0} />
             <div className="form-group">
               <label className="form-label">مبلغ المكافأة (د.ع)</label>
               <input
