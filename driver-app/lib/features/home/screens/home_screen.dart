@@ -680,7 +680,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       try {
         final uploadTimer = Stopwatch()..start();
         try {
-          await api.updateLocation(position.latitude, position.longitude);
+          await api.updateLocation(resolvedPos.latitude, resolvedPos.longitude);
         } finally {
           StartupProbe.duration(
               'background_location_upload', uploadTimer.elapsed);
