@@ -53,11 +53,12 @@ class RewardCelebrationDialog extends StatelessWidget {
     return const [];
   }
 
-  Widget _buildBanknoteStack(int denom, int count, Color primaryColor, bool singleType) {
+  Widget _buildBanknoteStack(
+      int denom, int count, Color primaryColor, bool singleType) {
     final asset = 'assets/images/iqd/iqd_$denom.webp';
     final stackCount = count.clamp(1, 4);
-    final cardWidth = singleType ? 185.0 : 128.0;
-    final cardHeight = singleType ? 92.0 : 64.0;
+    final cardWidth = singleType ? 236.0 : 138.0;
+    final cardHeight = singleType ? 114.0 : 68.0;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -75,13 +76,12 @@ class RewardCelebrationDialog extends StatelessWidget {
                 width: cardWidth,
                 height: cardHeight,
                 decoration: BoxDecoration(
-                  color: Colors.white,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
                     ),
                   ],
                 ),
@@ -101,10 +101,10 @@ class RewardCelebrationDialog extends StatelessWidget {
         ),
         if (count > 1)
           Positioned(
-            top: -4,
+            top: -6,
             left: -8,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
               decoration: BoxDecoration(
                 color: primaryColor,
                 borderRadius: BorderRadius.circular(999),
@@ -134,162 +134,129 @@ class RewardCelebrationDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final banknotes = _decomposeBanknotes();
 
     return PopScope(
       canPop: false,
       child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+        backgroundColor: isDark ? const Color(0xFF111827) : Colors.white,
+        elevation: 18,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              // عنوان أنيق مع أيقونة الهدية
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.card_giftcard_rounded,
-                      color: Color(0xFF10B981),
-                      size: 24,
-                    ),
+                  Icon(
+                    Icons.card_giftcard_rounded,
+                    color: primaryColor,
+                    size: 24,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       isRegistrationBonus
                           ? 'مكافأة التسجيل الترحيبية!'
                           : 'مكافأة جديدة!',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w900,
-                        fontSize: 18,
+                        fontSize: 19,
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
 
-              // عرض الأوراق النقدية العراقية المكوّنة للمبلغ (مع التكديس والعداد ×N)
+              const SizedBox(height: 18),
+
+              // صورة العملة مباشرة بدون أي خلفية أو إطار محيط
               if (banknotes.isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        primaryColor.withValues(alpha: 0.08),
-                        const Color(0xFF10B981).withValues(alpha: 0.08),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: banknotes
-                        .map((b) => _buildBanknoteStack(
-                              b.denom,
-                              b.count,
-                              primaryColor,
-                              banknotes.length == 1,
-                            ))
-                        .toList(),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: banknotes
+                      .map((b) => _buildBanknoteStack(
+                            b.denom,
+                            b.count,
+                            primaryColor,
+                            banknotes.length == 1,
+                          ))
+                      .toList(),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 18),
               ],
 
+              // شارة المبلغ المضاف بتصميم كبسولي نظيف
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 8, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '+${PriceFormatter.formatWithCurrency(amount)}',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 20,
+                      color: Color(0xFF059669),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // نص الرسالة
               Text(
                 message,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 14.5,
-                  height: 1.5,
+                  fontSize: 14,
+                  height: 1.55,
                   fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: isDark ? Colors.white70 : const Color(0xFF475569),
                 ),
               ),
-              const SizedBox(height: 14),
 
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Flexible(
-                      child: Text(
-                        'المبلغ المضاف:',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
-                          color: Color(0xFF065F46),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '+${PriceFormatter.formatWithCurrency(amount)}',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w900,
-                            fontSize: 18,
-                            color: Color(0xFF047857),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
 
-              ElevatedButton(
-                onPressed: onConfirm,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              // زر التأكيد
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: onConfirm,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'شكراً لك',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                  child: const Text(
+                    'شكراً لك',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
