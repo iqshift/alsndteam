@@ -250,7 +250,18 @@ export class OrdersService {
       where: { driverId },
       orderBy: { createdAt: 'desc' },
       include: {
-        restaurant: { select: { id: true, name: true, phone: true, lat: true, lng: true, businessType: true, imageUrl: true } },
+        restaurant: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            lat: true,
+            lng: true,
+            businessType: true,
+            imageUrl: true,
+            restaurantZone: { select: { name: true } },
+          },
+        },
         zone: { select: { name: true } },
       },
     });
@@ -269,7 +280,16 @@ export class OrdersService {
       include: {
         order: {
           include: {
-            restaurant: { select: { name: true, businessType: true, imageUrl: true } },
+            restaurant: {
+              select: {
+                name: true,
+                businessType: true,
+                imageUrl: true,
+                lat: true,
+                lng: true,
+                restaurantZone: { select: { name: true } },
+              },
+            },
             governorate: { select: { driverDecisionDuration: true } },
           },
         },
@@ -286,6 +306,11 @@ export class OrdersService {
       restaurantName: b.order.restaurant.name,
       restaurantImage: b.order.restaurant.imageUrl,
       businessType: b.order.restaurant.businessType,
+      restaurantLat: Number(b.order.restaurant.lat),
+      restaurantLng: Number(b.order.restaurant.lng),
+      zoneName: (b.order.restaurant as any)?.restaurantZone?.name || '',
+      nearestLandmark: b.order.nearestLandmark,
+      vehicleType: (b.order as any).vehicleType || 'bike',
       deliveryPrice: Number(b.order.deliveryPrice),
       driverDeduction: Number(b.order.driverDeduction),
       restaurantCommission: Number(b.order.restaurantCommission),

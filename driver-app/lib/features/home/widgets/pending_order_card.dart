@@ -200,9 +200,6 @@ class _PendingOrderCardState extends State<PendingOrderCard>
     final zoneName = (widget.order['zoneName'] ??
             widget.order['restaurantZoneName'] ??
             widget.order['restaurant']?['restaurantZone']?['name'] ??
-            widget.order['zone']?['name'] ??
-            widget.order['restaurantAddress'] ??
-            widget.order['restaurant']?['address'] ??
             '')
         .toString()
         .trim();

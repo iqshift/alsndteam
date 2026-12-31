@@ -125,10 +125,9 @@ class OrderCard extends StatelessWidget {
 
     final notes = _extractRealNotes(order['nearestLandmark']);
     final hasNotes = notes.isNotEmpty;
-    final zoneName = (order['zoneName'] ??
-            restaurant?['restaurantZone']?['name'] ??
-            order['zone']?['name'] ??
-            restaurant?['address'] ??
+    final zoneName = (restaurant?['restaurantZone']?['name'] ??
+            order['restaurantZoneName'] ??
+            order['zoneName'] ??
             '')
         .toString()
         .trim();

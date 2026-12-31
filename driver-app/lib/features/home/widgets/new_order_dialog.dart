@@ -165,8 +165,7 @@ class _NewOrderDialogState extends State<NewOrderDialog>
     final restaurantImage = widget.order['restaurantImage']?.toString();
     final zoneName = (widget.order['zoneName'] ??
             widget.order['restaurantZoneName'] ??
-            widget.order['zone']?['name'] ??
-            widget.order['restaurantAddress'] ??
+            widget.order['restaurant']?['restaurantZone']?['name'] ??
             '')
         .toString()
         .trim();
