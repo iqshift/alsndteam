@@ -52,11 +52,17 @@ class _RegistrationLocationMapState extends State<RegistrationLocationMap>
     if (!mounted || _permissionDialogShown) return;
     try {
       final hasPermission = await LocationService.hasLocationPermission();
-      if (!mounted || hasPermission) return;
+      if (!mounted) return;
       _permissionDialogShown = true;
+      if (hasPermission) {
+        if (widget.selectedLocation == null) {
+          await _locate(requestPermission: false, skipDisclosure: true);
+        }
+        return;
+      }
       final shouldLocate = await _showLocationDisclosureDialog();
       if (shouldLocate == true && mounted) {
-        await _locate(requestPermission: true);
+        await _locate(requestPermission: true, skipDisclosure: true);
       }
     } catch (_) {
       // Ignore permission check errors in tests or unsupported platforms
