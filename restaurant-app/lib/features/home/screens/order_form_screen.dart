@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/widgets/slide_to_confirm_button.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
@@ -13,6 +14,7 @@ class OrderFormScreen extends StatefulWidget {
 
 class _OrderFormScreenState extends State<OrderFormScreen> {
   final _notesController = TextEditingController();
+  String _selectedVehicle = 'bike'; // 'bike' | 'car'
 
   @override
   void initState() {
@@ -52,7 +54,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text(
-            'جاري تحميل مناطق التوصيل، يرجى المحاولة بعد لحظة',
+            'جاري تحميل البيانات، يرجى المحاولة بعد لحظة',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
@@ -67,23 +69,36 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
 
     final notes = _notesController.text.trim();
+    final vehicleLabel = _selectedVehicle == 'car' ? 'سيارة' : 'دراجة';
+    final combinedNotes = notes.isNotEmpty
+        ? 'المركبة: $vehicleLabel | $notes'
+        : 'المركبة: $vehicleLabel';
+
+    FocusScope.of(context).unfocus();
     context.read<OrderBloc>().add(OrderSubmit(
           customerPhone: 'لا يوجد',
           customerAddress: 'لا يوجد',
-          nearestLandmark: notes.isNotEmpty ? notes : 'لا يوجد',
+          nearestLandmark: combinedNotes,
           orderValue: 0,
           zoneId: defaultZoneId,
+          vehicleType: _selectedVehicle,
         ));
     return true;
   }
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FE),
       appBar: AppBar(
         title: const Text('طلب سائق'),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -93,7 +108,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Text(
-                  'تم إرسال الطلب بنجاح! جاري البحث عن سائق...',
+                  'تم إرسال الطلب بنجاح! جاري البحث عن أقرب سائق...',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontFamily: 'Cairo', fontWeight: FontWeight.bold),
@@ -102,7 +117,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 behavior: SnackBarBehavior.floating,
                 margin: const EdgeInsets.all(16),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
             );
             Navigator.pop(context);
@@ -119,7 +134,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 behavior: SnackBarBehavior.floating,
                 margin: const EdgeInsets.all(16),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
             );
           }
@@ -127,70 +142,75 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         child: BlocBuilder<OrderBloc, OrderState>(
           builder: (context, state) {
             final zones = state is OrderReady ? state.zones : [];
-            final isSubmitting = state is OrderSubmitting;
+            final isSubmitting = state is OrderSubmitting ||
+                (state is OrderReady && state.isSubmitting);
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Vehicle Selection Section
                 Expanded(
                   child: Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 28, vertical: 16),
+                          horizontal: 16, vertical: 20),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .primaryColor
-                                  .withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.delivery_dining_rounded,
-                              size: 46,
-                              color: Theme.of(context).primaryColor,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
                           const Text(
-                            'طلب سائق مباشر',
+                            'اختر نوع المركبة',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 20,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w900,
                               fontFamily: 'Cairo',
-                              color: Color(0xFF1E293B),
+                              color: Color(0xFF0F172A),
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           const Text(
-                            'اسحب الشريط بالأسفل لإرسال الطلب مباشرة إلى السائقين المتاحين',
+                            'حدد وسيلة التوصيل المناسبة لطلبك ثم اسحب الشريط بالأسفل',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 14,
-                              height: 1.6,
+                              fontSize: 13,
                               fontFamily: 'Cairo',
                               color: Color(0xFF64748B),
                             ),
+                          ),
+                          const SizedBox(height: 22),
+                          _buildVehicleCard(
+                            id: 'bike',
+                            title: 'دراجة',
+                            subtitle: 'توصيل سريع للطلبات اليومية والعادية',
+                            imagePath: 'assets/images/vehicle_bike.webp',
+                            primaryColor: primaryColor,
+                            enabled: !isSubmitting,
+                          ),
+                          const SizedBox(height: 14),
+                          _buildVehicleCard(
+                            id: 'car',
+                            title: 'سيارة',
+                            subtitle: 'مناسبة للطلبات الكبيرة أو الحساسة',
+                            imagePath: 'assets/images/vehicle_car.webp',
+                            primaryColor: primaryColor,
+                            enabled: !isSubmitting,
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
+
+                // Bottom Bar: Notes field above Slide To Confirm
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 14,
                         offset: const Offset(0, -4),
                       ),
                     ],
@@ -234,6 +254,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                               borderSide:
                                   const BorderSide(color: Color(0xFFE2E8F0)),
                             ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide:
+                                  BorderSide(color: primaryColor, width: 1.8),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -269,7 +294,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                 ),
                               )
                             : SlideToConfirmButton(
-                                label: 'اسحب لطلب سائق',
+                                label: _selectedVehicle == 'car'
+                                    ? 'اسحب لطلب سيارة'
+                                    : 'اسحب لطلب دراجة',
                                 enabled: !isSubmitting,
                                 onConfirmed: () =>
                                     _submitQuickOrder(context, zones),
@@ -281,6 +308,118 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVehicleCard({
+    required String id,
+    required String title,
+    required String subtitle,
+    required String imagePath,
+    required Color primaryColor,
+    required bool enabled,
+  }) {
+    final isSelected = _selectedVehicle == id;
+
+    return GestureDetector(
+      onTap: enabled
+          ? () {
+              HapticFeedback.selectionClick();
+              setState(() => _selectedVehicle = id);
+            }
+          : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? primaryColor.withValues(alpha: 0.06)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: isSelected ? primaryColor : const Color(0xFFE2E8F0),
+            width: isSelected ? 2.2 : 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: isSelected
+                  ? primaryColor.withValues(alpha: 0.14)
+                  : Colors.black.withValues(alpha: 0.04),
+              blurRadius: isSelected ? 18 : 10,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 112,
+              height: 86,
+              child: AnimatedScale(
+                scale: isSelected ? 1.06 : 0.96,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: Image.asset(
+                  imagePath,
+                  fit: BoxFit.contain,
+                  cacheWidth: 320,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color:
+                          isSelected ? primaryColor : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      height: 1.4,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: isSelected ? primaryColor : Colors.transparent,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected ? primaryColor : const Color(0xFFCBD5E1),
+                  width: 2,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          ],
         ),
       ),
     );

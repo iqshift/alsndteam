@@ -21,16 +21,18 @@ class OrderSubmit extends OrderEvent {
   final String? nearestLandmark;
   final double orderValue;
   final String zoneId;
+  final String vehicleType;
   OrderSubmit({
     required this.customerPhone,
     required this.customerAddress,
     this.nearestLandmark,
     required this.orderValue,
     required this.zoneId,
+    this.vehicleType = 'bike',
   });
   @override
   List<Object?> get props =>
-      [customerPhone, customerAddress, orderValue, zoneId];
+      [customerPhone, customerAddress, orderValue, zoneId, vehicleType];
 }
 
 class OrderStatusUpdated extends OrderEvent {
@@ -70,13 +72,15 @@ class OrderReady extends OrderState {
   final List<dynamic> zones;
   final List<dynamic> activeOrders;
   final List<dynamic> orderHistory;
+  final bool isSubmitting;
   OrderReady({
     this.zones = const [],
     this.activeOrders = const [],
     this.orderHistory = const [],
+    this.isSubmitting = false,
   });
   @override
-  List<Object?> get props => [zones, activeOrders, orderHistory];
+  List<Object?> get props => [zones, activeOrders, orderHistory, isSubmitting];
 }
 
 class OrderSubmitting extends OrderState {}
@@ -143,22 +147,31 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
 
   Future<void> _onLoadZones(
       OrderLoadZones event, Emitter<OrderState> emit) async {
-    emit(OrderLoading());
+    final previousState = state;
+    final hasExistingData = previousState is OrderReady;
+    // لا تُظهر شاشة تحميل كاملة إذا كانت لدينا بيانات معروضة مسبقاً (تحديث صامت)
+    if (!hasExistingData) {
+      emit(OrderLoading());
+    }
     try {
-      List<dynamic> zones = [];
-      List<dynamic> orders = [];
+      final results = await Future.wait([
+        _apiService.getZones().catchError((e) {
+          if (kDebugMode) debugPrint('Error fetching restaurant zones: $e');
+          return hasExistingData ? previousState.zones : <dynamic>[];
+        }),
+        _apiService.getMyOrders().catchError((e) {
+          if (kDebugMode) debugPrint('Error fetching restaurant orders: $e');
+          return hasExistingData
+              ? [
+                  ...previousState.activeOrders,
+                  ...previousState.orderHistory,
+                ]
+              : <dynamic>[];
+        }),
+      ]);
 
-      try {
-        zones = await _apiService.getZones();
-      } catch (e) {
-        if (kDebugMode) debugPrint('Error fetching restaurant zones: $e');
-      }
-
-      try {
-        orders = await _apiService.getMyOrders();
-      } catch (e) {
-        if (kDebugMode) debugPrint('Error fetching restaurant orders: $e');
-      }
+      final zones = results[0];
+      final orders = results[1];
 
       final activeOrders = orders
           .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
@@ -178,7 +191,9 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
             .toList(),
       ));
     } catch (e) {
-      emit(OrderError(message: e.toString()));
+      if (!hasExistingData) {
+        emit(OrderError(message: e.toString()));
+      }
     }
   }
 
@@ -203,7 +218,25 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
   }
 
   Future<void> _onSubmit(OrderSubmit event, Emitter<OrderState> emit) async {
-    emit(OrderSubmitting());
+    final previousState = state;
+    final cachedZones =
+        previousState is OrderReady ? previousState.zones : <dynamic>[];
+    final cachedActive =
+        previousState is OrderReady ? previousState.activeOrders : <dynamic>[];
+    final cachedHistory =
+        previousState is OrderReady ? previousState.orderHistory : <dynamic>[];
+
+    if (previousState is OrderReady) {
+      emit(OrderReady(
+        zones: cachedZones,
+        activeOrders: cachedActive,
+        orderHistory: cachedHistory,
+        isSubmitting: true,
+      ));
+    } else {
+      emit(OrderSubmitting());
+    }
+
     try {
       final order = await _apiService.createOrder(
         customerPhone: event.customerPhone,
@@ -211,49 +244,36 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         nearestLandmark: event.nearestLandmark,
         orderValue: event.orderValue,
         zoneId: event.zoneId,
+        vehicleType: event.vehicleType,
       );
       _socketService.joinOrderRoom(order['id']);
       emit(OrderSubmitted(order: order));
 
-      // جلب البيانات الطازجة للانتقال لحالة الجاهزية تلقائياً وعرض شاشة التتبع
-      final freshZones = await _apiService.getZones();
-      final freshOrders = await _apiService.getMyOrders();
-      final activeOrders = freshOrders
-          .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
-              .contains(o['status']))
-          .toList();
-
+      // عرض الطلب الجديد فوراً بدون انتظار إعادة تحميل المناطق
+      final updatedActive = [
+        order,
+        ...cachedActive.where((o) => o['id'] != order['id']),
+      ];
       emit(OrderReady(
-        zones: freshZones,
-        activeOrders: activeOrders,
-        orderHistory: freshOrders
-            .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
-                .contains(o['status']))
-            .toList(),
+        zones: cachedZones,
+        activeOrders: updatedActive,
+        orderHistory: cachedHistory,
+        isSubmitting: false,
       ));
+
+      // تحديث صامت في الخلفية لجلب أي تفاصيل إضافية من الخادم
+      add(OrderLoadZones());
     } catch (e) {
       emit(OrderError(message: e.toString()));
-      // إعادة تعيين الحالة لتكون جاهزة لكي لا تتعطل الواجهة بعد إغلاق شاشة الخطأ
-      try {
-        final freshZones = await _apiService.getZones();
-        final freshOrders = await _apiService.getMyOrders();
-        final activeOrders = freshOrders
-            .where((o) => !['delivered', 'cancelled', 'no_drivers_available']
-                .contains(o['status']))
-            .toList();
+      if (previousState is OrderReady) {
         emit(OrderReady(
-          zones: freshZones,
-          activeOrders: activeOrders,
-          orderHistory: freshOrders
-              .where((o) => ['delivered', 'cancelled', 'no_drivers_available']
-                  .contains(o['status']))
-              .toList(),
+          zones: cachedZones,
+          activeOrders: cachedActive,
+          orderHistory: cachedHistory,
+          isSubmitting: false,
         ));
-      } catch (refreshError) {
-        if (kDebugMode) {
-          debugPrint(
-              'Failed to restore order state after submit error: $refreshError');
-        }
+      } else {
+        add(OrderLoadZones());
       }
     }
   }

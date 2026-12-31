@@ -108,16 +108,57 @@ class _OrderCardState extends State<_OrderCard> {
           // ── الملاحظات (تظهر فقط إن وُجدت) ────────
           if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
               order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
-            const _Divider(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              child: _InfoRow(
-                Icons.sticky_note_2_rounded,
-                'ملاحظات',
-                order['nearestLandmark'].toString().trim(),
-                _warning,
+            const SizedBox(height: 8),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A), width: 1),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.sticky_note_2_rounded,
+                      size: 18,
+                      color: Color(0xFFD97706),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ملاحظات للسائق',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB45309),
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          order['nearestLandmark'].toString().trim(),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: _dark,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(height: 4),
           ],
 
           // ── معلومات السائق ───────────────────────
@@ -448,47 +489,6 @@ class _StatusBanner extends StatelessWidget {
                     fontFamily: 'Cairo')),
           ],
         )),
-      ]),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-  const _InfoRow(this.icon, this.label, this.value, this.color);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: color, size: 14),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 70,
-          child: Text(label,
-              style: const TextStyle(
-                  fontSize: 11, color: _muted, fontFamily: 'Cairo')),
-        ),
-        Expanded(
-            child: Text(value,
-                textAlign: TextAlign.left,
-                style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _dark,
-                    fontFamily: 'Cairo'))),
       ]),
     );
   }

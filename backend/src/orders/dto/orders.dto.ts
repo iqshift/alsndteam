@@ -17,6 +17,10 @@ export class CreateOrderDto {
 
   @IsUUID()
   zoneId: string;
+
+  @IsString()
+  @IsOptional()
+  vehicleType?: string;
 }
 
 export class UpdateOrderStatusDto {

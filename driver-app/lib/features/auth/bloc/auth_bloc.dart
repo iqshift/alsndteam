@@ -30,14 +30,16 @@ class AuthRegisterRequested extends AuthEvent {
   final String phone;
   final String password;
   final String? governorateId;
+  final String vehicleType;
   AuthRegisterRequested({
     required this.name,
     required this.phone,
     required this.password,
     this.governorateId,
+    this.vehicleType = 'bike',
   });
   @override
-  List<Object?> get props => [name, phone, password, governorateId];
+  List<Object?> get props => [name, phone, password, governorateId, vehicleType];
 }
 
 class AuthOtpSendRequested extends AuthEvent {
@@ -192,6 +194,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         phone: event.phone,
         password: event.password,
         governorateId: event.governorateId,
+        vehicleType: event.vehicleType,
       );
       final user = await _apiService.getProfile();
       await _apiService.saveCachedUser(user);

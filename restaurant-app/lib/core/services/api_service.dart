@@ -307,6 +307,7 @@ class ApiService {
     String? nearestLandmark,
     required double orderValue,
     required String zoneId,
+    String vehicleType = 'bike',
   }) async {
     final response = await _dio.post('/orders', data: {
       'customerPhone': customerPhone,
@@ -314,6 +315,7 @@ class ApiService {
       'nearestLandmark': nearestLandmark,
       'orderValue': orderValue,
       'zoneId': zoneId,
+      'vehicleType': vehicleType,
     });
     return response.data;
   }

@@ -14,10 +14,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Register the background callback before runApp. A later service startup
-  // retries Firebase initialization if this first attempt fails transiently.
+  // تهيئة Firebase في الخلفية بدون تعطيل رسم أول فريم
   if (defaultTargetPlatform != TargetPlatform.windows) {
-    await initializeNotificationFirebase();
+    Future<void>(() async {
+      try {
+        await initializeNotificationFirebase();
+      } catch (e) {
+        if (kDebugMode) debugPrint('Firebase background init failed: $e');
+      }
+    });
   }
 
   final prefs = await SharedPreferences.getInstance();
@@ -29,21 +34,23 @@ void main() async {
   final apiService = ApiService();
   final socketService = SocketService();
 
-  try {
-    // 2. جلب لون الثيم المخصص من لوحة التحكم ومزامنته محلياً
-    final settings = await apiService
-        .getPublicSettings()
-        .timeout(const Duration(seconds: 3));
-    if (settings['restaurantThemeColor'] != null) {
-      final hexColor =
-          settings['restaurantThemeColor'].toString().replaceAll('#', '');
-      await prefs.setString('cached_restaurant_theme_color', hexColor);
-      primaryColor = _parseThemeColor(hexColor);
+  // مزامنة لون الثيم في الخلفية بدون تعطيل إقلاع التطبيق
+  Future<void>(() async {
+    try {
+      final settings = await apiService
+          .getPublicSettings()
+          .timeout(const Duration(seconds: 4));
+      if (settings['restaurantThemeColor'] != null) {
+        final hexColor =
+            settings['restaurantThemeColor'].toString().replaceAll('#', '');
+        await prefs.setString('cached_restaurant_theme_color', hexColor);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Failed to sync restaurant theme settings: $e');
+      }
     }
-  } catch (e) {
-    if (kDebugMode) debugPrint('Failed to sync restaurant theme settings: $e');
-    // Keep cached color
-  }
+  });
 
   runApp(RestaurantApp(
     initialPrimaryColor: primaryColor,

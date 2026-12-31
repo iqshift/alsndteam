@@ -230,9 +230,11 @@ model Driver {
   locationUpdatedAt  DateTime? @map("location_updated_at")
   availabilityStatus String    @default("offline") @map("availability_status") @db.VarChar(20)
   walletBalance      Decimal   @default(0) @map("wallet_balance") @db.Decimal(12, 2)
-  status             String    @default("active") @db.VarChar(20)
-  photo              String?   @db.Text
-  createdAt          DateTime  @default(now()) @map("created_at")
+  status              String    @default("active") @db.VarChar(20)
+  photo               String?   @db.Text
+  vehicleType         String    @default("bike") @map("vehicle_type") @db.VarChar(20)
+  canAcceptBikeOrders Boolean   @default(false) @map("can_accept_bike_orders")
+  createdAt           DateTime  @default(now()) @map("created_at")
   fcmToken           String?   @map("fcm_token") @db.Text
   // يتم تحديد المحافظة تلقائياً من الإحداثيات عند التسجيل
   governorateId      String?   @map("governorate_id")
@@ -257,6 +259,7 @@ model Order {
   customerPhone        String    @map("customer_phone") @db.VarChar(20)
   customerAddress      String    @map("customer_address") @db.Text
   nearestLandmark      String?   @map("nearest_landmark") @db.Text
+  vehicleType          String    @default("bike") @map("vehicle_type") @db.VarChar(20)
   orderValue           Decimal   @map("order_value") @db.Decimal(12, 2)
   zoneId               String    @map("zone_id")
   deliveryPrice        Decimal   @map("delivery_price") @db.Decimal(10, 2)

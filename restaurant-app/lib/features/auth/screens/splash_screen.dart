@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/auth/screens/login_screen.dart';
 import 'package:restaurant_app/features/auth/screens/onboarding_screen.dart';
 import 'package:restaurant_app/features/home/screens/home_screen.dart';
-import 'package:restaurant_app/core/config/constants.dart';
-import 'package:restaurant_app/core/services/api_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -19,6 +16,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   bool _navigated = false;
+  bool _minTimeElapsed = false;
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<double> _scaleAnim;
@@ -29,23 +27,23 @@ class _SplashScreenState extends State<SplashScreen>
 
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 350),
     );
 
     _fadeAnim = CurvedAnimation(
       parent: _animController,
-      curve: Curves.easeIn,
+      curve: Curves.easeOut,
     );
 
-    _scaleAnim = Tween<double>(begin: 0.85, end: 1.0).animate(
+    _scaleAnim = Tween<double>(begin: 0.92, end: 1.0).animate(
       CurvedAnimation(
         parent: _animController,
-        curve: Curves.easeOutBack,
+        curve: Curves.easeOutCubic,
       ),
     );
 
     _animController.forward();
-    _startCheckWithDelay();
+    _startFastCheck();
   }
 
   @override
@@ -54,58 +52,17 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
-  void _startCheckWithDelay() async {
-    // ⏳ التحميل والتخزين المسبق لصور البانرات الإعلانية أثناء شاشة الترحيب
-    try {
-      final apiService = context.read<ApiService>();
-      apiService.getBanners().then((res) {
-        final banners = res['banners'] as List<dynamic>? ?? [];
-        for (final banner in banners) {
-          final rawImg = banner['imageUrl']?.toString() ?? '';
-          if (rawImg.isNotEmpty) {
-            final fullImg = rawImg.startsWith('http')
-                ? rawImg
-                : '${AppConstants.socketUrl}$rawImg';
-            if (mounted) {
-              precacheImage(NetworkImage(fullImg), context).catchError((e) {
-                if (kDebugMode) {
-                  debugPrint('Failed to precache splash banner: $e');
-                }
-              });
-            }
-          }
-        }
-      }).catchError((e) {
-        if (kDebugMode) debugPrint('Failed to preload splash banners: $e');
-      });
-    } catch (e) {
-      if (kDebugMode) debugPrint('Failed to start splash preloading: $e');
-    }
-
-    // ⏳ الانتظار الإجباري لمدة 3 ثوانٍ لعرض اللودينغ والشعار الأنيق
-    await Future.delayed(const Duration(seconds: 3));
+  void _startFastCheck() async {
+    // مدة قصيرة جداً لعرض الشعار بسلاسة بدون أي تعطيل للإقلاع
+    await Future.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
+    _minTimeElapsed = true;
 
-    final authBloc = context.read<AuthBloc>();
-
-    // إذا كانت الحالة جاهزة
-    if (authBloc.state is AuthAuthenticated ||
-        authBloc.state is AuthUnauthenticated ||
-        authBloc.state is AuthError) {
-      _checkStateAndNavigate(authBloc.state);
-      return;
-    }
-
-    int attempts = 0;
-    while ((authBloc.state is AuthInitial || authBloc.state is AuthLoading) &&
-        attempts < 20) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      attempts++;
-      if (!mounted) return;
-    }
-
-    if (mounted) {
-      _checkStateAndNavigate(authBloc.state);
+    final authState = context.read<AuthBloc>().state;
+    if (authState is AuthAuthenticated ||
+        authState is AuthUnauthenticated ||
+        authState is AuthError) {
+      _checkStateAndNavigate(authState);
     }
   }
 
@@ -143,7 +100,12 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        // يتم الانتظار حتى مرور الـ 3 ثوانٍ
+        if (_minTimeElapsed &&
+            (state is AuthAuthenticated ||
+                state is AuthUnauthenticated ||
+                state is AuthError)) {
+          _checkStateAndNavigate(state);
+        }
       },
       child: Scaffold(
         backgroundColor:
@@ -169,20 +131,13 @@ class _SplashScreenState extends State<SplashScreen>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // صورة الشعار المفرغة باللون الأبيض
+                          // صورة الشعار
                           Image.asset(
-                            'assets/images/zone_logo_white.png',
-                            width: 200,
-                            height: 200,
+                            'assets/images/logo.png',
+                            width: 180,
+                            height: 180,
                             fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Image.asset(
-                                'assets/images/logo.png',
-                                width: 200,
-                                height: 200,
-                                fit: BoxFit.contain,
-                              );
-                            },
+                            cacheWidth: 360,
                           ),
                           const SizedBox(height: 4),
                           // كلمة "دليفري" أسفل الشعار بالخط الأبيض الأنيق

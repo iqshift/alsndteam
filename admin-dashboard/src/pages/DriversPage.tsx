@@ -5,6 +5,7 @@ import { TruckIcon, CheckCircleIcon, RadioIcon, ActivityIcon, WalletIcon, UserIc
 import { formatInputPrice, parseInputPrice, formatPrice, formatCurrency } from '../utils/formatters';
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import io from 'socket.io-client';
 
 const GiftIcon = () => (
@@ -23,11 +24,14 @@ export default function DriversPage() {
   const navigate = useNavigate();
   const { searchQuery } = useSearch();
   const { user } = useAuth();
+  const toast = useToast();
   const canUpdate = user?.role === 'admin' || user?.permissions?.drivers?.update === true;
   const canReward = user?.role === 'admin' || user?.permissions?.wallet?.update === true;
 
   const [drivers, setDrivers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [quickFilter, setQuickFilter] = useState<'all' | 'bike' | 'car' | 'available' | 'on_delivery' | 'suspended'>('all');
+  const [localSearch, setLocalSearch] = useState<string>('');
   const [selectedDriver, setSelectedDriver] = useState<any | null>(null);
   const [rewardAmount, setRewardAmount] = useState<string>('');
   const [rewardMessage, setRewardMessage] = useState<string>('مبروك لقد حصلت على مكافئه');
@@ -41,9 +45,16 @@ export default function DriversPage() {
 
   // ─── Driver Edit, Delete & Photo Upload State ───
   const [editingDriver, setEditingDriver] = useState<any | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', phone: '', password: '' });
+  const [editForm, setEditForm] = useState({
+    name: '',
+    phone: '',
+    password: '',
+    vehicleType: 'bike',
+    canAcceptBikeOrders: false,
+  });
   const [submittingEdit, setSubmittingEdit] = useState<boolean>(false);
   const [uploadingDriverId, setUploadingDriverId] = useState<string | null>(null);
+  const [togglingBikeDriverId, setTogglingBikeDriverId] = useState<string | null>(null);
 
   // ─── Driver Delete State ───
   const [deletingDriver, setDeletingDriver] = useState<any | null>(null);
@@ -54,10 +65,12 @@ export default function DriversPage() {
     setIsDeleting(true);
     try {
       await driversAPI.delete(deletingDriver.id);
+      const deletedName = deletingDriver.name;
       setDrivers(prev => prev.filter(d => d.id !== deletingDriver.id));
       setDeletingDriver(null);
+      toast.success(`تم حذف حساب السائق "${deletedName}" بنجاح`);
     } catch (err: any) {
-      alert(err.response?.data?.message || 'حدث خطأ أثناء حذف السائق');
+      toast.error(err.response?.data?.message || 'حدث خطأ أثناء حذف السائق');
     } finally {
       setIsDeleting(false);
     }
@@ -70,7 +83,7 @@ export default function DriversPage() {
       setDriverDetailsData(data);
       setSelectedDriver(data.driver);
     } catch (err) {
-      alert('فشل تحميل تفاصيل السائق');
+      toast.error('فشل تحميل تفاصيل السائق');
     } finally {
       setLoadingDetails(false);
     }
@@ -95,6 +108,17 @@ export default function DriversPage() {
     };
   }, [activeGovernorateId]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (editingDriver && !submittingEdit) setEditingDriver(null);
+        if (deletingDriver && !isDeleting) setDeletingDriver(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingDriver, submittingEdit, deletingDriver, isDeleting]);
+
   const loadDrivers = async () => {
     try {
       const { data } = await driversAPI.getAll();
@@ -104,10 +128,43 @@ export default function DriversPage() {
     }
   };
 
-  const handleToggleStatus = async (id: string, currentStatus: string) => {
+  const handleToggleStatus = async (id: string, currentStatus: string, driverName?: string) => {
     const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
-    await driversAPI.updateStatus(id, newStatus);
-    loadDrivers();
+    try {
+      await driversAPI.updateStatus(id, newStatus);
+      setDrivers(prev => prev.map(d => (d.id === id ? { ...d, status: newStatus } : d)));
+      toast.success(
+        newStatus === 'active'
+          ? `تم تفعيل حساب السائق ${driverName || ''}`
+          : `تم إيقاف حساب السائق ${driverName || ''}`
+      );
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'فشل تغيير حالة السائق');
+    }
+  };
+
+  const handleToggleAcceptBikeOrders = async (driver: any) => {
+    if (!canUpdate || togglingBikeDriverId === driver.id) return;
+    const nextValue = !driver.canAcceptBikeOrders;
+    setTogglingBikeDriverId(driver.id);
+    setDrivers(prev =>
+      prev.map(d => (d.id === driver.id ? { ...d, canAcceptBikeOrders: nextValue } : d))
+    );
+    try {
+      await driversAPI.update(driver.id, { canAcceptBikeOrders: nextValue });
+      toast.success(
+        nextValue
+          ? `تم تفعيل استلام طلبات الدراجات للسائق ${driver.name}`
+          : `تم إيقاف استلام طلبات الدراجات للسائق ${driver.name}`
+      );
+    } catch (err: any) {
+      setDrivers(prev =>
+        prev.map(d => (d.id === driver.id ? { ...d, canAcceptBikeOrders: !nextValue } : d))
+      );
+      toast.error(err.response?.data?.message || 'فشل تحديث صلاحية استلام طلبات الدراجة');
+    } finally {
+      setTogglingBikeDriverId(null);
+    }
   };
 
   const handlePhotoUpload = async (driverId: string, file: File) => {
@@ -119,9 +176,9 @@ export default function DriversPage() {
       if (viewingDriverDetailsId === driverId) {
         await loadDriverDetails(driverId);
       }
-      alert('تم تحديث صورة السائق بنجاح');
+      toast.success('تم تحديث صورة السائق بنجاح');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل تحميل الصورة');
+      toast.error(err.response?.data?.message || 'فشل تحميل الصورة');
     } finally {
       setUploadingDriverId(null);
     }
@@ -131,15 +188,24 @@ export default function DriversPage() {
     if (!editingDriver) return;
     setSubmittingEdit(true);
     try {
-      await driversAPI.update(editingDriver.id, editForm);
+      const payload: any = {
+        name: editForm.name,
+        phone: editForm.phone,
+        vehicleType: editForm.vehicleType,
+        canAcceptBikeOrders: editForm.vehicleType === 'car' ? editForm.canAcceptBikeOrders : false,
+      };
+      if (editForm.password.trim()) {
+        payload.password = editForm.password;
+      }
+      await driversAPI.update(editingDriver.id, payload);
       await loadDrivers();
       if (viewingDriverDetailsId === editingDriver.id) {
         await loadDriverDetails(editingDriver.id);
       }
       setEditingDriver(null);
-      alert('تم تحديث بيانات السائق بنجاح');
+      toast.success('تم تحديث بيانات السائق بنجاح');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل تحديث البيانات');
+      toast.error(err.response?.data?.message || 'فشل تحديث البيانات');
     } finally {
       setSubmittingEdit(false);
     }
@@ -152,9 +218,9 @@ export default function DriversPage() {
       const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rewardAmount), rewardMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
-      alert('تمت إضافة المكافأة إلى محفظة السائق وإرسال الإشعار بنجاح!');
+      toast.success('تمت إضافة المكافأة إلى محفظة السائق وإرسال الإشعار بنجاح');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل إضافة المكافأة');
+      toast.error(err.response?.data?.message || 'فشل إضافة المكافأة');
     } finally {
       setSubmittingReward(false);
     }
@@ -171,9 +237,9 @@ export default function DriversPage() {
       const { data } = await walletAPI.rewardDriver(selectedDriver.id, parseInputPrice(rechargeAmount), defaultMessage);
       setSelectedDriver({ ...selectedDriver, walletBalance: data.balance });
       loadDrivers();
-      alert('تم شحن محفظة السائق بنجاح!');
+      toast.success('تم شحن محفظة السائق بنجاح');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل شحن المحفظة');
+      toast.error(err.response?.data?.message || 'فشل شحن المحفظة');
     } finally {
       setSubmittingRecharge(false);
     }
@@ -184,14 +250,26 @@ export default function DriversPage() {
     active: drivers.filter(d => d.status === 'active').length,
     available: drivers.filter(d => d.availabilityStatus === 'available').length,
     onDelivery: drivers.filter(d => d.availabilityStatus === 'on_delivery').length,
+    bikes: drivers.filter(d => (d.vehicleType || 'bike') !== 'car').length,
+    cars: drivers.filter(d => d.vehicleType === 'car').length,
+    suspended: drivers.filter(d => d.status !== 'active').length,
   };
 
-  const filteredDrivers = searchQuery.trim()
-    ? drivers.filter(d =>
-        (d.name || '').includes(searchQuery) ||
-        (d.phone || '').includes(searchQuery)
-      )
-    : drivers;
+  const effectiveSearch = (localSearch.trim() || searchQuery.trim()).toLowerCase();
+
+  const filteredDrivers = drivers.filter((d) => {
+    if (quickFilter === 'bike' && d.vehicleType === 'car') return false;
+    if (quickFilter === 'car' && d.vehicleType !== 'car') return false;
+    if (quickFilter === 'available' && d.availabilityStatus !== 'available') return false;
+    if (quickFilter === 'on_delivery' && d.availabilityStatus !== 'on_delivery') return false;
+    if (quickFilter === 'suspended' && d.status === 'active') return false;
+
+    if (!effectiveSearch) return true;
+    return (
+      (d.name || '').toLowerCase().includes(effectiveSearch) ||
+      (d.phone || '').toLowerCase().includes(effectiveSearch)
+    );
+  });
 
   const availConfig: Record<string, { label: string; cls: string }> = {
     available: { label: 'متاح', cls: 'badge-success' },
@@ -215,7 +293,7 @@ export default function DriversPage() {
         {/* Back navigation & Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <button 
+            <button
               onClick={() => {
                 setViewingDriverDetailsId(null);
                 setDriverDetailsData(null);
@@ -228,7 +306,7 @@ export default function DriversPage() {
             </button>
 
             {/* Interactive Profile Photo */}
-            <div 
+            <div
               style={{
                 position: 'relative',
                 width: 48,
@@ -254,10 +332,10 @@ export default function DriversPage() {
                 <CameraIcon size={12} />
               </div>
             </div>
-            <input 
-              type="file" 
+            <input
+              type="file"
               id={`details-photo-input-${driver.id}`}
-              accept="image/*" 
+              accept="image/*"
               style={{ display: 'none' }}
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
@@ -273,7 +351,7 @@ export default function DriversPage() {
               </span>
             </div>
           </div>
-          
+
           {canUpdate && (
             <div style={{ display: 'flex', gap: 8 }}>
               <button
@@ -291,7 +369,13 @@ export default function DriversPage() {
                 }}
                 onClick={() => {
                   setEditingDriver(driver);
-                  setEditForm({ name: driver.name, phone: driver.phone, password: '' });
+                  setEditForm({
+                    name: driver.name,
+                    phone: driver.phone,
+                    password: '',
+                    vehicleType: driver.vehicleType === 'car' ? 'car' : 'bike',
+                    canAcceptBikeOrders: Boolean(driver.canAcceptBikeOrders),
+                  });
                 }}
               >
                 <EditIcon size={14} />
@@ -359,11 +443,11 @@ export default function DriversPage() {
 
         {/* Two column layout */}
         <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr', gap: 24 }}>
-          
+
           {/* Right column: Wallet management & Details info */}
           <div className="card">
             <h3 style={{ marginTop: 0, borderBottom: '1px solid #f1f5f9', paddingBottom: 12 }}>إدارة رصيد المحفظة</h3>
-            
+
             {canReward && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة المكافأة (د.ع)</label>
@@ -384,7 +468,7 @@ export default function DriversPage() {
                   placeholder="مثال: 5000"
                 />
               </div>
-              
+
               <div>
                 <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>نص إشعار المكافأة للمستلم</label>
                 <input
@@ -522,25 +606,44 @@ export default function DriversPage() {
       </div>
 
       <div className="stats-grid">
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${quickFilter === 'all' ? 'is-selected' : ''}`}
+          onClick={() => setQuickFilter('all')}
+          title="عرض جميع السائقين"
+        >
           <div className="stat-icon primary">
             <TruckIcon size={24} />
           </div>
           <div className="stat-info"><h3>{stats.total}</h3><p>إجمالي السائقين</p></div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${quickFilter === 'car' ? 'is-selected' : ''}`}
+          onClick={() => setQuickFilter(quickFilter === 'car' ? 'all' : 'car')}
+          title="عرض سائقي السيارات"
+        >
           <div className="stat-icon success">
             <CheckCircleIcon size={24} />
           </div>
-          <div className="stat-info"><h3>{stats.active}</h3><p>نشطون</p></div>
+          <div className="stat-info">
+            <h3>{stats.active}</h3>
+            <p>نشطون ({stats.bikes} دراجة · {stats.cars} سيارة)</p>
+          </div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${quickFilter === 'available' ? 'is-selected' : ''}`}
+          onClick={() => setQuickFilter(quickFilter === 'available' ? 'all' : 'available')}
+          title="تصفية المتاحين الآن"
+        >
           <div className="stat-icon info">
             <RadioIcon size={24} />
           </div>
-          <div className="stat-info"><h3>{stats.available}</h3><p>متاحون</p></div>
+          <div className="stat-info"><h3>{stats.available}</h3><p>متاحون الآن</p></div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${quickFilter === 'on_delivery' ? 'is-selected' : ''}`}
+          onClick={() => setQuickFilter(quickFilter === 'on_delivery' ? 'all' : 'on_delivery')}
+          title="تصفية السائقين في مهمة"
+        >
           <div className="stat-icon warning">
             <ActivityIcon size={24} />
           </div>
@@ -549,12 +652,56 @@ export default function DriversPage() {
       </div>
 
       <div className="table-container">
+        <div className="ux-toolbar">
+          <div className="ux-filter-pills">
+            {[
+              { id: 'all' as const, label: 'الكل', count: stats.total },
+              { id: 'bike' as const, label: 'دراجات', count: stats.bikes },
+              { id: 'car' as const, label: 'سيارات', count: stats.cars },
+              { id: 'available' as const, label: 'متاحون', count: stats.available },
+              { id: 'on_delivery' as const, label: 'في مهمة', count: stats.onDelivery },
+              { id: 'suspended' as const, label: 'موقوفون', count: stats.suspended },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ux-pill ${quickFilter === item.id ? 'active' : ''}`}
+                onClick={() => setQuickFilter(item.id)}
+              >
+                <span>{item.label}</span>
+                <span className="ux-pill-count">{item.count}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="ux-search-input-wrap">
+            <input
+              type="text"
+              className="ux-search-input"
+              placeholder="بحث باسم السائق أو رقم الهاتف..."
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+            />
+            {localSearch && (
+              <button
+                type="button"
+                className="ux-search-clear"
+                aria-label="مسح البحث"
+                onClick={() => setLocalSearch('')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        </div>
+
         <table className="table">
           <thead>
             <tr>
               <th style={{ width: 64 }}>الصورة</th>
               <th>الاسم</th>
               <th>الهاتف</th>
+              <th>المركبة / طلبات الدراجة</th>
               <th>الرصيد</th>
               <th>الحالة</th>
               <th>التوفر</th>
@@ -563,26 +710,39 @@ export default function DriversPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
-            ) : drivers.length === 0 ? (
-              <tr><td colSpan={7}>
+              <tr><td colSpan={8} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
+            ) : filteredDrivers.length === 0 ? (
+              <tr><td colSpan={8}>
                 <div className="empty-state">
                   <div className="empty-state-icon" style={{ color: 'var(--primary)' }}>
                     <UserIcon size={48} />
                   </div>
-                  <div className="empty-state-text">لا يوجد سائقون بعد</div>
+                  <div className="empty-state-text">
+                    {drivers.length === 0 ? 'لا يوجد سائقون بعد' : 'لا توجد نتائج مطابقة للفلتر أو البحث الحالي'}
+                  </div>
+                  {(quickFilter !== 'all' || localSearch) && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ marginTop: 12 }}
+                      onClick={() => {
+                        setQuickFilter('all');
+                        setLocalSearch('');
+                      }}
+                    >
+                      عرض جميع السائقين
+                    </button>
+                  )}
                 </div>
               </td></tr>
             ) : (
               filteredDrivers.map(driver => (
                 <tr 
-                  key={driver.id} 
-                  style={{ cursor: 'pointer', transition: 'background-color 0.2s' }}
+                  key={driver.id}
+                  className="clickable-row"
                   onClick={() => {
                     navigate(`/drivers/${driver.id}`);
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
-                  onMouseLeave={(e) => e.currentTarget.style.backgroundColor = ''}
                 >
                   {/* Driver Photo Cell */}
                   <td onClick={(e) => e.stopPropagation()}>
@@ -617,7 +777,7 @@ export default function DriversPage() {
                           {driver.name?.charAt(0) || 'ك'}
                         </div>
                       )}
-                      <div 
+                      <div
                         style={{
                           position: 'absolute',
                           bottom: 0,
@@ -649,6 +809,66 @@ export default function DriversPage() {
 
                   <td><strong style={{ color: '#1d4ed8', textDecoration: 'underline' }}>{driver.name}</strong></td>
                   <td><span style={{ direction: 'ltr', display: 'inline-block' }}>{driver.phone}</span></td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+                      <span className={`vehicle-badge ${driver.vehicleType === 'car' ? 'is-car' : 'is-bike'}`}>
+                        {driver.vehicleType === 'car' ? 'سيارة' : 'دراجة'}
+                      </span>
+                      {driver.vehicleType === 'car' && (
+                        <label
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            cursor: canUpdate ? 'pointer' : 'default',
+                            fontSize: 11.5,
+                            color: driver.canAcceptBikeOrders ? '#047857' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            userSelect: 'none',
+                          }}
+                          title="السماح لسائق السيارة باستلام طلبات الدراجات أيضاً"
+                        >
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(driver.canAcceptBikeOrders)}
+                            disabled={!canUpdate || togglingBikeDriverId === driver.id}
+                            onClick={() => handleToggleAcceptBikeOrders(driver)}
+                            style={{
+                              width: 38,
+                              height: 22,
+                              borderRadius: 999,
+                              border: 'none',
+                              padding: 2,
+                              backgroundColor: driver.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
+                              position: 'relative',
+                              cursor: canUpdate ? 'pointer' : 'not-allowed',
+                              transition: 'background-color 0.2s ease',
+                              opacity: togglingBikeDriverId === driver.id ? 0.6 : 1,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <span
+                              style={{
+                                display: 'block',
+                                width: 18,
+                                height: 18,
+                                borderRadius: '50%',
+                                backgroundColor: '#ffffff',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                                transform: driver.canAcceptBikeOrders ? 'translateX(-16px)' : 'translateX(0)',
+                                transition: 'transform 0.2s ease',
+                              }}
+                            />
+                          </button>
+                          <span>
+                            طلبات الدراجة:{' '}
+                            <strong>{driver.canAcceptBikeOrders ? 'مفعّل' : 'معطّل'}</strong>
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </td>
                   <td><strong>{formatPrice(driver.walletBalance)}</strong> د.ع</td>
                   <td>
                     <span className={`badge ${driver.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
@@ -680,7 +900,13 @@ export default function DriversPage() {
                             }}
                             onClick={() => {
                               setEditingDriver(driver);
-                              setEditForm({ name: driver.name, phone: driver.phone, password: '' });
+                              setEditForm({
+                                name: driver.name,
+                                phone: driver.phone,
+                                password: '',
+                                vehicleType: driver.vehicleType === 'car' ? 'car' : 'bike',
+                                canAcceptBikeOrders: Boolean(driver.canAcceptBikeOrders),
+                              });
                             }}
                           >
                             <EditIcon size={14} />
@@ -690,7 +916,7 @@ export default function DriversPage() {
                             className={`btn btn-sm ${driver.status === 'active' ? 'btn-warning' : 'btn-success'}`}
                             style={{ borderRadius: 6, padding: '4px 10px', fontSize: 12 }}
                             onClick={() => {
-                              handleToggleStatus(driver.id, driver.status);
+                              handleToggleStatus(driver.id, driver.status, driver.name);
                             }}
                           >
                             {driver.status === 'active' ? 'إيقاف' : 'تفعيل'}
@@ -727,14 +953,18 @@ export default function DriversPage() {
 
       {/* Driver Edit Modal */}
       {editingDriver && (
-        <div style={{
+        <div
+          onClick={() => { if (!submittingEdit) setEditingDriver(null); }}
+          style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(15, 23, 42, 0.65)',
           backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: 16
         }}>
-          <div style={{
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
             backgroundColor: '#ffffff',
             borderRadius: 16,
             width: '100%',
@@ -745,7 +975,7 @@ export default function DriversPage() {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>تعديل بيانات السائق</h3>
-              <button 
+              <button
                 onClick={() => setEditingDriver(null)}
                 style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#64748b' }}
               >×</button>
@@ -753,7 +983,7 @@ export default function DriversPage() {
 
             {/* Driver Avatar with Edit Overlay */}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 20 }}>
-              <div 
+              <div
                 style={{
                   position: 'relative',
                   width: 84,
@@ -767,10 +997,10 @@ export default function DriversPage() {
                 onClick={() => document.getElementById(`modal-photo-input-${editingDriver.id}`)?.click()}
               >
                 {editingDriver.photo ? (
-                  <img 
-                    src={`${BACKEND_BASE_URL}${editingDriver.photo}`} 
-                    alt={editingDriver.name} 
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                  <img
+                    src={`${BACKEND_BASE_URL}${editingDriver.photo}`}
+                    alt={editingDriver.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
                   <div style={{ width: '100%', height: '100%', backgroundColor: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569', fontSize: 28, fontWeight: 'bold' }}>
@@ -787,10 +1017,10 @@ export default function DriversPage() {
                   <span>تغيير</span>
                 </div>
               </div>
-              <input 
-                type="file" 
+              <input
+                type="file"
                 id={`modal-photo-input-${editingDriver.id}`}
-                accept="image/*" 
+                accept="image/*"
                 style={{ display: 'none' }}
                 onChange={(e) => {
                   if (e.target.files && e.target.files[0]) {
@@ -804,8 +1034,8 @@ export default function DriversPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>اسم السائق</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14 }}
@@ -814,8 +1044,8 @@ export default function DriversPage() {
 
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>رقم الهاتف</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14, direction: 'ltr' }}
@@ -823,9 +1053,94 @@ export default function DriversPage() {
               </div>
 
               <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>نوع المركبة</label>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {[
+                    { id: 'bike', label: 'دراجة' },
+                    { id: 'car', label: 'سيارة' },
+                  ].map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() =>
+                        setEditForm({
+                          ...editForm,
+                          vehicleType: v.id,
+                          canAcceptBikeOrders: v.id === 'car' ? editForm.canAcceptBikeOrders : false,
+                        })
+                      }
+                      style={{
+                        flex: 1,
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: editForm.vehicleType === v.id ? '2px solid var(--primary)' : '1px solid #cbd5e1',
+                        backgroundColor: editForm.vehicleType === v.id ? 'rgba(0, 168, 168, 0.08)' : '#f8fafc',
+                        color: editForm.vehicleType === v.id ? 'var(--primary)' : '#334155',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {editForm.vehicleType === 'car' && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>استلام طلبات الدراجة</div>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>السماح لهذا السائق باستلام طلبات الدراجات بالإضافة للسيارات</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editForm.canAcceptBikeOrders}
+                    onClick={() =>
+                      setEditForm({ ...editForm, canAcceptBikeOrders: !editForm.canAcceptBikeOrders })
+                    }
+                    style={{
+                      width: 42,
+                      height: 24,
+                      borderRadius: 999,
+                      border: 'none',
+                      padding: 2,
+                      backgroundColor: editForm.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.2s ease',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'block',
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        backgroundColor: '#ffffff',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                        transform: editForm.canAcceptBikeOrders ? 'translateX(-18px)' : 'translateX(0)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    />
+                  </button>
+                </div>
+              )}
+
+              <div>
                 <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>كلمة المرور الجديدة (اختياري)</label>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
                   value={editForm.password}
                   placeholder="إتركها فارغة إذا لم ترد التغيير"
                   onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
@@ -859,14 +1174,18 @@ export default function DriversPage() {
 
       {/* Driver Delete Modal */}
       {deletingDriver && (
-        <div style={{
+        <div
+          onClick={() => { if (!isDeleting) setDeletingDriver(null); }}
+          style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(15, 23, 42, 0.65)',
           backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: 16
         }}>
-          <div style={{
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
             backgroundColor: '#ffffff',
             borderRadius: 16,
             width: '100%',

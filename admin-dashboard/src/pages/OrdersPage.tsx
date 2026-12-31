@@ -4,6 +4,7 @@ import { ordersAPI, driversAPI, BACKEND_BASE_URL, refreshAdminAccessToken } from
 import { PackageIcon, ClockIcon, CheckCircleIcon, XCircleIcon, TruckIcon, CalendarIcon, StoreIcon } from '../components/common/Icons';
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 
 const statusConfig: Record<string, { label: string; color: string; bg: string }> = {
   searching_driver: { label: 'بحث عن سائق', color: '#b45309', bg: 'rgba(245,158,11,0.1)' },
@@ -23,6 +24,7 @@ const formatIraqDate = (date: string) => date
 export default function OrdersPage() {
   const { searchQuery } = useSearch();
   const { user } = useAuth();
+  const toast = useToast();
   const canUpdate = user?.role === 'admin' || user?.permissions?.orders?.update === true;
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -32,6 +34,7 @@ export default function OrdersPage() {
   const [assignBusy, setAssignBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [vehicleFilter, setVehicleFilter] = useState<'all' | 'bike' | 'car'>('all');
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [pageDates, setPageDates] = useState<string[]>([]);
@@ -147,6 +150,19 @@ export default function OrdersPage() {
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (selectedOrder && !assignBusy) setSelectedOrder(null);
+        if (transferOrder && !transferBusy) setTransferOrder(null);
+        if (viewDriver) setViewDriver(null);
+        if (viewOrder) setViewOrder(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder, assignBusy, transferOrder, transferBusy, viewDriver, viewOrder]);
+
   const handleAssign = async (orderId: string, driverId: string) => {
     if (assignBusy) return;
     const driver = drivers.find((candidate) => candidate.id === driverId);
@@ -158,9 +174,10 @@ export default function OrdersPage() {
     try {
       await ordersAPI.manuallyAssign(orderId, driverId);
       setSelectedOrder(null);
+      toast.success(`تم تعيين السائق ${driver?.name || ''} بنجاح`);
       await loadData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل التعيين');
+      toast.error(err.response?.data?.message || 'فشل التعيين');
     } finally {
       setAssignBusy(false);
     }
@@ -177,7 +194,7 @@ export default function OrdersPage() {
       );
       setDrivers(data || []);
     } catch (err: any) {
-      alert(err.response?.data?.message || 'تعذر تحميل السائقين');
+      toast.error(err.response?.data?.message || 'تعذر تحميل السائقين');
       setSelectedOrder(null);
     } finally {
       setAssignLoading(false);
@@ -194,7 +211,7 @@ export default function OrdersPage() {
       );
       setTransferDrivers((data || []).filter((driver: any) => driver.id !== order.driverId));
     } catch (err: any) {
-      alert(err.response?.data?.message || 'تعذر تحميل السائقين المتاحين');
+      toast.error(err.response?.data?.message || 'تعذر تحميل السائقين المتاحين');
       setTransferOrder(null);
     } finally {
       setTransferLoading(false);
@@ -209,9 +226,10 @@ export default function OrdersPage() {
     try {
       await ordersAPI.transfer(transferOrder.id, driver.id);
       setTransferOrder(null);
+      toast.success(`تم تحويل الطلب #${number} إلى ${driver.name}`);
       await loadData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل تحويل الطلب');
+      toast.error(err.response?.data?.message || 'فشل تحويل الطلب');
     } finally {
       setTransferBusy(false);
     }
@@ -219,23 +237,28 @@ export default function OrdersPage() {
 
   const handleCancelOrder = async (order: any) => {
     const orderNum = String(order.orderNumber || parseInt(order.id.replace(/-/g, '').slice(0, 8), 16)).slice(0, 6);
-    if (!window.confirm(`هل أنت تأكد من إلغاء هذا الطلب رقم (${orderNum})؟`)) {
+    if (!window.confirm(`هل أنت متأكد من إلغاء الطلب رقم (${orderNum})؟`)) {
       return;
     }
     try {
       await ordersAPI.cancelOrder(order.id);
+      toast.success(`تم إلغاء الطلب #${orderNum}`);
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل إلغاء الطلب');
+      toast.error(err.response?.data?.message || 'فشل إلغاء الطلب');
     }
   };
 
-  const filtered = orders;
+  const filtered = vehicleFilter === 'all'
+    ? orders
+    : orders.filter((o) => ((o.vehicleType || 'bike') === 'car' ? 'car' : 'bike') === vehicleFilter);
 
   const stats = {
     total: totalOrders,
     ...orderStats,
   };
+  const completionRate = stats.total > 0 ? Math.round((stats.delivered / stats.total) * 100) : 0;
+  const cancelRate = stats.total > 0 ? Math.round((stats.cancelled / stats.total) * 100) : 0;
 
   return (
     <div>
@@ -245,44 +268,60 @@ export default function OrdersPage() {
       </div>
 
       <div className="stats-grid">
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${filter === 'all' ? 'is-selected' : ''}`}
+          onClick={() => { setFilter('all'); setPage(1); }}
+          title="عرض جميع الطلبات"
+        >
           <div className="stat-icon primary">
             <PackageIcon size={24} />
           </div>
           <div className="stat-info">
             <h3>{stats.total}</h3>
             <p>إجمالي الطلبات</p>
-            <span className="stat-percentage">جميع الطلبات المكتملة والنشطة</span>
+            <span className="stat-percentage">اليوم المحدد: {dayTotal} طلب</span>
           </div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${filter === 'searching_driver' ? 'is-selected' : ''}`}
+          onClick={() => { setFilter(filter === 'searching_driver' ? 'all' : 'searching_driver'); setPage(1); }}
+          title="تصفية الطلبات التي تبحث عن سائق"
+        >
           <div className="stat-icon warning">
             <ClockIcon size={24} />
           </div>
           <div className="stat-info">
             <h3>{stats.active}</h3>
             <p>طلبات نشطة</p>
-            <span className="stat-percentage">+5% زيادة هذا الأسبوع</span>
+            <span className="stat-percentage">قيد البحث أو التوصيل حالياً</span>
           </div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${filter === 'delivered' ? 'is-selected' : ''}`}
+          onClick={() => { setFilter(filter === 'delivered' ? 'all' : 'delivered'); setPage(1); }}
+          title="تصفية الطلبات المكتملة"
+        >
           <div className="stat-icon success">
             <CheckCircleIcon size={24} />
           </div>
           <div className="stat-info">
             <h3>{stats.delivered}</h3>
             <p>تم التوصيل</p>
-            <span className="stat-percentage">معدل إكمال 98% هذا الشهر</span>
+            <span className="stat-percentage">معدل الإكمال: {completionRate}%</span>
           </div>
         </div>
-        <div className="stat-card">
+        <div
+          className={`stat-card stat-card-clickable ${filter === 'cancelled' ? 'is-selected' : ''}`}
+          onClick={() => { setFilter(filter === 'cancelled' ? 'all' : 'cancelled'); setPage(1); }}
+          title="تصفية الطلبات الملغية"
+        >
           <div className="stat-icon danger">
             <XCircleIcon size={24} />
           </div>
           <div className="stat-info">
             <h3>{stats.cancelled}</h3>
             <p>ملغية</p>
-            <span className="stat-percentage">-2% انخفاض عن الشهر الماضي</span>
+            <span className="stat-percentage">نسبة الإلغاء: {cancelRate}%</span>
           </div>
         </div>
       </div>
@@ -307,7 +346,7 @@ export default function OrdersPage() {
               </label>
             </div>
           </div>
-          <div className="orders-filter-bar">
+          <div className="orders-filter-bar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             {['all', 'searching_driver', 'delivered', 'cancelled'].map(f => (
               <button
                 key={f}
@@ -315,6 +354,22 @@ export default function OrdersPage() {
                 onClick={() => { setFilter(f); setPage(1); }}
               >
                 {f === 'all' ? 'الكل' : statusConfig[f]?.label || f}
+              </button>
+            ))}
+            <span style={{ width: 1, height: 20, background: 'var(--border)', margin: '0 2px' }} />
+            {[
+              { id: 'all' as const, label: 'كل المركبات' },
+              { id: 'bike' as const, label: 'دراجة' },
+              { id: 'car' as const, label: 'سيارة' },
+            ].map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className={`ux-pill ${vehicleFilter === v.id ? 'active' : ''}`}
+                style={{ padding: '5px 11px', fontSize: 12 }}
+                onClick={() => setVehicleFilter(v.id)}
+              >
+                {v.label}
               </button>
             ))}
           </div>
@@ -325,6 +380,7 @@ export default function OrdersPage() {
             <tr>
               <th>رقم الطلب</th>
               <th>المطعم</th>
+              <th>المركبة</th>
               <th>الملاحظات</th>
               <th>الحالة</th>
               <th>إجراءات</th>
@@ -332,14 +388,24 @@ export default function OrdersPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={5} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
+              <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>جاري التحميل...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={5}>
+              <tr><td colSpan={6}>
                 <div className="empty-state">
                   <div className="empty-state-icon">
                     <PackageIcon size={48} />
                   </div>
-                  <div className="empty-state-text">لا توجد طلبات</div>
+                  <div className="empty-state-text">لا توجد طلبات مطابقة</div>
+                  {vehicleFilter !== 'all' && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ marginTop: 10 }}
+                      onClick={() => setVehicleFilter('all')}
+                    >
+                      عرض كل المركبات
+                    </button>
+                  )}
                 </div>
               </td></tr>
             ) : (
@@ -348,19 +414,24 @@ export default function OrdersPage() {
                 const notes = order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد'
                   ? order.nearestLandmark.trim()
                   : '-';
+                const isCar = order.vehicleType === 'car';
                 return (
-                  <tr key={order.id}>
+                  <tr key={order.id} className="clickable-row" onClick={() => setViewOrder(order)}>
                     <td>
                       <span 
                         style={{ fontFamily: 'monospace', fontSize: 13, color: '#1d4ed8', cursor: 'pointer', textDecoration: 'underline', fontWeight: 'bold' }}
-                        onClick={() => setViewOrder(order)}
                       >
-                        {String(order.orderNumber || parseInt(order.id.replace(/-/g, '').slice(0, 8), 16)).slice(0, 6)}
+                        #{String(order.orderNumber || parseInt(order.id.replace(/-/g, '').slice(0, 8), 16)).slice(0, 6)}
                       </span>
                     </td>
                     <td><strong>{order.restaurant?.name || '-'}</strong></td>
-                    <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>{notes}</td>
                     <td>
+                      <span className={`vehicle-badge ${isCar ? 'is-car' : 'is-bike'}`}>
+                        {isCar ? 'سيارة' : 'دراجة'}
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={notes}>{notes}</td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div>
                         <span className="badge" style={{ color: st.color, background: st.bg }}>{st.label}</span>
                         {order.driver && (
@@ -376,7 +447,7 @@ export default function OrdersPage() {
                         )}
                       </div>
                     </td>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         {['searching_driver', 'no_drivers_available'].includes(order.status) && canUpdate && (
                           <button className="btn btn-primary btn-sm" onClick={() => openManualAssign(order)}>
@@ -433,13 +504,18 @@ export default function OrdersPage() {
             return (
               <div key={`m-${order.id}`} className="mobile-order-card">
                 <div className="mobile-order-card-header">
-                  <span
-                    className="mobile-order-card-num"
-                    onClick={() => setViewOrder(order)}
-                    style={{ cursor: 'pointer', textDecoration: 'underline' }}
-                  >
-                    #{orderNum}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span
+                      className="mobile-order-card-num"
+                      onClick={() => setViewOrder(order)}
+                      style={{ cursor: 'pointer', textDecoration: 'underline' }}
+                    >
+                      #{orderNum}
+                    </span>
+                    <span className={`vehicle-badge ${order.vehicleType === 'car' ? 'is-car' : 'is-bike'}`}>
+                      {order.vehicleType === 'car' ? 'سيارة' : 'دراجة'}
+                    </span>
+                  </div>
                   <span className="badge" style={{ color: st.color, background: st.bg, fontSize: 11 }}>{st.label}</span>
                 </div>
                 <div className="mobile-order-card-body">
@@ -557,7 +633,12 @@ export default function OrdersPage() {
                   return (
                   <div key={driver.id} className="driver-card">
                     <div className="driver-info">
-                      <h4>{driver.name}</h4>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <h4 style={{ margin: 0 }}>{driver.name}</h4>
+                        <span className={`vehicle-badge ${driver.vehicleType === 'car' ? 'is-car' : 'is-bike'}`}>
+                          {driver.vehicleType === 'car' ? 'سيارة' : 'دراجة'}
+                        </span>
+                      </div>
                       <p>{driver.phone} — الرصيد: {driver.walletBalance} د.ع — طلبات نشطة: {driver.activeOrdersCount || 0} من 3</p>
                       {Number(driver.activeOrdersCount || 0) >= 2 && <p style={{ color: '#b45309' }}>تعيين استثنائي: سيكون هذا الطلب الثالث</p>}
                       {insufficientBalance && <p style={{ color: '#dc2626' }}>الرصيد لا يكفي للطلبات النشطة وهذا الطلب</p>}
@@ -668,6 +749,12 @@ export default function OrdersPage() {
                 <strong>{viewOrder.restaurant?.name || '-'}</strong>
               </div>
               <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
+                <div style={{ color: '#9ca3af', fontSize: 12 }}>نوع المركبة</div>
+                <span className={`vehicle-badge ${viewOrder.vehicleType === 'car' ? 'is-car' : 'is-bike'}`} style={{ marginTop: 4 }}>
+                  {viewOrder.vehicleType === 'car' ? 'سيارة' : 'دراجة'}
+                </span>
+              </div>
+              <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6 }}>
                 <div style={{ color: '#9ca3af', fontSize: 12 }}>خصم السائق</div>
                 <strong>{viewOrder.driverDeduction} د.ع</strong>
               </div>
@@ -696,7 +783,7 @@ export default function OrdersPage() {
               
               <div style={{ gridColumn: 'span 2', marginTop: 8 }}>
                 <h4 style={{ margin: '0 0 8px 0', fontSize: 13, color: '#374151' }}>المخطط الزمني للطلب</h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, paddingLeft: 8, borderLeft: '2px solid #e5e7eb' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, paddingRight: 10, borderRight: '2px solid #e5e7eb' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     <CalendarIcon size={12} />
                     <span>تاريخ الإنشاء: {new Date(viewOrder.createdAt).toLocaleString('ar-IQ')}</span>

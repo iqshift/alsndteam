@@ -124,7 +124,14 @@ export class DriversController {
   @Permissions({ resource: 'drivers', action: 'update' })
   updateDriverByAdmin(
     @UuidParam('id') id: string,
-    @Body() body: { name?: string; phone?: string; password?: string; photo?: string },
+    @Body() body: {
+      name?: string;
+      phone?: string;
+      password?: string;
+      photo?: string;
+      vehicleType?: string;
+      canAcceptBikeOrders?: boolean;
+    },
   ) {
     return this.driversService.updateDriverByAdmin(id, body);
   }

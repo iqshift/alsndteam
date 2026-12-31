@@ -107,7 +107,8 @@ class _SlideToConfirmButtonState extends State<SlideToConfirmButton>
   Widget build(BuildContext context) {
     final thumbSize = widget.height - (_padding * 2);
 
-    return LayoutBuilder(
+    return RepaintBoundary(
+      child: LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
         final maxDrag = (maxWidth - thumbSize - (_padding * 2)).clamp(1.0, double.infinity);
@@ -201,6 +202,7 @@ class _SlideToConfirmButtonState extends State<SlideToConfirmButton>
           ),
         );
       },
+    ),
     );
   }
 }

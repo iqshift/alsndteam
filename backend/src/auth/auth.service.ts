@@ -134,6 +134,7 @@ export class AuthService {
     phone: string;
     password: string;
     governorateId?: string;
+    vehicleType?: string;
   }) {
     const existing = await this.prisma.driver.findUnique({
       where: { phone: data.phone },
@@ -165,6 +166,7 @@ export class AuthService {
         name: data.name,
         phone: data.phone,
         passwordHash,
+        vehicleType: data.vehicleType === 'car' ? 'car' : 'bike',
         governorateId: selectedGovId ?? null,
       },
     });

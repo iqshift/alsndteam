@@ -1,6 +1,11 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:restaurant_app/core/utils/price_formatter.dart';
+import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 
 class DeliveryPricesScreen extends StatefulWidget {
@@ -11,24 +16,122 @@ class DeliveryPricesScreen extends StatefulWidget {
 }
 
 class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
-  String _selectedCategoryId = 'all';
+  static const _galleryChannel =
+      MethodChannel('com.teamsanad.restaurant/gallery');
+
+  final _posterKey = GlobalKey();
+  final _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _showSearch = false;
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _savePosterAsImage() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary = _posterKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) {
+        throw Exception('تعذر تجهيز الصورة');
+      }
+
+      final image = await boundary.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) {
+        throw Exception('تعذر تحويل الصورة');
+      }
+
+      final bytes = byteData.buffer.asUint8List();
+      final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+      final fileName = 'zone_delivery_prices_$stamp.png';
+
+      await _galleryChannel.invokeMethod('saveImage', {
+        'bytes': bytes,
+        'fileName': fileName,
+      });
+
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+              SizedBox(width: 8),
+              Text(
+                'تم حفظ صورة الأسعار في معرض الصور بنجاح',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF16A34A),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'فشل حفظ الصورة: ${e.toString()}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+          backgroundColor: const Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+    final authState = context.watch<AuthBloc>().state;
+    final restaurantName = authState is AuthAuthenticated
+        ? (authState.user['name']?.toString() ?? '')
+        : '';
+    final todayFormatted = DateFormat('yyyy/MM/dd').format(DateTime.now());
+
     return BlocBuilder<OrderBloc, OrderState>(
       builder: (context, state) {
         if (state is OrderLoading) {
           return Center(
             child: CircularProgressIndicator(
-              valueColor:
-                  AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
+              valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
             ),
           );
         }
 
         final zones = state is OrderReady ? state.zones : [];
-        if (zones.isEmpty) {
+        final parentGroups = zones.where((z) => z['isGroup'] == true).toList();
+        final neighborhoods = zones.where((z) => z['isGroup'] != true).toList();
+
+        if (neighborhoods.isEmpty) {
           return RefreshIndicator(
             onRefresh: () async {
               context.read<OrderBloc>().add(OrderLoadZones());
@@ -40,17 +143,17 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
                 SizedBox(height: MediaQuery.of(context).size.height * 0.3),
                 Center(
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.location_off_rounded,
-                          size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
+                          size: 56, color: Colors.grey[400]),
+                      const SizedBox(height: 12),
                       Text(
-                        'لا توجد مناطق توصيل مضافة حالياً',
+                        'لا توجد أسعار توصيل مضافة حالياً',
                         style: TextStyle(
-                            fontFamily: 'Cairo',
-                            color: Colors.grey[600],
-                            fontSize: 15),
+                          fontFamily: 'Cairo',
+                          color: Colors.grey[600],
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
@@ -60,45 +163,35 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
           );
         }
 
-        // تصفية الأقسام الرئيسية والأحياء
-        final parentGroups = zones.where((z) => z['isGroup'] == true).toList();
-        final neighborhoods = zones.where((z) => z['isGroup'] != true).toList();
+        final parentNameById = <String, String>{
+          for (final g in parentGroups)
+            g['id'].toString(): g['name'].toString(),
+        };
 
-        // تصفية المجموعات لتقتصر فقط على التي تحتوي أحياء مضافة ومسعرة لهذا المطعم
-        final activeParentGroups = parentGroups.where((g) {
-          return neighborhoods.any((n) => n['parentId'] == g['id']);
+        final query = _searchQuery.trim().toLowerCase();
+        final filtered = neighborhoods.where((n) {
+          if (query.isEmpty) return true;
+          final name = n['name'].toString().toLowerCase();
+          final pName =
+              (parentNameById[n['parentId']?.toString()] ?? '').toLowerCase();
+          return name.contains(query) || pName.contains(query);
         }).toList();
 
-        // فرز المجموعات حسب الأكبر عدداً من الأحياء
-        activeParentGroups.sort((a, b) {
-          final countA =
-              neighborhoods.where((n) => n['parentId'] == a['id']).length;
-          final countB =
-              neighborhoods.where((n) => n['parentId'] == b['id']).length;
-          return countB.compareTo(countA);
-        });
+        final Map<String, List<dynamic>> grouped = {};
+        for (final n in filtered) {
+          final pId = n['parentId']?.toString();
+          final groupTitle = (pId != null && parentNameById[pId] != null)
+              ? parentNameById[pId]!
+              : 'مناطق أخرى';
+          grouped.putIfAbsent(groupTitle, () => []).add(n);
+        }
 
-        final categories = [
-          {'id': 'all', 'name': 'الكل (${neighborhoods.length})'},
-          ...activeParentGroups.map((g) {
-            final count =
-                neighborhoods.where((n) => n['parentId'] == g['id']).length;
-            return {
-              'id': g['id'],
-              'name': '${g['name']} ($count)',
-            };
-          }),
-        ];
-
-        final filteredNeighborhoods = neighborhoods.where((n) {
-          final matchesCategory = _selectedCategoryId == 'all' ||
-              n['parentId'] == _selectedCategoryId;
-          final matchesSearch = n['name']
-              .toString()
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase());
-          return matchesCategory && matchesSearch;
-        }).toList();
+        final sortedEntries = grouped.entries.toList()
+          ..sort((a, b) => b.value.length.compareTo(a.value.length));
+        for (final entry in sortedEntries) {
+          entry.value.sort(
+              (a, b) => a['name'].toString().compareTo(b['name'].toString()));
+        }
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -107,248 +200,446 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
           },
           child: Column(
             children: [
-              // حقل البحث ورأس النتيجة
+              // Compact Action Bar (Save Image + Search Toggle) - outside screenshot
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: TextFormField(
-                  onChanged: (val) {
-                    setState(() {
-                      _searchQuery = val;
-                    });
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'البحث عن حي أو منطقة...',
-                    hintText: 'اكتب اسم المنطقة للبحث الفوري...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      margin: const EdgeInsets.only(left: 8),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text(
-                          '${filteredNeighborhoods.length} منطقة',
-                          style: TextStyle(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: (_isSaving || filtered.isEmpty)
+                            ? null
+                            : _savePosterAsImage,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 18),
+                        label: Text(
+                          _isSaving ? 'جاري حفظ الصورة...' : 'حفظ كصورة',
+                          style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).primaryColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                  ),
-                ),
-              ),
-
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: categories.map((cat) {
-                    final isSelected =
-                        _selectedCategoryId == cat['id'].toString();
-                    return ChoiceChip(
-                      label: Text(
-                        cat['name'].toString(),
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11,
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected
-                              ? Colors.white
-                              : const Color(0xFF334155),
-                        ),
-                      ),
-                      selected: isSelected,
-                      selectedColor: Theme.of(context).primaryColor,
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      onSelected: (selected) {
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () {
                         setState(() {
-                          _selectedCategoryId = cat['id'].toString();
+                          _showSearch = !_showSearch;
+                          if (!_showSearch) {
+                            _searchController.clear();
+                            _searchQuery = '';
+                          }
                         });
                       },
-                    );
-                  }).toList(),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        height: 40,
+                        width: 44,
+                        decoration: BoxDecoration(
+                          color: _showSearch
+                              ? primaryColor.withValues(alpha: 0.12)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _showSearch
+                                ? primaryColor
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Icon(
+                          _showSearch
+                              ? Icons.close_rounded
+                              : Icons.search_rounded,
+                          color: _showSearch
+                              ? primaryColor
+                              : const Color(0xFF475569),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
-              const SizedBox(height: 6),
+              if (_showSearch)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+                  child: SizedBox(
+                    height: 38,
+                    child: TextField(
+                      controller: _searchController,
+                      autofocus: true,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12.5,
+                        color: Color(0xFF1E293B),
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث عن منطقة أو حي...',
+                        hintStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 0),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
 
-              // قائمة عرض الأسعار العصرية المكثفة
+              // Poster Area (Captured as Image)
               Expanded(
-                child: filteredNeighborhoods.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          SizedBox(
-                              height: MediaQuery.of(context).size.height * 0.2),
-                          Center(
-                            child: Text(
-                              'لا توجد مناطق تطابق خيارات البحث',
-                              style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  color: Colors.grey[500],
-                                  fontSize: 13),
-                            ),
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                  child: RepaintBoundary(
+                    key: _posterKey,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: primaryColor.withValues(alpha: 0.28),
+                            width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.05),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
                         ],
-                      )
-                    : ListView.builder(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        itemCount: filteredNeighborhoods.length,
-                        itemBuilder: (context, index) {
-                          final n = filteredNeighborhoods[index];
-                          final deliveryPrice = double.tryParse(
-                                  (n['deliveryPrice'] ?? 0).toString()) ??
-                              0;
-                          final isFreeDelivery = n['isFreeDelivery'] == true;
-                          final parentId = n['parentId'];
-                          final parentName = parentGroups.firstWhere(
-                                (p) => p['id'] == parentId,
-                                orElse: () => null,
-                              )?['name'] ??
-                              'حي مستقل';
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: const BorderSide(
-                                  color: Color(0xFFE2E8F0), width: 1.2),
-                            ),
-                            child: Padding(
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14.5),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Poster Header with Logo + Title + Date
+                            Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    primaryColor,
+                                    primaryColor.withValues(alpha: 0.85),
+                                  ],
+                                  begin: Alignment.centerRight,
+                                  end: Alignment.centerLeft,
+                                ),
+                              ),
                               child: Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.all(8),
+                                    width: 38,
+                                    height: 38,
+                                    padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
-                                      color: isFreeDelivery
-                                          ? const Color(0xFF8B5CF6)
-                                              .withValues(alpha: 0.12)
-                                          : Theme.of(context)
-                                              .primaryColor
-                                              .withValues(alpha: 0.08),
+                                      color: Colors.white,
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: Icon(
-                                      isFreeDelivery
-                                          ? Icons.card_giftcard
-                                          : Icons.location_on_rounded,
-                                      size: 20,
-                                      color: isFreeDelivery
-                                          ? const Color(0xFF8B5CF6)
-                                          : Theme.of(context).primaryColor,
+                                    child: Image.asset(
+                                      'assets/images/logo.png',
+                                      fit: BoxFit.contain,
+                                      cacheWidth: 160,
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Wrap(
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              n['name'].toString(),
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 14,
-                                                color: Color(0xFF0F172A),
-                                              ),
-                                            ),
-                                            if (isFreeDelivery) ...[
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 1),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFF8B5CF6)
-                                                      .withValues(alpha: 0.15),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: const Text(
-                                                  'توصيل مجاني',
-                                                  style: TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Color(0xFF8B5CF6),
-                                                    fontFamily: 'Cairo',
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          parentId != null
-                                              ? 'منطقة: $parentName'
-                                              : 'حي مستقل',
-                                          style: const TextStyle(
+                                        const Text(
+                                          'دليل أسعار التوصيل',
+                                          style: TextStyle(
                                             fontFamily: 'Cairo',
-                                            fontSize: 11,
-                                            color: Color(0xFF64748B),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            height: 1.2,
                                           ),
                                         ),
+                                        if (restaurantName.isNotEmpty)
+                                          Text(
+                                            restaurantName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white70,
+                                              height: 1.2,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: isFreeDelivery
-                                          ? const Color(0xFF8B5CF6)
-                                              .withValues(alpha: 0.12)
-                                          : Theme.of(context)
-                                              .primaryColor
-                                              .withValues(alpha: 0.06),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      isFreeDelivery
-                                          ? '${PriceFormatter.formatWithCurrency(deliveryPrice)} (مجاني)'
-                                          : PriceFormatter.formatWithCurrency(
-                                              deliveryPrice),
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontWeight: FontWeight.w900,
-                                        color: isFreeDelivery
-                                            ? const Color(0xFF8B5CF6)
-                                            : Theme.of(context).primaryColor,
-                                        fontSize: 12,
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.2),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          todayFormatted,
+                                          textDirection: ui.TextDirection.ltr,
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
                                       ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${filtered.length} منطقة',
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 10,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            if (sortedEntries.isEmpty)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 40),
+                                child: Center(
+                                  child: Text(
+                                    'لا توجد مناطق مطابقة للبحث',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      color: Colors.grey[500],
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              ...sortedEntries.map((entry) {
+                                final groupName = entry.key;
+                                final items = entry.value;
+                                final rowCount = (items.length / 2).ceil();
+
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      color:
+                                          primaryColor.withValues(alpha: 0.1),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 3.5,
+                                            height: 13,
+                                            decoration: BoxDecoration(
+                                              color: primaryColor,
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            groupName,
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w900,
+                                              color: primaryColor,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            '${items.length}',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: primaryColor.withValues(
+                                                  alpha: 0.75),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    ...List.generate(rowCount, (r) {
+                                      final first = items[r * 2];
+                                      final second = (r * 2 + 1 < items.length)
+                                          ? items[r * 2 + 1]
+                                          : null;
+                                      final isEven = r % 2 == 0;
+
+                                      return Container(
+                                        decoration: BoxDecoration(
+                                          color: isEven
+                                              ? Colors.white
+                                              : const Color(0xFFF8FAFC),
+                                          border: const Border(
+                                            bottom: BorderSide(
+                                                color: Color(0xFFE2E8F0),
+                                                width: 0.5),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Container(
+                                                decoration: const BoxDecoration(
+                                                  border: Border(
+                                                    left: BorderSide(
+                                                      color: Color(0xFFE2E8F0),
+                                                      width: 0.7,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: _buildPosterCell(
+                                                    first, primaryColor),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: second != null
+                                                  ? _buildPosterCell(
+                                                      second, primaryColor)
+                                                  : const SizedBox.shrink(),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                );
+                              }),
+
+                            // Poster Footer
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 7),
+                              color: const Color(0xFFF8FAFC),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'زون دليفري • ركز على شغلك وخلي التوصيل علينا',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                  Text(
+                                    todayFormatted,
+                                    textDirection: ui.TextDirection.ltr,
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 10,
+                                      color: Color(0xFF94A3B8),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildPosterCell(dynamic n, Color primaryColor) {
+    final price = double.tryParse((n['deliveryPrice'] ?? 0).toString()) ?? 0;
+    final isFree = n['isFreeDelivery'] == true;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              n['name'].toString(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+                height: 1.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isFree ? 'مجاني' : PriceFormatter.format(price),
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
+              color: isFree ? const Color(0xFF8B5CF6) : primaryColor,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

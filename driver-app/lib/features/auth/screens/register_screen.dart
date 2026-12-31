@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:driver_app/core/services/api_service.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/auth/screens/upload_photo_screen.dart';
@@ -15,6 +16,7 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -22,6 +24,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _agreeToTerms = false;
+  String _selectedVehicle = 'bike'; // 'bike' | 'car'
 
   List<dynamic> _governorates = [];
   String? _selectedGovernorateId;
@@ -47,15 +50,96 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() {
-          _isLoadingGovernorates = false;
-        });
+        setState(() => _isLoadingGovernorates = false);
       }
     }
   }
 
   void _openPolicyModal(bool isTerms) {
     DriverPolicyBottomSheet.show(context, isTerms: isTerms);
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          msg,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 13),
+        ),
+        backgroundColor: Theme.of(context).colorScheme.error,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(bottom: 24, left: 16, right: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  void _submitRegister() {
+    if (!_formKey.currentState!.validate()) return;
+    if (!_agreeToTerms) {
+      _showError('يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية');
+      return;
+    }
+    if (_selectedGovernorateId == null || _selectedGovernorateId!.isEmpty) {
+      _showError('يرجى اختيار المحافظة للاستمرار');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setString('driver_vehicle_type', _selectedVehicle));
+
+    context.read<AuthBloc>().add(
+          AuthRegisterRequested(
+            name: _nameController.text.trim(),
+            phone: _phoneController.text.trim(),
+            password: _passwordController.text,
+            governorateId: _selectedGovernorateId,
+            vehicleType: _selectedVehicle,
+          ),
+        );
+  }
+
+  InputDecoration _restaurantStyleInput({
+    required String label,
+    required IconData icon,
+    required Color primaryColor,
+    required bool isDark,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      counterText: '',
+      labelText: label,
+      labelStyle: TextStyle(
+        fontFamily: 'Cairo',
+        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+      ),
+      prefixIcon: Icon(icon,
+          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(
+          color: isDark
+              ? const Color(0xFF334155)
+              : Colors.grey.withValues(alpha: 0.18),
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: primaryColor, width: 2),
+      ),
+    );
   }
 
   @override
@@ -70,9 +154,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF4F7FE),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: isDark ? Colors.white : const Color(0xFF1E293B),
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
       body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthAuthenticated) {
@@ -82,814 +180,495 @@ class _RegisterScreenState extends State<RegisterScreen> {
               (route) => false,
             );
           } else if (state is AuthError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  state.message,
-                  style: const TextStyle(
-                      fontFamily: 'Cairo', fontWeight: FontWeight.bold),
-                ),
-                backgroundColor: const Color(0xFFEF4444),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
-                margin: const EdgeInsets.all(16),
-              ),
-            );
+            _showError(state.message);
           }
         },
         child: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
           child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              children: [
-                // 1. المساحة العلوية بلون الشعار الرئيسي مع الانحناء الأنيق
-                Stack(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.only(
-                        top: MediaQuery.of(context).padding.top + 28,
-                        bottom: 28,
-                      ),
-                      decoration: BoxDecoration(
-                        color: primaryColor,
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.elliptical(300, 48),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: primaryColor.withValues(alpha: 0.25),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          height: 155,
-                          width: 240,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'إنشاء حساب شريك توصيل',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: isDark ? Colors.white : const Color(0xFF1E293B),
+                      fontFamily: 'Cairo',
                     ),
-                    Positioned(
-                      top: MediaQuery.of(context).padding.top + 12,
-                      right: 16,
-                      child: IconButton(
-                        icon: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            shape: BoxShape.circle,
+                  ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'اختر مركبتك وأدخل بياناتك للبدء مباشرة',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                            fontFamily: 'Cairo',
                           ),
-                          child: const Icon(Icons.arrow_forward_rounded,
-                              color: Colors.white, size: 20),
                         ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ),
-                  ],
-                ),
+                        const SizedBox(height: 20),
 
-                // 2. محتوى واجهة إنشاء الحساب
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'الانضمام كشريك توصيل',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.5,
-                          fontFamily: 'Cairo',
+                        // Vehicle Type (Bike top / Car bottom)
+                        _buildVehicleOption(
+                          id: 'bike',
+                          title: 'دراجة',
+                          subtitle: 'توصيل سريع للطلبات اليومية',
+                          imagePath: 'assets/images/vehicle_bike.webp',
+                          primaryColor: primaryColor,
+                          isDark: isDark,
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'أنشئ حسابك كشريك توصيل وابدأ بكسب الأرباح مباشرة',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: Color(0xFF64748B),
-                          fontFamily: 'Cairo',
+                        const SizedBox(height: 10),
+                        _buildVehicleOption(
+                          id: 'car',
+                          title: 'سيارة',
+                          subtitle: 'للطلبات الكبيرة والخاصة',
+                          imagePath: 'assets/images/vehicle_car.webp',
+                          primaryColor: primaryColor,
+                          isDark: isDark,
                         ),
-                      ),
+                        const SizedBox(height: 16),
 
-                      const SizedBox(height: 28),
+                        // Governorate
+                        _isLoadingGovernorates
+                            ? Container(
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                      color:
+                                          Colors.grey.withValues(alpha: 0.18)),
+                                ),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  ),
+                                ),
+                              )
+                            : DropdownButtonFormField<String>(
+                                initialValue: _selectedGovernorateId,
+                                isExpanded: true,
+                                dropdownColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF1E293B),
+                                ),
+                                decoration: _restaurantStyleInput(
+                                  label: 'المحافظة',
+                                  icon: Icons.location_city_rounded,
+                                  primaryColor: primaryColor,
+                                  isDark: isDark,
+                                ),
+                                items: _governorates
+                                    .map((gov) => DropdownMenuItem<String>(
+                                          value: gov['id']?.toString(),
+                                          child: Text(
+                                            gov['name']?.toString() ?? '',
+                                            style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontWeight: FontWeight.w600),
+                                          ),
+                                        ))
+                                    .toList(),
+                                onChanged: (val) => setState(
+                                    () => _selectedGovernorateId = val),
+                              ),
+                        const SizedBox(height: 14),
 
-                      // Form Container
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                              color: Colors.grey.withValues(alpha: 0.12)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF0F172A)
-                                  .withValues(alpha: 0.04),
-                              blurRadius: 24,
-                              spreadRadius: 0,
-                              offset: const Offset(0, 12),
-                            ),
+                        // Full Name
+                        TextFormField(
+                          controller: _nameController,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          decoration: _restaurantStyleInput(
+                            label: 'الاسم الكامل',
+                            icon: Icons.person_outline_rounded,
+                            primaryColor: primaryColor,
+                            isDark: isDark,
+                          ),
+                          validator: (v) => (v == null || v.trim().length < 2)
+                              ? 'يرجى إدخال الاسم الكامل'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Phone
+                        TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.right,
+                          maxLength: 11,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(11),
                           ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Governorate Selection Field
-                            const Text(
-                              'المحافظة',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF334155),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            _isLoadingGovernorates
-                                ? Container(
-                                    height: 56,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF8FAFC),
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(
-                                          color: const Color(0xFFE2E8F0)),
-                                    ),
-                                    child: const Center(
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2.5),
-                                      ),
-                                    ),
-                                  )
-                                : DropdownButtonFormField<String>(
-                                    initialValue: _selectedGovernorateId,
-                                    isExpanded: true,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                    decoration: InputDecoration(
-                                      hintText: 'اختر المحافظة',
-                                      hintStyle: const TextStyle(
-                                        color: Color(0xFF94A3B8),
-                                        fontSize: 13,
-                                        fontFamily: 'Cairo',
-                                      ),
-                                      prefixIcon: Padding(
-                                        padding: const EdgeInsets.all(10),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: primaryColor.withValues(
-                                                alpha: 0.08),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(
-                                              Icons.location_city_rounded,
-                                              color: primaryColor,
-                                              size: 20),
-                                        ),
-                                      ),
-                                      filled: true,
-                                      fillColor: const Color(0xFFF8FAFC),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 16, vertical: 14),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(18),
-                                        borderSide: const BorderSide(
-                                            color: Color(0xFFE2E8F0)),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(18),
-                                        borderSide: BorderSide(
-                                            color: primaryColor, width: 2),
-                                      ),
-                                    ),
-                                    items: _governorates.map((gov) {
-                                      return DropdownMenuItem<String>(
-                                        value: gov['id']?.toString(),
-                                        child: Text(
-                                          gov['name']?.toString() ?? '',
-                                          style: const TextStyle(
-                                              fontFamily: 'Cairo',
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _selectedGovernorateId = val;
-                                      });
-                                    },
-                                  ),
-
-                            const SizedBox(height: 16),
-
-                            // Full Name Field
-                            const Text(
-                              'الاسم الكامل',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF334155),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _nameController,
-                              style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w600),
-                              decoration: InputDecoration(
-                                hintText: 'مثل: أحمد علي',
-                                hintStyle: const TextStyle(
-                                    color: Color(0xFF94A3B8), fontSize: 13),
-                                prefixIcon: Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          primaryColor.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(Icons.person_outline_rounded,
-                                        color: primaryColor, size: 20),
-                                  ),
-                                ),
-                                filled: true,
-                                fillColor: const Color(0xFFF8FAFC),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 16),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0)),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide:
-                                      BorderSide(color: primaryColor, width: 2),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // Phone Number Field
-                            const Text(
-                              'رقم الهاتف',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF334155),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.right,
-                              maxLength: 11,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(11),
-                              ],
-                              style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w600),
-                              decoration: InputDecoration(
-                                counterText: '',
-                                hintText: '0770XXXXXXX',
-                                hintStyle: const TextStyle(
-                                    color: Color(0xFF94A3B8), fontSize: 13),
-                                prefixIcon: Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          primaryColor.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(Icons.phone_iphone_rounded,
-                                        color: primaryColor, size: 20),
-                                  ),
-                                ),
-                                filled: true,
-                                fillColor: const Color(0xFFF8FAFC),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 16),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0)),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide:
-                                      BorderSide(color: primaryColor, width: 2),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // Password Field
-                            const Text(
-                              'كلمة المرور',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF334155),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w600),
-                              decoration: InputDecoration(
-                                hintText: '••••••••',
-                                hintStyle: const TextStyle(
-                                    color: Color(0xFF94A3B8), fontSize: 13),
-                                prefixIcon: Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          primaryColor.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(Icons.lock_outline_rounded,
-                                        color: primaryColor, size: 20),
-                                  ),
-                                ),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    color: const Color(0xFF64748B),
-                                    size: 20,
-                                  ),
-                                  onPressed: () {
-                                    setState(() {
-                                      _obscurePassword = !_obscurePassword;
-                                    });
-                                  },
-                                ),
-                                filled: true,
-                                fillColor: const Color(0xFFF8FAFC),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 16),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0)),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide:
-                                      BorderSide(color: primaryColor, width: 2),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // Confirm Password Field
-                            const Text(
-                              'تأكيد كلمة المرور',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF334155),
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _confirmPasswordController,
-                              obscureText: _obscureConfirmPassword,
-                              style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w600),
-                              decoration: InputDecoration(
-                                hintText: '••••••••',
-                                hintStyle: const TextStyle(
-                                    color: Color(0xFF94A3B8), fontSize: 13),
-                                prefixIcon: Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          primaryColor.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(Icons.lock_reset_rounded,
-                                        color: primaryColor, size: 20),
-                                  ),
-                                ),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscureConfirmPassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    color: const Color(0xFF64748B),
-                                    size: 20,
-                                  ),
-                                  onPressed: () {
-                                    setState(() {
-                                      _obscureConfirmPassword =
-                                          !_obscureConfirmPassword;
-                                    });
-                                  },
-                                ),
-                                filled: true,
-                                fillColor: const Color(0xFFF8FAFC),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 16),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide: const BorderSide(
-                                      color: Color(0xFFE2E8F0)),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  borderSide:
-                                      BorderSide(color: primaryColor, width: 2),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 20),
-
-                            // Terms & Privacy Agreement Checkbox Row
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: Checkbox(
-                                    value: _agreeToTerms,
-                                    activeColor: primaryColor,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(6)),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _agreeToTerms = val ?? false;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'أوافق على ',
-                                        style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 12,
-                                            color: Color(0xFF64748B)),
-                                      ),
-                                      GestureDetector(
-                                        onTap: () => _openPolicyModal(true),
-                                        child: Text(
-                                          'شروط الاستخدام',
-                                          style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: primaryColor,
-                                            decoration:
-                                                TextDecoration.underline,
-                                          ),
-                                        ),
-                                      ),
-                                      const Text(
-                                        ' و ',
-                                        style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 12,
-                                            color: Color(0xFF64748B)),
-                                      ),
-                                      GestureDetector(
-                                        onTap: () => _openPolicyModal(false),
-                                        child: Text(
-                                          'سياسة الخصوصية',
-                                          style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: primaryColor,
-                                            decoration:
-                                                TextDecoration.underline,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 24),
-
-                            // Submit Button
-                            BlocBuilder<AuthBloc, AuthState>(
-                              builder: (context, state) {
-                                final isLoading = state is AuthLoading;
-                                return Container(
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(18),
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        primaryColor,
-                                        Color.alphaBlend(
-                                            Colors.black
-                                                .withValues(alpha: 0.12),
-                                            primaryColor),
-                                      ],
-                                      begin: Alignment.topRight,
-                                      end: Alignment.bottomLeft,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: primaryColor.withValues(
-                                            alpha: 0.35),
-                                        blurRadius: 16,
-                                        spreadRadius: 0,
-                                        offset: const Offset(0, 6),
-                                      ),
-                                    ],
-                                  ),
-                                  child: ElevatedButton(
-                                    onPressed: isLoading
-                                        ? null
-                                        : () {
-                                            if (!_agreeToTerms) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: const Text(
-                                                    'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية للاستمرار',
-                                                    style: TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontWeight:
-                                                            FontWeight.bold),
-                                                  ),
-                                                  backgroundColor:
-                                                      const Color(0xFFEF4444),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              16)),
-                                                  margin:
-                                                      const EdgeInsets.all(16),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            final phone =
-                                                _phoneController.text.trim();
-                                            if (_nameController.text
-                                                    .trim()
-                                                    .isEmpty ||
-                                                phone.isEmpty ||
-                                                _passwordController
-                                                    .text.isEmpty) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: const Text(
-                                                    'يرجى ملء جميع الحقول المطلوبة',
-                                                    style: TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontWeight:
-                                                            FontWeight.bold),
-                                                  ),
-                                                  backgroundColor:
-                                                      const Color(0xFFEF4444),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              16)),
-                                                  margin:
-                                                      const EdgeInsets.all(16),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            if (!phone.startsWith('07') ||
-                                                phone.length != 11) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: const Text(
-                                                    'رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً بالضبط',
-                                                    style: TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontWeight:
-                                                            FontWeight.bold),
-                                                  ),
-                                                  backgroundColor:
-                                                      const Color(0xFFEF4444),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              16)),
-                                                  margin:
-                                                      const EdgeInsets.all(16),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            if (_passwordController.text !=
-                                                _confirmPasswordController
-                                                    .text) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: const Text(
-                                                    'كلمتا المرور غير متطابقتين',
-                                                    style: TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontWeight:
-                                                            FontWeight.bold),
-                                                  ),
-                                                  backgroundColor:
-                                                      const Color(0xFFEF4444),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              16)),
-                                                  margin:
-                                                      const EdgeInsets.all(16),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            if (_selectedGovernorateId ==
-                                                    null ||
-                                                _selectedGovernorateId!
-                                                    .isEmpty) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: const Text(
-                                                    'يرجى اختيار المحافظة للاستمرار',
-                                                    style: TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontWeight:
-                                                            FontWeight.bold),
-                                                  ),
-                                                  backgroundColor:
-                                                      const Color(0xFFEF4444),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              16)),
-                                                  margin:
-                                                      const EdgeInsets.all(16),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            context.read<AuthBloc>().add(
-                                                  AuthRegisterRequested(
-                                                    name: _nameController.text
-                                                        .trim(),
-                                                    phone: phone,
-                                                    password:
-                                                        _passwordController
-                                                            .text,
-                                                    governorateId:
-                                                        _selectedGovernorateId,
-                                                  ),
-                                                );
-                                          },
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.transparent,
-                                      shadowColor: Colors.transparent,
-                                      padding: EdgeInsets.zero,
-                                      alignment: Alignment.center,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(18),
-                                      ),
-                                    ),
-                                    child: isLoading
-                                        ? const SizedBox(
-                                            width: 24,
-                                            height: 24,
-                                            child: CircularProgressIndicator(
-                                              color: Colors.white,
-                                              strokeWidth: 2.5,
-                                            ),
-                                          )
-                                        : const Text(
-                                            'إنشاء الحساب والبدء',
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              color: Colors.white,
-                                              fontFamily: 'Cairo',
-                                              height: 1.1,
-                                            ),
-                                          ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      // Link back to Login Screen
-                      Center(
-                        child: InkWell(
-                          onTap: () {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const LoginScreen(),
-                              ),
-                            );
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          decoration: _restaurantStyleInput(
+                            label: 'رقم الهاتف',
+                            icon: Icons.phone_android_rounded,
+                            primaryColor: primaryColor,
+                            isDark: isDark,
+                          ),
+                          validator: (v) {
+                            final phone = v?.trim() ?? '';
+                            if (phone.isEmpty) return 'يرجى إدخال رقم الهاتف';
+                            if (!phone.startsWith('07') || phone.length != 11) {
+                              return 'رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً';
+                            }
+                            return null;
                           },
-                          borderRadius: BorderRadius.circular(16),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
-                            child: RichText(
-                              textAlign: TextAlign.center,
-                              text: TextSpan(
-                                style: const TextStyle(
-                                    fontFamily: 'Cairo', fontSize: 14),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Password
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          decoration: _restaurantStyleInput(
+                            label: 'كلمة المرور',
+                            icon: Icons.lock_outline_rounded,
+                            primaryColor: primaryColor,
+                            isDark: isDark,
+                            suffix: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                                color: const Color(0xFF94A3B8),
+                              ),
+                              onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.length < 6)
+                              ? 'كلمة المرور يجب أن لا تقل عن 6 رموز'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Confirm Password
+                        TextFormField(
+                          controller: _confirmPasswordController,
+                          obscureText: _obscureConfirmPassword,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          decoration: _restaurantStyleInput(
+                            label: 'تأكيد كلمة المرور',
+                            icon: Icons.lock_reset_rounded,
+                            primaryColor: primaryColor,
+                            isDark: isDark,
+                            suffix: IconButton(
+                              icon: Icon(
+                                _obscureConfirmPassword
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                                color: const Color(0xFF94A3B8),
+                              ),
+                              onPressed: () => setState(() =>
+                                  _obscureConfirmPassword =
+                                      !_obscureConfirmPassword),
+                            ),
+                          ),
+                          validator: (v) => v != _passwordController.text
+                              ? 'كلمتا المرور غير متطابقتين'
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Terms
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Checkbox(
+                                value: _agreeToTerms,
+                                activeColor: primaryColor,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6)),
+                                onChanged: (val) =>
+                                    setState(() => _agreeToTerms = val ?? false),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  const TextSpan(
-                                    text: 'لديك حساب بالفعل؟ ',
+                                  Text(
+                                    'أوافق على ',
                                     style: TextStyle(
-                                        color: Color(0xFF64748B),
-                                        fontWeight: FontWeight.w600),
+                                      fontFamily: 'Cairo',
+                                      fontSize: 12,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
                                   ),
-                                  TextSpan(
-                                    text: 'تسجيل الدخول',
+                                  GestureDetector(
+                                    onTap: () => _openPolicyModal(true),
+                                    child: Text(
+                                      'شروط الاستخدام',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryColor,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    ' و ',
                                     style: TextStyle(
-                                      color: primaryColor,
-                                      fontWeight: FontWeight.bold,
-                                      decoration: TextDecoration.underline,
+                                      fontFamily: 'Cairo',
+                                      fontSize: 12,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => _openPolicyModal(false),
+                                    child: Text(
+                                      'سياسة الخصوصية',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryColor,
+                                        decoration: TextDecoration.underline,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
+                        const SizedBox(height: 24),
+
+                        // Submit Button (مطابق لتطبيق المطعم)
+                        BlocBuilder<AuthBloc, AuthState>(
+                          builder: (context, state) {
+                            final isLoading = state is AuthLoading;
+                            return ElevatedButton(
+                              onPressed: isLoading ? null : _submitRegister,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: primaryColor,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                minimumSize: const Size.fromHeight(56),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: isLoading
+                                  ? const SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                                Colors.white),
+                                      ),
+                                    )
+                                  : const Text(
+                                      'إنشاء الحساب',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'لديك حساب بالفعل؟',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 13.5,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const LoginScreen()),
+                                );
+                              },
+                              child: Text(
+                                'تسجيل الدخول',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
+          );
+  }
+
+  Widget _buildVehicleOption({
+    required String id,
+    required String title,
+    required String subtitle,
+    required String imagePath,
+    required Color primaryColor,
+    required bool isDark,
+  }) {
+    final isSelected = _selectedVehicle == id;
+
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _selectedVehicle = id);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? primaryColor.withValues(alpha: 0.08)
+              : (isDark ? const Color(0xFF1E293B) : Colors.white),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected
+                ? primaryColor
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+            width: isSelected ? 2 : 1.2,
           ),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 84,
+              height: 60,
+              child: AnimatedScale(
+                scale: isSelected ? 1.05 : 0.96,
+                duration: const Duration(milliseconds: 200),
+                child: Image.asset(
+                  imagePath,
+                  fit: BoxFit.contain,
+                  cacheWidth: 280,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: isSelected
+                          ? primaryColor
+                          : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11.5,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: isSelected ? primaryColor : Colors.transparent,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected ? primaryColor : const Color(0xFFCBD5E1),
+                  width: 1.8,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check_rounded,
+                      size: 14, color: Colors.white)
+                  : null,
+            ),
+          ],
         ),
       ),
     );

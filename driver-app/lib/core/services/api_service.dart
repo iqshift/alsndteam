@@ -334,6 +334,7 @@ class ApiService {
     required String phone,
     required String password,
     String? governorateId,
+    String vehicleType = 'bike',
   }) async {
     final response = await _dio.post('/auth/register/driver', data: {
       'name': name,
@@ -341,6 +342,7 @@ class ApiService {
       'password': password,
       if (governorateId != null && governorateId.isNotEmpty)
         'governorateId': governorateId,
+      'vehicleType': vehicleType,
     });
     await clearTokens();
     _accessToken = response.data['accessToken'];

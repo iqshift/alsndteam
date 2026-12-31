@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { SearchProvider } from './hooks/useSearch';
+import { ToastProvider } from './hooks/useToast';
 import Layout from './components/common/Layout';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -84,9 +85,10 @@ function DashboardIndexRoute() {
 function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <SearchProvider>
-          <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <SearchProvider>
+            <BrowserRouter>
             <Routes>
               <Route path="/home" element={<HomePage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -134,9 +136,10 @@ function App() {
               <Route path="/tracking-fullscreen" element={<ProtectedRoute><TrackingPage fullscreen={true} /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/home" replace />} />
             </Routes>
-          </BrowserRouter>
-        </SearchProvider>
-      </AuthProvider>
+            </BrowserRouter>
+          </SearchProvider>
+        </AuthProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }

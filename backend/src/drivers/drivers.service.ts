@@ -248,6 +248,8 @@ export class DriversService {
         walletBalance: true,
         status: true,
         photo: true,
+        vehicleType: true,
+        canAcceptBikeOrders: true,
         lat: true,
         lng: true,
         governorateId: true,
@@ -314,7 +316,17 @@ export class DriversService {
   }
 
   // ─── Admin: Update Driver Info ───
-  async updateDriverByAdmin(driverId: string, data: { name?: string; phone?: string; password?: string; photo?: string }) {
+  async updateDriverByAdmin(
+    driverId: string,
+    data: {
+      name?: string;
+      phone?: string;
+      password?: string;
+      photo?: string;
+      vehicleType?: string;
+      canAcceptBikeOrders?: boolean;
+    },
+  ) {
     const updateData: any = {};
     if (data.name) updateData.name = data.name.trim();
     if (data.phone) updateData.phone = data.phone.trim();
@@ -322,6 +334,15 @@ export class DriversService {
       updateData.passwordHash = await bcrypt.hash(data.password, 10);
     }
     if (data.photo !== undefined) updateData.photo = data.photo;
+    if (data.vehicleType === 'car' || data.vehicleType === 'bike') {
+      updateData.vehicleType = data.vehicleType;
+      if (data.vehicleType === 'bike') {
+        updateData.canAcceptBikeOrders = false;
+      }
+    }
+    if (typeof data.canAcceptBikeOrders === 'boolean') {
+      updateData.canAcceptBikeOrders = data.canAcceptBikeOrders;
+    }
 
     return this.prisma.driver.update({
       where: { id: driverId },
@@ -412,6 +433,8 @@ export class DriversService {
         walletBalance: true,
         status: true,
         photo: true,
+        vehicleType: true,
+        canAcceptBikeOrders: true,
         lat: true,
         lng: true,
         locationUpdatedAt: true,

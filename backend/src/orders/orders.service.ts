@@ -159,6 +159,12 @@ export class OrdersService {
       }
     }
 
+    const resolvedVehicleType =
+      dto.vehicleType === 'car' ||
+      (dto.nearestLandmark && dto.nearestLandmark.includes('سيارة'))
+        ? 'car'
+        : 'bike';
+
     const order = await this.prisma.order.create({
       data: {
         orderNumber,
@@ -166,6 +172,7 @@ export class OrdersService {
         customerPhone: dto.customerPhone,
         customerAddress: customerAddress, // حفظ العنوان بصيغة (المنطقة - الحي) إن وجد قسم رئيسي تابع له
         nearestLandmark: dto.nearestLandmark,
+        vehicleType: resolvedVehicleType,
         orderValue: dto.orderValue,
         zoneId: dto.zoneId,
         deliveryPrice: finalDeliveryPrice,

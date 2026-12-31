@@ -49,6 +49,10 @@ export class RegisterDriverDto {
   @IsString()
   @IsOptional()
   governorateId?: string;
+
+  @IsString()
+  @IsOptional()
+  vehicleType?: string;
 }
 
 export class LoginDto {

@@ -10,6 +10,7 @@ import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:restaurant_app/features/home/screens/order_form_screen.dart';
 import 'package:restaurant_app/features/home/screens/order_tracking_screen.dart';
 import 'package:restaurant_app/features/home/screens/order_history_screen.dart';
+import 'package:restaurant_app/features/home/screens/delivery_prices_screen.dart';
 import 'package:restaurant_app/features/home/screens/settings_screen.dart';
 import 'package:restaurant_app/core/config/constants.dart';
 
@@ -18,6 +19,7 @@ import 'package:restaurant_app/features/auth/screens/login_screen.dart';
 import 'package:restaurant_app/core/services/notification_service.dart';
 import 'package:restaurant_app/core/widgets/whatsapp_icon.dart';
 import 'package:restaurant_app/features/home/widgets/banner_carousel_widget.dart';
+import 'package:restaurant_app/features/home/widgets/quick_order_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _changingAlwaysOnTop = false;
   NotificationService? _notificationService;
   int _currentIndex = 0;
+  final Set<int> _visitedTabs = {0};
   Map<String, dynamic>? _profile;
   StreamSubscription<Map<String, dynamic>>? _approveSub;
   StreamSubscription<Map<String, dynamic>>? _rejectSub;
@@ -374,7 +377,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ? 'الرئيسية'
                               : _currentIndex == 1
                                   ? 'سجل الطلبات السابقة'
-                                  : 'إعدادات الحساب والسياسات',
+                                  : _currentIndex == 2
+                                      ? 'دليل أسعار التوصيل'
+                                      : 'إعدادات الحساب والسياسات',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -443,8 +448,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   index: _currentIndex,
                   children: [
                     _buildHomeTab(),
-                    const OrderHistoryScreen(),
-                    const SettingsScreen(),
+                    _visitedTabs.contains(1) ? const OrderHistoryScreen() : const SizedBox.shrink(),
+                    _visitedTabs.contains(2) ? const DeliveryPricesScreen() : const SizedBox.shrink(),
+                    _visitedTabs.contains(3) ? const SettingsScreen() : const SizedBox.shrink(),
                   ],
                 ),
               ),
@@ -452,67 +458,135 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           floatingActionButton: (_currentIndex != 0)
               ? null
-              : FloatingActionButton.extended(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const OrderFormScreen()),
+              : BlocBuilder<OrderBloc, OrderState>(
+                  builder: (context, orderState) {
+                    final hasActiveOrders = orderState is OrderReady &&
+                        orderState.activeOrders.isNotEmpty;
+                    if (!hasActiveOrders) return const SizedBox.shrink();
+                    return FloatingActionButton.extended(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const OrderFormScreen()),
+                        );
+                      },
+                      backgroundColor: Theme.of(context).primaryColor,
+                      elevation: 4,
+                      icon: const Icon(Icons.add_circle_outline_rounded,
+                          color: Colors.white),
+                      label: const Text(
+                        'طلب سائق آخر',
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
                     );
                   },
-                  backgroundColor: Theme.of(context).primaryColor,
-                  elevation: 4,
-                  icon: const Icon(Icons.add_circle_outline_rounded,
-                      color: Colors.white),
-                  label: const Text(
-                    'طلب سائق جديد',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
                 ),
           bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 20,
-                  offset: const Offset(0, -4),
-                ),
-              ],
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(color: Color(0xFFEAEAEA), width: 1),
+              ),
             ),
-            child: BottomNavigationBar(
-              currentIndex: _currentIndex,
-              onTap: (index) => setState(() => _currentIndex = index),
-              selectedItemColor: Theme.of(context).primaryColor,
-              unselectedItemColor: const Color(0xFF94A3B8),
-              selectedLabelStyle:
-                  const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              unselectedLabelStyle:
-                  const TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
-              backgroundColor: Colors.white,
-              elevation: 0,
-              type: BottomNavigationBarType.fixed,
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.dashboard_outlined),
-                  activeIcon: Icon(Icons.dashboard_rounded),
-                  label: 'الرئيسية',
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    _buildNavItem(
+                      index: 0,
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      label: 'الرئيسية',
+                    ),
+                    _buildNavItem(
+                      index: 1,
+                      icon: Icons.receipt_long_outlined,
+                      activeIcon: Icons.receipt_long_rounded,
+                      label: 'الطلبات',
+                    ),
+                    _buildNavItem(
+                      index: 2,
+                      icon: Icons.payments_outlined,
+                      activeIcon: Icons.payments_rounded,
+                      label: 'الأسعار',
+                    ),
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.settings_outlined,
+                      activeIcon: Icons.settings_rounded,
+                      label: 'الإعدادات',
+                    ),
+                  ],
                 ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.history_toggle_off_rounded),
-                  activeIcon: Icon(Icons.history_rounded),
-                  label: 'سجل الطلبات',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.settings_outlined),
-                  activeIcon: Icon(Icons.settings_rounded),
-                  label: 'الإعدادات',
-                ),
-              ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildNavItem({
+    required int index,
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+  }) {
+    final isSelected = _currentIndex == index;
+    final primaryColor = Theme.of(context).primaryColor;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (_currentIndex != index) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _visitedTabs.add(index);
+              _currentIndex = index;
+            });
+          }
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.symmetric(
+                horizontal: isSelected ? 18 : 12,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? primaryColor.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(
+                isSelected ? activeIcon : icon,
+                size: 22,
+                color: isSelected ? primaryColor : const Color(0xFF94A3B8),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                color: isSelected ? primaryColor : const Color(0xFF94A3B8),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -604,6 +678,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         authState is AuthAuthenticated && authState.user['status'] == 'pending';
 
     return BlocBuilder<OrderBloc, OrderState>(
+      buildWhen: (previous, current) => current is! OrderSubmitted && current is! OrderSubmitting,
       builder: (context, state) {
         if (state is OrderLoading ||
             state is OrderSubmitting ||
@@ -628,6 +703,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(0, 8, 0, 100),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF10B981),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'الطلبات النشطة (${state.activeOrders.length})',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF1E293B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     // بطاقات الطلبات
                     ...state.activeOrders
                         .map((order) => OrderTrackingScreen(order: order)),
@@ -826,43 +926,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Column(
                 children: [
                   BannerCarouselWidget(apiService: context.read<ApiService>()),
-                  Container(
-                    width: double.infinity,
-                    alignment: Alignment.topCenter,
-                    padding: const EdgeInsets.only(
-                        top: 24, left: 28, right: 28, bottom: 40),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(height: 16),
-                        // 2. العنوان والنص التوجيهي البسيط المريح للعين
-                        Text(
-                          'لا يوجد طلب نشط حالياً',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF1E293B),
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                        SizedBox(height: 12),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(
-                            'اضغط على زر "طلب سائق جديد" أسفل الشاشة لإرسال طلب شحن وتوصيل فوري للزبائن.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF64748B),
-                              fontFamily: 'Cairo',
-                              height: 1.6,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  QuickOrderCard(zones: state.zones, isSubmitting: state.isSubmitting),
                 ],
               ),
             ),
