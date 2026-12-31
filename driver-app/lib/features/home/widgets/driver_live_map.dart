@@ -428,42 +428,39 @@ class _DriverVehicleMarker extends StatelessWidget {
 
     return Stack(
       alignment: Alignment.center,
+      clipBehavior: Clip.none,
       children: [
-        // هالة خفيفة جداً لتوضيح موقع GPS على الشارع
-        Container(
-          width: size * 0.92,
-          height: size * 0.92,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.16),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.85),
-              width: 1.5,
+        // ظل أرضي خفيف جداً أسفل العجلات لإعطاء إحساس بالثبات على الشارع بدون دائرة خلفية
+        Positioned(
+          bottom: size * 0.04,
+          child: Container(
+            width: size * 0.72,
+            height: size * 0.16,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.18),
+                  blurRadius: 6,
+                  spreadRadius: 1,
+                ),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
         ),
-        // أيقونة مركبة السائق (دراجة أو سيارة) بحجم مناسب لعرض الشارع مع تعديل ميلان الدراجة
-        Padding(
-          padding: EdgeInsets.all(size * 0.08),
-          child: Transform.rotate(
-            angle: isCar ? 0.0 : 0.15,
-            child: Image.asset(
-              asset,
-              width: size * 0.84,
-              height: size * 0.84,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => Icon(
-                isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
-                size: size * 0.58,
-                color: color,
-              ),
+        // صورة المركبة مباشرة بدون دائرة خلفية وبزاوية معتدلة ومنبسطة على الشارع
+        Transform.rotate(
+          angle: isCar ? 0.0 : 0.27,
+          child: Image.asset(
+            asset,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(
+              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
+              size: size * 0.7,
+              color: color,
             ),
           ),
         ),
