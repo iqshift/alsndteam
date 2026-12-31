@@ -260,8 +260,8 @@ export const walletAPI = {
   generateCodes: (value: number, count: number) =>
     api.post('/wallet/admin/codes', { value, count }),
   getAllCodes: () => api.get('/wallet/admin/codes'),
-  rewardDriver: (driverId: string, amount: number, message: string) =>
-    api.post('/wallet/admin/reward', { driverId, amount, message }),
+  rewardDriver: (driverId: string, amount: number, message: string, denomination?: number) =>
+    api.post('/wallet/admin/reward', { driverId, amount, message, ...(denomination ? { denomination } : {}) }),
 };
 
 // ─── Reports ───

@@ -348,6 +348,15 @@ class ApiService {
     _accessToken = response.data['accessToken'];
     _refreshToken = response.data['refreshToken'];
     await _saveTokens();
+    if (response.data is Map && response.data['registrationBonus'] is Map) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'pending_registration_bonus',
+          jsonEncode(response.data['registrationBonus']),
+        );
+      } catch (_) {}
+    }
     return response.data;
   }
 
@@ -364,6 +373,15 @@ class ApiService {
     _accessToken = response.data['accessToken'];
     _refreshToken = response.data['refreshToken'];
     await _saveTokens();
+    if (response.data is Map && response.data['registrationBonus'] is Map) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'pending_registration_bonus',
+          jsonEncode(response.data['registrationBonus']),
+        );
+      } catch (_) {}
+    }
     return response.data;
   }
 
@@ -384,6 +402,15 @@ class ApiService {
     _accessToken = response.data['accessToken'];
     _refreshToken = response.data['refreshToken'];
     await _saveTokens();
+    if (response.data is Map && response.data['registrationBonus'] is Map) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'pending_registration_bonus',
+          jsonEncode(response.data['registrationBonus']),
+        );
+      } catch (_) {}
+    }
     return response.data;
   }
 

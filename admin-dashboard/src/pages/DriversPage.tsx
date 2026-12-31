@@ -6,6 +6,7 @@ import { formatInputPrice, parseInputPrice, formatPrice, formatCurrency } from '
 import { useSearch } from '../hooks/useSearch';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import IqdDenominationPicker from '../components/common/IqdDenominationPicker';
 import io from 'socket.io-client';
 
 const GiftIcon = () => (
@@ -450,6 +451,12 @@ export default function DriversPage() {
             <h3 style={{ marginTop: 0, borderBottom: '1px solid #f1f5f9', paddingBottom: 12 }}>إدارة رصيد المحفظة</h3>
 
             {canReward && <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <IqdDenominationPicker
+                compact
+                title="اختر فئة العملة للمكافأة"
+                selectedAmount={parseInputPrice(rewardAmount) || 0}
+                onSelect={(val) => setRewardAmount(formatInputPrice(val))}
+              />
               <div>
                 <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 4 }}>قيمة المكافأة (د.ع)</label>
                 <input

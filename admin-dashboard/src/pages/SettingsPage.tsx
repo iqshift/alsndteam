@@ -3,6 +3,7 @@ import { settingsAPI, appVersionAPI, governoratesAPI } from '../services/api';
 import { SettingsIcon, KeyIcon, FileTextIcon, EditIcon, EyeIcon, ScaleIcon, UploadIcon, TruckIcon, TrashIcon, StoreIcon, ActivityIcon } from '../components/common/Icons';
 import { formatInputPrice, parseInputPrice } from '../utils/formatters';
 import { useAuth } from '../hooks/useAuth';
+import IqdDenominationPicker, { getIqdBanknoteImage } from '../components/common/IqdDenominationPicker';
 
 interface OnboardingScreen {
   title: string;
@@ -27,6 +28,10 @@ interface Settings {
   maxSearchRadius: number;
   driverDecisionDuration: number;
   driverDeduction: number;
+  driverRegistrationBonusEnabled?: boolean;
+  driverRegistrationBonusAmount?: number;
+  driverRegistrationBonusDenomination?: number;
+  driverRegistrationBonusMessage?: string;
   restaurantCommission: number;
   adminThemeColor?: string;
   restaurantThemeColor?: string;
@@ -82,6 +87,10 @@ const defaultSettings: Settings = {
   maxSearchRadius: 10,
   driverDecisionDuration: 30,
   driverDeduction: 500,
+  driverRegistrationBonusEnabled: false,
+  driverRegistrationBonusAmount: 5000,
+  driverRegistrationBonusDenomination: 5000,
+  driverRegistrationBonusMessage: 'أهلاً بك في زون دليفري! هذه مكافأة التسجيل الترحيبية في محفظتك',
   restaurantCommission: 500,
   adminThemeColor: '#5C73FF',
   restaurantThemeColor: '#5C73FF',
@@ -1220,6 +1229,107 @@ export default function SettingsPage() {
                     onChange={e => setSettings({ ...settings, unsupportedGovPartnerSub: e.target.value })}
                     placeholder="أهلاً بك في تيم السند! تم تسجيل طلب متجرك بنجاح. خدمة التوصيل غير متوفرة في محافظتك حالياً..."
                   />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ─── إعدادات السائقين: مكافأة التسجيل الترحيبية بصور فئات الدينار العراقي ─── */}
+          <div className="card" style={{ gridColumn: 'span 2' }}>
+            <div className="card-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <TruckIcon size={18} />
+                  <span>قسم السائقين — مكافأة التسجيل الترحيبية</span>
+                </span>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                  عند تفعيل هذا الخيار، يُضاف مبلغ المكافأة تلقائياً إلى محفظة كل سائق جديد فور تسجيله وتظهر له صورة فئة العملة في تطبيقه.
+                </p>
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 800, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.driverRegistrationBonusEnabled)}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      driverRegistrationBonusEnabled: e.target.checked,
+                    })
+                  }
+                  style={{ width: 18, height: 18, accentColor: 'var(--primary)', cursor: 'pointer' }}
+                />
+                <span style={{ color: settings.driverRegistrationBonusEnabled ? '#059669' : 'var(--text-secondary)' }}>
+                  {settings.driverRegistrationBonusEnabled ? 'مفعّلة' : 'معطّلة'}
+                </span>
+              </label>
+            </div>
+
+            <div style={{ opacity: settings.driverRegistrationBonusEnabled ? 1 : 0.65, transition: 'opacity 0.2s' }}>
+              <IqdDenominationPicker
+                title="اختر فئة الدينار العراقي لمكافأة تسجيل السائق"
+                selectedAmount={Number(settings.driverRegistrationBonusAmount || 0)}
+                onSelect={(val) =>
+                  setSettings({
+                    ...settings,
+                    driverRegistrationBonusAmount: val,
+                    driverRegistrationBonusDenomination: val,
+                  })
+                }
+              />
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr 0.9fr', gap: 14, alignItems: 'end' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">مبلغ مكافأة التسجيل (د.ع)</label>
+                  <input
+                    className="form-input"
+                    type="text"
+                    value={formatInputPrice(settings.driverRegistrationBonusAmount || 0)}
+                    onChange={(e) => {
+                      const num = parseInputPrice(e.target.value);
+                      setSettings({
+                        ...settings,
+                        driverRegistrationBonusAmount: num,
+                        driverRegistrationBonusDenomination: [250, 500, 1000, 5000, 10000, 25000, 50000].includes(num)
+                          ? num
+                          : settings.driverRegistrationBonusDenomination,
+                      });
+                    }}
+                    placeholder="5,000"
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">رسالة الترحيب الظاهرة للسائق</label>
+                  <input
+                    className="form-input"
+                    type="text"
+                    value={settings.driverRegistrationBonusMessage || ''}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        driverRegistrationBonusMessage: e.target.value,
+                      })
+                    }
+                    placeholder="أهلاً بك في زون دليفري! هذه مكافأة التسجيل الترحيبية في محفظتك"
+                  />
+                </div>
+                <div
+                  style={{
+                    borderRadius: 12,
+                    border: '1px dashed var(--border)',
+                    padding: 8,
+                    textAlign: 'center',
+                    background: 'var(--bg-page)',
+                  }}
+                >
+                  {getIqdBanknoteImage(settings.driverRegistrationBonusDenomination || settings.driverRegistrationBonusAmount) ? (
+                    <img
+                      src={getIqdBanknoteImage(settings.driverRegistrationBonusDenomination || settings.driverRegistrationBonusAmount)!}
+                      alt="فئة المكافأة"
+                      style={{ width: '100%', maxHeight: 54, objectFit: 'contain', borderRadius: 6 }}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>معاينة العملة</span>
+                  )}
                 </div>
               </div>
             </div>

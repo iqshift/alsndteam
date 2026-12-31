@@ -19,6 +19,8 @@ import {
 } from '../components/common/Icons';
 import { formatInputPrice, parseInputPrice } from '../utils/formatters';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
+import IqdDenominationPicker, { getIqdBanknoteImage } from '../components/common/IqdDenominationPicker';
 
 type PeriodRange = 'all' | 'today' | 'week' | 'month' | 'custom';
 
@@ -26,6 +28,7 @@ export default function DriverDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useToast();
   const canUpdate = user?.role === 'admin' || user?.permissions?.drivers?.update === true;
   const canReward = user?.role === 'admin' || user?.permissions?.wallet?.update === true;
 
@@ -40,6 +43,7 @@ export default function DriverDetailPage() {
 
   // Reward state
   const [rewardAmount, setRewardAmount] = useState<string>('');
+  const [rewardDenomination, setRewardDenomination] = useState<number | undefined>(undefined);
   const [rewardMessage, setRewardMessage] = useState<string>('مبروك لقد حصلت على مكافأة');
   const [submittingReward, setSubmittingReward] = useState<boolean>(false);
 
@@ -142,16 +146,20 @@ export default function DriverDetailPage() {
     e.preventDefault();
     if (!id) return;
     const numAmt = parseInputPrice(rewardAmount);
-    if (!numAmt || numAmt <= 0) return alert('الرجاء إدخال مبلغ مكافأة صحيح');
+    if (!numAmt || numAmt <= 0) {
+      toast.warning('الرجاء إدخال مبلغ مكافأة صحيح');
+      return;
+    }
 
     setSubmittingReward(true);
     try {
-      await walletAPI.rewardDriver(id, numAmt, rewardMessage);
-      alert(`تم منح المكافأة بمبلغ ${formatInputPrice(numAmt)} د.ع بنجاح`);
+      await walletAPI.rewardDriver(id, numAmt, rewardMessage, rewardDenomination);
+      toast.success(`تم منح المكافأة بمبلغ ${formatInputPrice(numAmt)} د.ع بنجاح`);
       setRewardAmount('');
+      setRewardDenomination(undefined);
       loadDetails();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'فشل إضافة المكافأة');
+      toast.error(err.response?.data?.message || 'فشل إضافة المكافأة');
     } finally {
       setSubmittingReward(false);
     }
@@ -642,6 +650,36 @@ export default function DriverDetailPage() {
           </div>
 
           <form onSubmit={handleReward}>
+            <IqdDenominationPicker
+              compact
+              title="اختر فئة العملة للمكافأة"
+              selectedAmount={rewardDenomination || parseInputPrice(rewardAmount) || 0}
+              onSelect={(val) => {
+                setRewardAmount(formatInputPrice(val));
+                setRewardDenomination(val);
+              }}
+            />
+            {getIqdBanknoteImage(rewardDenomination || parseInputPrice(rewardAmount)) && (
+              <div
+                style={{
+                  marginBottom: 12,
+                  padding: 10,
+                  borderRadius: 12,
+                  background: 'var(--bg-page)',
+                  border: '1px solid var(--border)',
+                  textAlign: 'center',
+                }}
+              >
+                <img
+                  src={getIqdBanknoteImage(rewardDenomination || parseInputPrice(rewardAmount))!}
+                  alt="صورة العملة المختارة"
+                  style={{ maxWidth: '100%', maxHeight: 74, objectFit: 'contain', borderRadius: 8 }}
+                />
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  ستظهر هذه الصورة للسائق مع إشعار المكافأة
+                </div>
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label">مبلغ المكافأة (د.ع)</label>
               <input
@@ -649,7 +687,12 @@ export default function DriverDetailPage() {
                 className="form-input"
                 placeholder="مثال: 5,000"
                 value={rewardAmount}
-                onChange={(e) => setRewardAmount(formatInputPrice(e.target.value))}
+                onChange={(e) => {
+                  const formatted = formatInputPrice(e.target.value);
+                  setRewardAmount(formatted);
+                  const num = parseInputPrice(formatted);
+                  setRewardDenomination([250, 500, 1000, 5000, 10000, 25000, 50000].includes(num) ? num : undefined);
+                }}
                 required
               />
             </div>

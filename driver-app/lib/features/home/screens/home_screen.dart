@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -13,6 +15,7 @@ import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
 import 'package:driver_app/features/home/widgets/pending_order_card.dart';
 import 'package:driver_app/features/home/widgets/driver_live_map.dart';
+import 'package:driver_app/features/home/widgets/reward_celebration_dialog.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/wallet/screens/wallet_screen.dart';
@@ -111,6 +114,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final PageController _ordersPageController =
       PageController(viewportFraction: 0.93);
   int _focusedOrderIndex = 0;
+
+  Future<void> _checkPendingRegistrationBonus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('pending_registration_bonus');
+      if (raw == null || raw.isEmpty) return;
+      await prefs.remove('pending_registration_bonus');
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || !mounted) return;
+      final amount = decoded['amount'];
+      final message = decoded['message']?.toString() ??
+          'أهلاً بك في زون دليفري! هذه مكافأة التسجيل الترحيبية في محفظتك';
+      final denom = decoded['denomination'] is num
+          ? (decoded['denomination'] as num).toInt()
+          : int.tryParse(decoded['denomination']?.toString() ?? '');
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => RewardCelebrationDialog(
+          amount: amount,
+          message: message,
+          denomination: denom,
+          isRegistrationBonus: true,
+          onConfirm: () {
+            Navigator.pop(ctx);
+            context.read<WalletBloc>().add(WalletLoadBalance());
+          },
+        ),
+      );
+    } catch (_) {}
+  }
 
   Future<void> _loadInitialMapPosition() async {
     try {
@@ -236,6 +271,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) StartupProbe.usefulFrame('home');
       if (mounted) unawaited(_checkUpdateAfterOrders());
+      if (mounted) unawaited(_checkPendingRegistrationBonus());
       if (mounted) context.read<WalletBloc>().add(WalletLoadBalance());
     });
     _locationService = context.read<LocationService>();
@@ -469,91 +505,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _walletRewardSub?.cancel();
         _walletRewardSub = socketService.onWalletReward.listen((data) {
           if (mounted) {
+            final denom = data['denomination'] is num
+                ? (data['denomination'] as num).toInt()
+                : int.tryParse(data['denomination']?.toString() ?? '');
             showDialog(
               context: context,
               barrierDismissible: false,
-              builder: (context) => PopScope(
-                canPop: false,
-                child: AlertDialog(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24)),
-                  title: const Row(
-                    children: [
-                      Icon(Icons.card_giftcard_rounded,
-                          color: Color(0xFFE11D48), size: 30),
-                      SizedBox(width: 10),
-                      Text(
-                        'مكافأة جديدة!',
-                        style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18),
-                      ),
-                    ],
-                  ),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        data['message'] ?? 'مبروك لقد حصلت على مكافئه',
-                        style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'المبلغ المضاف:',
-                              style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF065F46)),
-                            ),
-                            Text(
-                              '+${PriceFormatter.formatWithCurrency(data['amount'])}',
-                              style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 18,
-                                  color: Color(0xFF047857)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        context.read<WalletBloc>().add(WalletLoadBalance());
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD81B60),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text('شكراً لك',
-                          style: TextStyle(
-                              fontFamily: 'Cairo', color: Colors.white)),
-                    ),
-                  ],
-                ),
+              builder: (ctx) => RewardCelebrationDialog(
+                amount: data['amount'],
+                message: (data['message'] ?? 'مبروك لقد حصلت على مكافأة')
+                    .toString(),
+                denomination: denom,
+                onConfirm: () {
+                  Navigator.pop(ctx);
+                  context.read<WalletBloc>().add(WalletLoadBalance());
+                },
               ),
             );
           }

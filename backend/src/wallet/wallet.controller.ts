@@ -65,7 +65,7 @@ export class WalletController {
   @Roles('admin')
   rewardDriver(
     @CurrentUser() user: any,
-    @Body() body: { driverId: string; amount: number; message: string },
+    @Body() body: { driverId: string; amount: number; message: string; denomination?: number },
   ) {
     return this.walletService.rewardDriver(user.id, body);
   }

@@ -155,6 +155,10 @@ const DEFAULT_SETTINGS = {
   landingFeatureTracking: 'تتبع مباشر لحالة الطلب والسائق',
   landingFeatureSecure: 'نظام آمن لإدارة الحسابات والمحافظ المالية',
   landingFeatureCoverage: 'إدارة مرنة للمحافظات والمناطق والأسعار',
+  driverRegistrationBonusEnabled: false,
+  driverRegistrationBonusAmount: 5000,
+  driverRegistrationBonusDenomination: 5000,
+  driverRegistrationBonusMessage: 'أهلاً بك في زون دليفري! هذه مكافأة التسجيل الترحيبية في محفظتك',
   onboarding: [
     {
       title: 'أهلاً بك في منصة السند',

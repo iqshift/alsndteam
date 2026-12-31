@@ -212,7 +212,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   // ─── Emit: Wallet Reward for Driver ───
-  notifyDriverReward(driverId: string, data: { amount: number; message: string }) {
+  notifyDriverReward(driverId: string, data: { amount: number; message: string; denomination?: number }) {
     this.server.to(`driver:${driverId}`).emit('wallet_reward', data);
   }
 

@@ -161,17 +161,70 @@ export class AuthService {
       selectedGovId = defaultGov ? defaultGov.id : undefined;
     }
 
-    const driver = await this.prisma.driver.create({
-      data: {
-        name: data.name,
-        phone: data.phone,
-        passwordHash,
-        vehicleType: data.vehicleType === 'car' ? 'car' : 'bike',
-        governorateId: selectedGovId ?? null,
-      },
+    // قراءة إعداد مكافأة تسجيل السائق التلقائية
+    let bonusAmount = 0;
+    let bonusMessage = 'أهلاً بك في زون دليفري! هذه مكافأة التسجيل الترحيبية في محفظتك';
+    let bonusDenomination: number | undefined;
+    try {
+      const adminSettings = await this.prisma.adminSettings.findUnique({
+        where: { id: 'default' },
+      });
+      const cfg = (adminSettings?.settings as any) || {};
+      const enabled = cfg.driverRegistrationBonusEnabled === true;
+      const amt = Number(cfg.driverRegistrationBonusAmount || 0);
+      if (enabled && Number.isFinite(amt) && amt > 0) {
+        bonusAmount = amt;
+        if (typeof cfg.driverRegistrationBonusMessage === 'string' && cfg.driverRegistrationBonusMessage.trim()) {
+          bonusMessage = cfg.driverRegistrationBonusMessage.trim();
+        }
+        const denom = Number(cfg.driverRegistrationBonusDenomination || amt);
+        if ([250, 500, 1000, 5000, 10000, 25000, 50000].includes(denom)) {
+          bonusDenomination = denom;
+        }
+      }
+    } catch {
+      // ignore settings read errors during registration
+    }
+
+    const driver = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.driver.create({
+        data: {
+          name: data.name,
+          phone: data.phone,
+          passwordHash,
+          vehicleType: data.vehicleType === 'car' ? 'car' : 'bike',
+          governorateId: selectedGovId ?? null,
+          walletBalance: bonusAmount > 0 ? bonusAmount : 0,
+        },
+      });
+
+      if (bonusAmount > 0) {
+        await tx.walletTransaction.create({
+          data: {
+            driverId: created.id,
+            type: 'recharge',
+            amount: bonusAmount,
+            balanceAfter: bonusAmount,
+          },
+        });
+      }
+
+      return created;
     });
 
-    return this.generateTokens(driver.id, 'driver');
+    const tokens = await this.generateTokens(driver.id, 'driver');
+    return {
+      ...tokens,
+      ...(bonusAmount > 0
+        ? {
+            registrationBonus: {
+              amount: bonusAmount,
+              message: bonusMessage,
+              denomination: bonusDenomination ?? bonusAmount,
+            },
+          }
+        : {}),
+    };
   }
 
   // ─── Admin Registration (admin only) ───

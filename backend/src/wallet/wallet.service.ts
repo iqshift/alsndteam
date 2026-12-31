@@ -241,7 +241,10 @@ export class WalletService {
   }
 
   // ─── Admin: Give Reward to Driver ───
-  async rewardDriver(adminId: string, data: { driverId: string; amount: number; message: string }) {
+  async rewardDriver(
+    adminId: string,
+    data: { driverId: string; amount: number; message: string; denomination?: number },
+  ) {
     if (typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) {
       throw new BadRequestException('مبلغ المكافأة يجب أن يكون رقماً موجباً');
     }
@@ -291,10 +294,19 @@ export class WalletService {
       return updated.walletBalance;
     });
 
-    // Send socket notification to the driver
+    // Send socket notification to the driver (with Iraqi Dinar banknote denomination if applicable)
+    const validDenominations = [250, 500, 1000, 5000, 10000, 25000, 50000];
+    const resolvedDenomination =
+      data.denomination && validDenominations.includes(Number(data.denomination))
+        ? Number(data.denomination)
+        : validDenominations.includes(Number(data.amount))
+          ? Number(data.amount)
+          : undefined;
+
     this.events.notifyDriverReward(data.driverId, {
       amount: data.amount,
       message: data.message,
+      ...(resolvedDenomination ? { denomination: resolvedDenomination } : {}),
     });
 
     // Audit log
