@@ -240,22 +240,32 @@ class RewardCelebrationDialog extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'المبلغ المضاف لمحفظتك:',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: Color(0xFF065F46),
+                    const Flexible(
+                      child: Text(
+                        'المبلغ المضاف:',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                          color: Color(0xFF065F46),
+                        ),
                       ),
                     ),
-                    Text(
-                      '+${PriceFormatter.formatWithCurrency(amount)}',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18,
-                        color: Color(0xFF047857),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '+${PriceFormatter.formatWithCurrency(amount)}',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 18,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
                       ),
                     ),
                   ],
