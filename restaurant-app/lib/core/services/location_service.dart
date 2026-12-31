@@ -17,6 +17,12 @@ class LocationRequestException implements Exception {
 }
 
 class LocationService {
+  static Future<bool> hasLocationPermission() async {
+    final permission = await Geolocator.checkPermission();
+    return permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always;
+  }
+
   static Future<Position> getCurrentPosition(
       {bool requestPermission = true}) async {
     var permission = await Geolocator.checkPermission();

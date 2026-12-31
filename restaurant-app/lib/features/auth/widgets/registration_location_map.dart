@@ -37,11 +37,127 @@ class RegistrationLocationMap extends StatefulWidget {
 class _RegistrationLocationMapState extends State<RegistrationLocationMap>
     with WidgetsBindingObserver {
   bool _resumeLocation = false;
+  bool _permissionDialogShown = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeShowLocationPermissionDialog();
+    });
+  }
+
+  Future<void> _maybeShowLocationPermissionDialog() async {
+    if (!mounted || _permissionDialogShown) return;
+    try {
+      final hasPermission = await LocationService.hasLocationPermission();
+      if (!mounted || hasPermission) return;
+      _permissionDialogShown = true;
+      final shouldLocate = await _showLocationDisclosureDialog();
+      if (shouldLocate == true && mounted) {
+        await _locate(requestPermission: true);
+      }
+    } catch (_) {
+      // Ignore permission check errors in tests or unsupported platforms
+    }
+  }
+
+  Future<bool?> _showLocationDisclosureDialog() {
+    final primaryColor = Theme.of(context).primaryColor;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 16),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.my_location_rounded,
+                  color: primaryColor,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'السماح بالوصول إلى الموقع',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'سيطلب التطبيق الآن إذن الوصول إلى موقعك الجغرافي لتحديد موقع مطعمك بدقة على الخريطة وتسهيل وصول السائقين إليك.\nيرجى منحه «السماح» عند ظهور نافذة النظام.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.6,
+                  color: Color(0xFF475569),
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'متابعة وتحديد موقعي',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text(
+                    'تحديد الموقع يدوياً',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
