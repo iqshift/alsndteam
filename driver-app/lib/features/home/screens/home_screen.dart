@@ -1247,7 +1247,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final hasOrderPanel = hasPending || hasActive;
           final screenHeight = MediaQuery.of(context).size.height;
           final panelMaxHeight = screenHeight * 0.46;
-          final bottomOverlayPad = hasOrderPanel ? (panelMaxHeight * 0.72) : 96.0;
+          final bottomOverlayPad = hasOrderPanel ? (panelMaxHeight * 0.72) : 16.0;
 
           return Stack(
             children: [
@@ -1301,224 +1301,129 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
 
-              // 3. اللوحة السفلية العائمة (الطلبات الواردة / النشطة أو شريط الحالة)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: hasOrderPanel
-                    ? Container(
-                        constraints: BoxConstraints(maxHeight: panelMaxHeight),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF0F172A).withValues(alpha: 0.96)
-                              : Colors.white.withValues(alpha: 0.97),
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(24)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.16),
-                              blurRadius: 20,
-                              offset: const Offset(0, -4),
-                            ),
-                          ],
+              // 3. اللوحة السفلية العائمة (تظهر فقط عند وجود طلبات واردة أو نشطة)
+              if (hasOrderPanel)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    constraints: BoxConstraints(maxHeight: panelMaxHeight),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A).withValues(alpha: 0.96)
+                          : Colors.white.withValues(alpha: 0.97),
+                      borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(24)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.16),
+                          blurRadius: 20,
+                          offset: const Offset(0, -4),
                         ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 4,
-                              margin: const EdgeInsets.only(top: 10, bottom: 6),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white24
-                                    : const Color(0xFFCBD5E1),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                            ),
-                            Flexible(
-                              child: RefreshIndicator(
-                                onRefresh: () async {
-                                  context
-                                      .read<OrderBloc>()
-                                      .add(OrderLoadMyOrders(force: true));
-                                  context
-                                      .read<WalletBloc>()
-                                      .add(WalletLoadBalance());
-                                },
-                                child: SingleChildScrollView(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding:
-                                      const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      if (hasPending) ...[
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 4),
-                                          child: Text(
-                                            'طلبات التوصيل المتاحة حالياً',
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w900,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                              fontFamily: 'Cairo',
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        ...state.pendingBroadcasts.map((order) {
-                                          return PendingOrderCard(
-                                            key: ValueKey(order['orderId']),
-                                            order: order,
-                                            enabled:
-                                                !state.isStale && !state.isBusy,
-                                            onAccept: () {
-                                              context.read<OrderBloc>().add(
-                                                    OrderAcceptRequested(
-                                                        orderId:
-                                                            order['orderId']),
-                                                  );
-                                            },
-                                            onReject: () {
-                                              context.read<OrderBloc>().add(
-                                                    OrderRejectRequested(
-                                                        orderId:
-                                                            order['orderId']),
-                                                  );
-                                            },
-                                          );
-                                        }),
-                                        const SizedBox(height: 8),
-                                      ],
-                                      if (hasActive) ...[
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 4),
-                                          child: Text(
-                                            'طلباتي النشطة (${state.activeOrders.length})',
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w900,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                              fontFamily: 'Cairo',
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        ...state.activeOrders.map((order) =>
-                                            OrderCard(
-                                              order: order,
-                                              canUpdate: !state.isStale &&
-                                                  !state.isBusy,
-                                            )),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 13),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 10, bottom: 6),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? const Color(0xFF0F172A)
-                                    .withValues(alpha: 0.94)
-                                : Colors.white.withValues(alpha: 0.96),
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.12),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 11,
-                                height: 11,
-                                decoration: BoxDecoration(
-                                  color: !_isGovernorateSupported
-                                      ? const Color(0xFFF59E0B)
-                                      : _isAvailable
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFF94A3B8),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      !_isGovernorateSupported
-                                          ? (_unsupportedGovDriverTitle ??
-                                              'سيتم تفعيل الخدمة في محافظتك قريباً')
-                                          : state.isStale
-                                              ? 'جارٍ التحقق من الطلبات...'
-                                              : _isAvailable
-                                                  ? 'أنت متاح الآن لاستقبال الطلبات'
-                                                  : 'فترة العمل مغلقة حالياً',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      _isAvailable
-                                          ? 'سيظهر مسار الوصول للمطعم فور وصول أي طلب جديد'
-                                          : 'اضغط زر التوفر بالأسفل لفتح فترة العمل',
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 11.5,
-                                        color: Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'تحديث الطلبات',
-                                icon: Icon(
-                                  Icons.refresh_rounded,
-                                  color: Theme.of(context).primaryColor,
-                                ),
-                                onPressed: () {
-                                  context
-                                      .read<OrderBloc>()
-                                      .add(OrderLoadMyOrders(force: true));
-                                  context
-                                      .read<WalletBloc>()
-                                      .add(WalletLoadBalance());
-                                },
-                              ),
-                            ],
+                                ? Colors.white24
+                                : const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(99),
                           ),
                         ),
-                      ),
-              ),
+                        Flexible(
+                          child: RefreshIndicator(
+                            onRefresh: () async {
+                              context
+                                  .read<OrderBloc>()
+                                  .add(OrderLoadMyOrders(force: true));
+                              context
+                                  .read<WalletBloc>()
+                                  .add(WalletLoadBalance());
+                            },
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (hasPending) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      child: Text(
+                                        'طلبات التوصيل المتاحة حالياً',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ...state.pendingBroadcasts.map((order) {
+                                      return PendingOrderCard(
+                                        key: ValueKey(order['orderId']),
+                                        order: order,
+                                        enabled: !state.isStale && !state.isBusy,
+                                        onAccept: () {
+                                          context.read<OrderBloc>().add(
+                                                OrderAcceptRequested(
+                                                    orderId: order['orderId']),
+                                              );
+                                        },
+                                        onReject: () {
+                                          context.read<OrderBloc>().add(
+                                                OrderRejectRequested(
+                                                    orderId: order['orderId']),
+                                              );
+                                        },
+                                      );
+                                    }),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (hasActive) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      child: Text(
+                                        'طلباتي النشطة (${state.activeOrders.length})',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ...state.activeOrders.map((order) =>
+                                        OrderCard(
+                                          order: order,
+                                          canUpdate:
+                                              !state.isStale && !state.isBusy,
+                                        )),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           );
         }
