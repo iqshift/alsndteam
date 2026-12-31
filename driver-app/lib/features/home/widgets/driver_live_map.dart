@@ -49,11 +49,11 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
   double get _driverMarkerSize =>
       (24.0 + (_currentZoom - 13.0) * 3.5).clamp(22.0, 40.0);
 
-  // ثيم نظيف وهادئ لخريطة OpenStreetMap (تخفيف تشبّع الألوان الصاخبة ورفع النقاء)
+  // ثيم نظيف وهادئ لخريطة OpenStreetMap مع تباين واضح للشوارع والمباني
   static const List<double> _cleanLightMatrix = <double>[
-    0.86, 0.09, 0.05, 0, 14,
-    0.07, 0.88, 0.05, 0, 15,
-    0.06, 0.08, 0.88, 0, 18,
+    0.88, 0.07, 0.05, 0, 4,
+    0.06, 0.89, 0.05, 0, 5,
+    0.05, 0.07, 0.88, 0, 7,
     0,    0,    0,    1, 0,
   ];
 
@@ -449,19 +449,16 @@ class _DriverVehicleMarker extends StatelessWidget {
             ),
           ),
         ),
-        // صورة المركبة مباشرة بدون دائرة خلفية وبزاوية معتدلة ومنبسطة على الشارع
-        Transform.rotate(
-          angle: isCar ? 0.0 : 0.27,
-          child: Image.asset(
-            asset,
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => Icon(
-              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
-              size: size * 0.7,
-              color: color,
-            ),
+        // صورة المركبة مباشرة بدون دائرة خلفية ومعتدلة تماماً
+        Image.asset(
+          asset,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Icon(
+            isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
+            size: size * 0.7,
+            color: color,
           ),
         ),
       ],
