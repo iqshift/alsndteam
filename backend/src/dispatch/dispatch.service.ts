@@ -241,7 +241,6 @@ export class DispatchService implements OnModuleInit {
       const zoneName =
         (order.restaurant as any)?.restaurantZone?.name ||
         (order as any)?.zone?.name ||
-        order.restaurant.address ||
         '';
 
       this.events.notifyDriverNewOrder(driver.id, {
