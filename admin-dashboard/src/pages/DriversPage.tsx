@@ -146,6 +146,7 @@ export default function DriversPage() {
   const handleToggleAcceptBikeOrders = async (driver: any) => {
     if (!canUpdate || togglingBikeDriverId === driver.id) return;
     const nextValue = !driver.canAcceptBikeOrders;
+    const otherVehicleLabel = driver.vehicleType === 'car' ? 'الدراجات' : 'السيارات';
     setTogglingBikeDriverId(driver.id);
     setDrivers(prev =>
       prev.map(d => (d.id === driver.id ? { ...d, canAcceptBikeOrders: nextValue } : d))
@@ -154,14 +155,14 @@ export default function DriversPage() {
       await driversAPI.update(driver.id, { canAcceptBikeOrders: nextValue });
       toast.success(
         nextValue
-          ? `تم تفعيل استلام طلبات الدراجات للسائق ${driver.name}`
-          : `تم إيقاف استلام طلبات الدراجات للسائق ${driver.name}`
+          ? `تم تفعيل استلام طلبات ${otherVehicleLabel} للسائق ${driver.name}`
+          : `تم إيقاف استلام طلبات ${otherVehicleLabel} للسائق ${driver.name}`
       );
     } catch (err: any) {
       setDrivers(prev =>
         prev.map(d => (d.id === driver.id ? { ...d, canAcceptBikeOrders: !nextValue } : d))
       );
-      toast.error(err.response?.data?.message || 'فشل تحديث صلاحية استلام طلبات الدراجة');
+      toast.error(err.response?.data?.message || 'فشل تحديث صلاحية استلام الطلبات');
     } finally {
       setTogglingBikeDriverId(null);
     }
@@ -192,7 +193,7 @@ export default function DriversPage() {
         name: editForm.name,
         phone: editForm.phone,
         vehicleType: editForm.vehicleType,
-        canAcceptBikeOrders: editForm.vehicleType === 'car' ? editForm.canAcceptBikeOrders : false,
+        canAcceptBikeOrders: editForm.canAcceptBikeOrders,
       };
       if (editForm.password.trim()) {
         payload.password = editForm.password;
@@ -701,7 +702,7 @@ export default function DriversPage() {
               <th style={{ width: 64 }}>الصورة</th>
               <th>الاسم</th>
               <th>الهاتف</th>
-              <th>المركبة / طلبات الدراجة</th>
+              <th>المركبة / استلام المركبة الأخرى</th>
               <th>الرصيد</th>
               <th>الحالة</th>
               <th>التوفر</th>
@@ -737,7 +738,7 @@ export default function DriversPage() {
               </td></tr>
             ) : (
               filteredDrivers.map(driver => (
-                <tr 
+                <tr
                   key={driver.id}
                   className="clickable-row"
                   onClick={() => {
@@ -814,59 +815,61 @@ export default function DriversPage() {
                       <span className={`vehicle-badge ${driver.vehicleType === 'car' ? 'is-car' : 'is-bike'}`}>
                         {driver.vehicleType === 'car' ? 'سيارة' : 'دراجة'}
                       </span>
-                      {driver.vehicleType === 'car' && (
-                        <label
+                      <label
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          cursor: canUpdate ? 'pointer' : 'default',
+                          fontSize: 11.5,
+                          color: driver.canAcceptBikeOrders ? '#047857' : 'var(--text-secondary)',
+                          fontWeight: 700,
+                          userSelect: 'none',
+                        }}
+                        title={
+                          driver.vehicleType === 'car'
+                            ? 'السماح لسائق السيارة باستلام طلبات الدراجات أيضاً'
+                            : 'السماح لسائق الدراجة باستلام طلبات السيارات أيضاً'
+                        }
+                      >
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(driver.canAcceptBikeOrders)}
+                          disabled={!canUpdate || togglingBikeDriverId === driver.id}
+                          onClick={() => handleToggleAcceptBikeOrders(driver)}
                           style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            cursor: canUpdate ? 'pointer' : 'default',
-                            fontSize: 11.5,
-                            color: driver.canAcceptBikeOrders ? '#047857' : 'var(--text-secondary)',
-                            fontWeight: 700,
-                            userSelect: 'none',
+                            width: 38,
+                            height: 22,
+                            borderRadius: 999,
+                            border: 'none',
+                            padding: 2,
+                            backgroundColor: driver.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
+                            position: 'relative',
+                            cursor: canUpdate ? 'pointer' : 'not-allowed',
+                            transition: 'background-color 0.2s ease',
+                            opacity: togglingBikeDriverId === driver.id ? 0.6 : 1,
+                            flexShrink: 0,
                           }}
-                          title="السماح لسائق السيارة باستلام طلبات الدراجات أيضاً"
                         >
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={Boolean(driver.canAcceptBikeOrders)}
-                            disabled={!canUpdate || togglingBikeDriverId === driver.id}
-                            onClick={() => handleToggleAcceptBikeOrders(driver)}
+                          <span
                             style={{
-                              width: 38,
-                              height: 22,
-                              borderRadius: 999,
-                              border: 'none',
-                              padding: 2,
-                              backgroundColor: driver.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
-                              position: 'relative',
-                              cursor: canUpdate ? 'pointer' : 'not-allowed',
-                              transition: 'background-color 0.2s ease',
-                              opacity: togglingBikeDriverId === driver.id ? 0.6 : 1,
-                              flexShrink: 0,
+                              display: 'block',
+                              width: 18,
+                              height: 18,
+                              borderRadius: '50%',
+                              backgroundColor: '#ffffff',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                              transform: driver.canAcceptBikeOrders ? 'translateX(-16px)' : 'translateX(0)',
+                              transition: 'transform 0.2s ease',
                             }}
-                          >
-                            <span
-                              style={{
-                                display: 'block',
-                                width: 18,
-                                height: 18,
-                                borderRadius: '50%',
-                                backgroundColor: '#ffffff',
-                                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                                transform: driver.canAcceptBikeOrders ? 'translateX(-16px)' : 'translateX(0)',
-                                transition: 'transform 0.2s ease',
-                              }}
-                            />
-                          </button>
-                          <span>
-                            طلبات الدراجة:{' '}
-                            <strong>{driver.canAcceptBikeOrders ? 'مفعّل' : 'معطّل'}</strong>
-                          </span>
-                        </label>
-                      )}
+                          />
+                        </button>
+                        <span>
+                          {driver.vehicleType === 'car' ? 'طلبات الدراجة:' : 'طلبات السيارة:'}{' '}
+                          <strong>{driver.canAcceptBikeOrders ? 'مفعّل' : 'معطّل'}</strong>
+                        </span>
+                      </label>
                     </div>
                   </td>
                   <td><strong>{formatPrice(driver.walletBalance)}</strong> د.ع</td>
@@ -956,23 +959,23 @@ export default function DriversPage() {
         <div
           onClick={() => { if (!submittingEdit) setEditingDriver(null); }}
           style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.65)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 9999, padding: 16
-        }}>
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: 16
+          }}>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-            backgroundColor: '#ffffff',
-            borderRadius: 16,
-            width: '100%',
-            maxWidth: 440,
-            padding: 24,
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-            direction: 'rtl'
-          }}>
+              backgroundColor: '#ffffff',
+              borderRadius: 16,
+              width: '100%',
+              maxWidth: 440,
+              padding: 24,
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+              direction: 'rtl'
+            }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>تعديل بيانات السائق</h3>
               <button
@@ -1066,7 +1069,6 @@ export default function DriversPage() {
                         setEditForm({
                           ...editForm,
                           vehicleType: v.id,
-                          canAcceptBikeOrders: v.id === 'car' ? editForm.canAcceptBikeOrders : false,
                         })
                       }
                       style={{
@@ -1086,56 +1088,60 @@ export default function DriversPage() {
                 </div>
               </div>
 
-              {editForm.vehicleType === 'car' && (
-                <div
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
+                    {editForm.vehicleType === 'car' ? 'استلام طلبات الدراجة' : 'استلام طلبات السيارة'}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                    {editForm.vehicleType === 'car'
+                      ? 'السماح لهذا السائق باستلام طلبات الدراجات بالإضافة للسيارات'
+                      : 'السماح لهذا السائق باستلام طلبات السيارات بالإضافة للدراجات'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={editForm.canAcceptBikeOrders}
+                  onClick={() =>
+                    setEditForm({ ...editForm, canAcceptBikeOrders: !editForm.canAcceptBikeOrders })
+                  }
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 14px',
-                    borderRadius: 10,
-                    backgroundColor: '#f8fafc',
-                    border: '1px solid #e2e8f0',
+                    width: 42,
+                    height: 24,
+                    borderRadius: 999,
+                    border: 'none',
+                    padding: 2,
+                    backgroundColor: editForm.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
+                    cursor: 'pointer',
+                    transition: 'background-color 0.2s ease',
+                    flexShrink: 0,
                   }}
                 >
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>استلام طلبات الدراجة</div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>السماح لهذا السائق باستلام طلبات الدراجات بالإضافة للسيارات</div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={editForm.canAcceptBikeOrders}
-                    onClick={() =>
-                      setEditForm({ ...editForm, canAcceptBikeOrders: !editForm.canAcceptBikeOrders })
-                    }
+                  <span
                     style={{
-                      width: 42,
-                      height: 24,
-                      borderRadius: 999,
-                      border: 'none',
-                      padding: 2,
-                      backgroundColor: editForm.canAcceptBikeOrders ? '#10b981' : '#cbd5e1',
-                      cursor: 'pointer',
-                      transition: 'background-color 0.2s ease',
-                      flexShrink: 0,
+                      display: 'block',
+                      width: 20,
+                      height: 20,
+                      borderRadius: '50%',
+                      backgroundColor: '#ffffff',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      transform: editForm.canAcceptBikeOrders ? 'translateX(-18px)' : 'translateX(0)',
+                      transition: 'transform 0.2s ease',
                     }}
-                  >
-                    <span
-                      style={{
-                        display: 'block',
-                        width: 20,
-                        height: 20,
-                        borderRadius: '50%',
-                        backgroundColor: '#ffffff',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                        transform: editForm.canAcceptBikeOrders ? 'translateX(-18px)' : 'translateX(0)',
-                        transition: 'transform 0.2s ease',
-                      }}
-                    />
-                  </button>
-                </div>
-              )}
+                  />
+                </button>
+              </div>
 
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>كلمة المرور الجديدة (اختياري)</label>
@@ -1177,23 +1183,23 @@ export default function DriversPage() {
         <div
           onClick={() => { if (!isDeleting) setDeletingDriver(null); }}
           style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.65)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 9999, padding: 16
-        }}>
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: 16
+          }}>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-            backgroundColor: '#ffffff',
-            borderRadius: 16,
-            width: '100%',
-            maxWidth: 440,
-            padding: 24,
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-            direction: 'rtl'
-          }}>
+              backgroundColor: '#ffffff',
+              borderRadius: 16,
+              width: '100%',
+              maxWidth: 440,
+              padding: 24,
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+              direction: 'rtl'
+            }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, color: '#ef4444' }}>
               <div style={{
                 width: 44, height: 44, borderRadius: '50%',

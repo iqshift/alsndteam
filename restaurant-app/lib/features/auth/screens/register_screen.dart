@@ -892,8 +892,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
           style:
               const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
           decoration: InputDecoration(
-            labelText: 'اسم العمل التجاري',
-            hintText: 'مثال: مطعم الشيف، بقالة النور...',
+            labelText: 'اسم المحل أو العمل التجاري',
+            hintText: 'أدخل اسم المحل أو المطعم',
+            hintStyle: const TextStyle(
+              color: Color(0xFF94A3B8),
+              fontWeight: FontWeight.w500,
+              fontFamily: 'Cairo',
+              fontSize: 13.5,
+            ),
             prefixIcon: Icon(Icons.storefront_rounded, color: primaryColor),
             floatingLabelBehavior: FloatingLabelBehavior.auto,
             filled: true,

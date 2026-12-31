@@ -161,16 +161,12 @@ export class DispatchService implements OnModuleInit {
       whereDriver.governorateId = order.governorateId;
     }
 
-    // فلترة السائقين حسب نوع المركبة المطلوبة في الطلب
+    // فلترة السائقين حسب نوع المركبة المطلوبة في الطلب + سويج استلام طلبات المركبة الأخرى
     const requestedVehicle = order.vehicleType === 'car' ? 'car' : 'bike';
-    if (requestedVehicle === 'car') {
-      whereDriver.vehicleType = 'car';
-    } else {
-      whereDriver.OR = [
-        { vehicleType: 'bike' },
-        { vehicleType: 'car', canAcceptBikeOrders: true },
-      ];
-    }
+    whereDriver.OR = [
+      { vehicleType: requestedVehicle },
+      { canAcceptBikeOrders: true },
+    ];
 
     // Find available drivers
     const allDrivers = await this.prisma.driver.findMany({

@@ -117,6 +117,9 @@ export class DriversService {
         for (const order of activeOrders) {
           const totalRequiredDeduction = Number(order.driverDeduction) + Number(order.restaurantCommission);
           if (Number(updated.walletBalance) <= 0 || Number(updated.walletBalance) < totalRequiredDeduction) continue;
+          const orderVehicle = order.vehicleType === 'car' ? 'car' : 'bike';
+          const driverVehicle = updated.vehicleType === 'car' ? 'car' : 'bike';
+          if (orderVehicle !== driverVehicle && !updated.canAcceptBikeOrders) continue;
 
           // حساب المسافة
           const dist = this.calculateDistance(
@@ -336,9 +339,6 @@ export class DriversService {
     if (data.photo !== undefined) updateData.photo = data.photo;
     if (data.vehicleType === 'car' || data.vehicleType === 'bike') {
       updateData.vehicleType = data.vehicleType;
-      if (data.vehicleType === 'bike') {
-        updateData.canAcceptBikeOrders = false;
-      }
     }
     if (typeof data.canAcceptBikeOrders === 'boolean') {
       updateData.canAcceptBikeOrders = data.canAcceptBikeOrders;
@@ -570,6 +570,8 @@ export class DriversService {
         walletBalance: driver.walletBalance,
         status: driver.status,
         photo: driver.photo,
+        vehicleType: driver.vehicleType,
+        canAcceptBikeOrders: driver.canAcceptBikeOrders,
         createdAt: driver.createdAt,
       },
       stats: {
