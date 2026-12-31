@@ -163,13 +163,21 @@ class _NewOrderDialogState extends State<NewOrderDialog>
     final restaurantName =
         widget.order['restaurantName']?.toString() ?? 'غير معروف';
     final restaurantImage = widget.order['restaurantImage']?.toString();
+    final zoneName = (widget.order['zoneName'] ??
+            widget.order['restaurantZoneName'] ??
+            widget.order['zone']?['name'] ??
+            widget.order['restaurantAddress'] ??
+            '')
+        .toString()
+        .trim();
+    final hasZone = zoneName.isNotEmpty && zoneName != 'لا يوجد';
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       elevation: 16,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).cardColor,
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,10 +189,11 @@ class _NewOrderDialogState extends State<NewOrderDialog>
             Text(
               restaurantName,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
-                color: Color(0xFF1E293B),
+                color: Theme.of(context).colorScheme.onSurface,
+                fontFamily: 'Cairo',
               ),
             ),
             const SizedBox(height: 4),
@@ -195,9 +204,41 @@ class _NewOrderDialogState extends State<NewOrderDialog>
                 fontSize: 12,
                 color: Color(0xFF64748B),
                 fontWeight: FontWeight.w600,
+                fontFamily: 'Cairo',
               ),
             ),
-            const SizedBox(height: 18),
+            if (hasZone) ...[
+              const SizedBox(height: 10),
+              Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color:
+                        Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.location_on_rounded,
+                          size: 15, color: Theme.of(context).primaryColor),
+                      const SizedBox(width: 4),
+                      Text(
+                        zoneName,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).primaryColor,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
             if (widget.order['nearestLandmark'] != null &&
                 widget.order['nearestLandmark'].toString().trim().isNotEmpty &&
                 widget.order['nearestLandmark'].toString().trim() !=

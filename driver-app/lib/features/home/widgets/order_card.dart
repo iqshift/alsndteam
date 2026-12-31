@@ -114,10 +114,18 @@ class OrderCard extends StatelessWidget {
 
     final notes = order['nearestLandmark']?.toString().trim() ?? '';
     final hasNotes = notes.isNotEmpty && notes != 'لا يوجد';
+    final zoneName = (order['zoneName'] ??
+            restaurant?['restaurantZone']?['name'] ??
+            order['zone']?['name'] ??
+            restaurant?['address'] ??
+            '')
+        .toString()
+        .trim();
+    final hasZone = zoneName.isNotEmpty && zoneName != 'لا يوجد';
 
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(
@@ -126,8 +134,9 @@ class OrderCard extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Restaurant Info Header with Photo
@@ -149,20 +158,57 @@ class OrderCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Row(
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(_getBusinessIcon(type),
-                              size: 13, color: const Color(0xFF64748B)),
-                          const SizedBox(width: 4),
-                          Text(
-                            _getStoreLabel(type),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                              fontWeight: FontWeight.w600,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_getBusinessIcon(type),
+                                  size: 13, color: const Color(0xFF64748B)),
+                              const SizedBox(width: 4),
+                              Text(
+                                _getStoreLabel(type),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
+                          if (hasZone)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .primaryColor
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.location_on_rounded,
+                                      size: 12,
+                                      color: Theme.of(context).primaryColor),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    zoneName,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Theme.of(context).primaryColor,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ],

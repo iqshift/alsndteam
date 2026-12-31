@@ -197,62 +197,48 @@ class _PendingOrderCardState extends State<PendingOrderCard>
     final restaurantName =
         widget.order['restaurantName']?.toString() ?? 'غير معروف';
     final restaurantImage = widget.order['restaurantImage']?.toString();
+    final zoneName = (widget.order['zoneName'] ??
+            widget.order['restaurantZoneName'] ??
+            widget.order['restaurant']?['restaurantZone']?['name'] ??
+            widget.order['zone']?['name'] ??
+            widget.order['restaurantAddress'] ??
+            widget.order['restaurant']?['address'] ??
+            '')
+        .toString()
+        .trim();
+    final hasZone = zoneName.isNotEmpty && zoneName != 'لا يوجد';
+    final rawNotes = widget.order['nearestLandmark']?.toString().trim() ?? '';
+    final hasNotes = rawNotes.isNotEmpty && rawNotes != 'لا يوجد';
 
     final isUrgent = _countdown <= 10;
-    final primaryAccent =
-        isUrgent ? const Color(0xFFEF4444) : const Color(0xFF5C73FF);
+    final primaryColor = Theme.of(context).primaryColor;
+    final primaryAccent = isUrgent ? const Color(0xFFEF4444) : primaryColor;
 
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(
-          color: primaryAccent.withValues(alpha: isUrgent ? 0.3 : 0.15),
+          color: primaryAccent.withValues(alpha: isUrgent ? 0.35 : 0.18),
           width: 1.5,
         ),
       ),
       color: isUrgent
           ? Color.alphaBlend(
-              Colors.red.withValues(alpha: 0.08), Theme.of(context).cardColor)
+              Colors.red.withValues(alpha: 0.06), Theme.of(context).cardColor)
           : Theme.of(context).cardColor,
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Bar: Wave badge
-            Row(
-              children: [
-                if (widget.order['tier'] != null)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF5C73FF).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                          color:
-                              const Color(0xFF5C73FF).withValues(alpha: 0.15)),
-                    ),
-                    child: Text(
-                      'موجة ${widget.order['tier']}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF5C73FF),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Header Row: Restaurant Image + Name + Store Type
+            // Header Row: Restaurant Image + Name + Zone Badge + Countdown Pill
             Row(
               children: [
                 _buildRestaurantAvatar(restaurantImage, restaurantName, type),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,28 +246,89 @@ class _PendingOrderCardState extends State<PendingOrderCard>
                       Text(
                         restaurantName,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w900,
                           color: Theme.of(context).colorScheme.onSurface,
+                          fontFamily: 'Cairo',
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Row(
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(_getBusinessIcon(type),
-                              size: 13, color: const Color(0xFF64748B)),
-                          const SizedBox(width: 4),
-                          Text(
-                            _getStoreLabel(type),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                              fontWeight: FontWeight.w600,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_getBusinessIcon(type),
+                                  size: 13, color: const Color(0xFF64748B)),
+                              const SizedBox(width: 4),
+                              Text(
+                                _getStoreLabel(type),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ],
                           ),
+                          if (hasZone)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.location_on_rounded,
+                                      size: 12, color: primaryColor),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    zoneName,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: primaryColor,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: primaryAccent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.timer_outlined,
+                          size: 14, color: primaryAccent),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${_countdown}ث',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: primaryAccent,
+                          fontFamily: 'Cairo',
+                        ),
                       ),
                     ],
                   ),
@@ -289,62 +336,34 @@ class _PendingOrderCardState extends State<PendingOrderCard>
               ],
             ),
 
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(height: 1, color: Color(0xFFF1F5F9)),
-            ),
-
-            // Notes (only if provided)
-            if (widget.order['nearestLandmark'] != null &&
-                widget.order['nearestLandmark'].toString().trim().isNotEmpty &&
-                widget.order['nearestLandmark'].toString().trim() !=
-                    'لا يوجد') ...[
+            if (hasNotes) ...[
+              const SizedBox(height: 10),
               _buildInfoRow(
                 Icons.sticky_note_2_rounded,
                 'ملاحظات',
-                widget.order['nearestLandmark'].toString().trim(),
+                rawNotes,
                 iconColor: const Color(0xFFF59E0B),
               ),
-              const SizedBox(height: 16),
             ],
 
-            // Progress Bar & Countdown Label
+            const SizedBox(height: 10),
+
+            // Progress Bar
             AnimatedBuilder(
               animation: _animation,
               builder: (context, child) {
-                return Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: _animation.value,
-                        minHeight: 6,
-                        backgroundColor: const Color(0xFFF1F5F9),
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(primaryAccent),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'تخطي تلقائي خلال $_countdown ثانية',
-                          style: TextStyle(
-                            color: primaryAccent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Icon(Icons.hourglass_bottom_rounded,
-                            size: 14, color: primaryAccent),
-                      ],
-                    ),
-                  ],
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: _animation.value,
+                    minHeight: 5,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    valueColor: AlwaysStoppedAnimation<Color>(primaryAccent),
+                  ),
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Action Buttons (Accept / Skip)
             Row(
@@ -356,22 +375,23 @@ class _PendingOrderCardState extends State<PendingOrderCard>
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(13),
                       ),
                       elevation: 0,
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.check_circle_rounded, size: 20),
+                        Icon(Icons.check_circle_rounded, size: 19),
                         SizedBox(width: 6),
                         Text(
                           'قبول الطلب',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
                           ),
                         ),
                       ],
@@ -386,22 +406,23 @@ class _PendingOrderCardState extends State<PendingOrderCard>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFEF4444),
                       side: const BorderSide(
-                          color: Color(0xFFEF4444), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                          color: Color(0xFFEF4444), width: 1.4),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(13),
                       ),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.close_rounded, size: 18),
+                        Icon(Icons.close_rounded, size: 17),
                         SizedBox(width: 4),
                         Text(
                           'تخطي',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
                           ),
                         ),
                       ],

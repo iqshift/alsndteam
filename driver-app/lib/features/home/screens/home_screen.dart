@@ -107,6 +107,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _firstConfirmedOrdersFrame = false;
   String? _lastSwitchBlockReason;
   LatLng? _driverLatLng;
+  final PageController _ordersPageController =
+      PageController(viewportFraction: 0.93);
+  int _focusedOrderIndex = 0;
 
   Future<void> _loadInitialMapPosition() async {
     try {
@@ -135,14 +138,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  ({LatLng location, String name})? _extractRestaurantTarget(
-      OrderActive state) {
-    Map<String, dynamic>? source;
-    if (state.activeOrders.isNotEmpty) {
-      source = state.activeOrders.first;
-    } else if (state.pendingBroadcasts.isNotEmpty) {
-      source = state.pendingBroadcasts.first;
-    }
+  ({LatLng location, String name})? _extractRestaurantTargetFromOrder(
+      Map<String, dynamic>? source) {
     if (source == null) return null;
 
     final restaurantMap = source['restaurant'] is Map
@@ -318,6 +315,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ordersPageController.dispose();
     _fcmSub?.cancel();
     _notificationTapSub?.cancel();
     _walletRewardSub?.cancel();
@@ -1245,14 +1243,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
         if (state is OrderActive) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
-          final target = _extractRestaurantTarget(state);
           final hasPending = state.pendingBroadcasts.isNotEmpty &&
               state.activeOrders.length < maxAutomaticActiveOrders;
           final hasActive = state.activeOrder != null;
-          final hasOrderPanel = hasPending || hasActive;
+          final carouselItems = <({bool isPending, Map<String, dynamic> order})>[
+            if (hasPending)
+              ...state.pendingBroadcasts
+                  .map((o) => (isPending: true, order: o)),
+            if (hasActive)
+              ...state.activeOrders.map((o) => (isPending: false, order: o)),
+          ];
+          final hasOrderPanel = carouselItems.isNotEmpty;
+          final safeIndex = hasOrderPanel
+              ? _focusedOrderIndex.clamp(0, carouselItems.length - 1)
+              : 0;
+          final focusedItem = hasOrderPanel ? carouselItems[safeIndex] : null;
+          final target = _extractRestaurantTargetFromOrder(focusedItem?.order);
+
           final screenHeight = MediaQuery.of(context).size.height;
-          final panelMaxHeight = screenHeight * 0.46;
-          final bottomOverlayPad = hasOrderPanel ? (panelMaxHeight * 0.72) : 16.0;
+          final cardViewportHeight = focusedItem == null
+              ? 0.0
+              : (focusedItem.isPending ? 236.0 : 318.0)
+                  .clamp(210.0, screenHeight * 0.44);
+          final bottomOverlayPad =
+              hasOrderPanel ? (cardViewportHeight + 44.0) : 16.0;
 
           return Stack(
             children: [
@@ -1307,18 +1321,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
 
-              // 3. اللوحة السفلية العائمة (تظهر فقط عند وجود طلبات واردة أو نشطة)
+              // 3. بطاقات الطلبات العائمة بالتقليب الأفقي (تظهر فقط عند وجود طلبات)
               if (hasOrderPanel)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    constraints: BoxConstraints(maxHeight: panelMaxHeight),
+                    padding: const EdgeInsets.only(top: 8, bottom: 10),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color(0xFF0F172A).withValues(alpha: 0.96)
-                          : Colors.white.withValues(alpha: 0.97),
+                          ? const Color(0xFF0F172A).withValues(alpha: 0.94)
+                          : Colors.white.withValues(alpha: 0.95),
                       borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(24)),
                       boxShadow: [
@@ -1332,100 +1346,129 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 40,
-                          height: 4,
-                          margin: const EdgeInsets.only(top: 10, bottom: 6),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white24
-                                : const Color(0xFFCBD5E1),
-                            borderRadius: BorderRadius.circular(99),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: focusedItem!.isPending
+                                      ? const Color(0xFFF59E0B)
+                                      : const Color(0xFF10B981),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                focusedItem.isPending
+                                    ? 'طلبات متاحة (${state.pendingBroadcasts.length})'
+                                    : 'طلباتي النشطة (${state.activeOrders.length})',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                              const Spacer(),
+                              if (carouselItems.length > 1)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 9, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .primaryColor
+                                        .withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${safeIndex + 1} / ${carouselItems.length}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Theme.of(context).primaryColor,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        Flexible(
-                          child: RefreshIndicator(
-                            onRefresh: () async {
-                              context
-                                  .read<OrderBloc>()
-                                  .add(OrderLoadMyOrders(force: true));
-                              context
-                                  .read<WalletBloc>()
-                                  .add(WalletLoadBalance());
+                        SizedBox(
+                          height: cardViewportHeight,
+                          child: PageView.builder(
+                            controller: _ordersPageController,
+                            itemCount: carouselItems.length,
+                            onPageChanged: (index) {
+                              if (mounted && _focusedOrderIndex != index) {
+                                setState(() => _focusedOrderIndex = index);
+                              }
                             },
-                            child: SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (hasPending) ...[
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 4),
-                                      child: Text(
-                                        'طلبات التوصيل المتاحة حالياً',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w900,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
-                                          fontFamily: 'Cairo',
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    ...state.pendingBroadcasts.map((order) {
-                                      return PendingOrderCard(
-                                        key: ValueKey(order['orderId']),
-                                        order: order,
-                                        enabled: !state.isStale && !state.isBusy,
+                            itemBuilder: (context, index) {
+                              final item = carouselItems[index];
+                              return SingleChildScrollView(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 2),
+                                child: item.isPending
+                                    ? PendingOrderCard(
+                                        key: ValueKey(item.order['orderId']),
+                                        order: item.order,
+                                        enabled:
+                                            !state.isStale && !state.isBusy,
                                         onAccept: () {
                                           context.read<OrderBloc>().add(
                                                 OrderAcceptRequested(
-                                                    orderId: order['orderId']),
+                                                    orderId:
+                                                        item.order['orderId']),
                                               );
                                         },
                                         onReject: () {
                                           context.read<OrderBloc>().add(
                                                 OrderRejectRequested(
-                                                    orderId: order['orderId']),
+                                                    orderId:
+                                                        item.order['orderId']),
                                               );
                                         },
-                                      );
-                                    }),
-                                    const SizedBox(height: 8),
-                                  ],
-                                  if (hasActive) ...[
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 4),
-                                      child: Text(
-                                        'طلباتي النشطة (${state.activeOrders.length})',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w900,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
-                                          fontFamily: 'Cairo',
-                                        ),
+                                      )
+                                    : OrderCard(
+                                        key: ValueKey(item.order['id']),
+                                        order: item.order,
+                                        canUpdate:
+                                            !state.isStale && !state.isBusy,
                                       ),
+                              );
+                            },
+                          ),
+                        ),
+                        if (carouselItems.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List.generate(
+                                carouselItems.length,
+                                (idx) {
+                                  final active = idx == safeIndex;
+                                  return AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 3),
+                                    width: active ? 20 : 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? Theme.of(context).primaryColor
+                                          : const Color(0xFFCBD5E1),
+                                      borderRadius: BorderRadius.circular(99),
                                     ),
-                                    const SizedBox(height: 8),
-                                    ...state.activeOrders.map((order) =>
-                                        OrderCard(
-                                          order: order,
-                                          canUpdate:
-                                              !state.isStale && !state.isBusy,
-                                        )),
-                                  ],
-                                ],
+                                  );
+                                },
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),

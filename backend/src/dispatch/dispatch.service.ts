@@ -75,7 +75,12 @@ export class DispatchService implements OnModuleInit {
   async broadcastOrder(orderId: string, tier: number = 1) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { restaurant: true },
+      include: {
+        restaurant: {
+          include: { restaurantZone: { select: { name: true } } },
+        },
+        zone: { select: { name: true } },
+      },
     });
 
     if (!order || order.status !== 'searching_driver') return;
@@ -233,11 +238,21 @@ export class DispatchService implements OnModuleInit {
         },
       });
 
+      const zoneName =
+        (order.restaurant as any)?.restaurantZone?.name ||
+        (order as any)?.zone?.name ||
+        order.restaurant.address ||
+        '';
+
       this.events.notifyDriverNewOrder(driver.id, {
         orderId,
         restaurantName: order.restaurant.name,
         restaurantImage: order.restaurant.imageUrl,
         businessType: order.restaurant.businessType,
+        restaurantLat: Number(order.restaurant.lat),
+        restaurantLng: Number(order.restaurant.lng),
+        zoneName,
+        vehicleType: order.vehicleType || 'bike',
         deliveryPrice: order.deliveryPrice,
         driverDeduction: order.driverDeduction,
         restaurantCommission: order.restaurantCommission,
