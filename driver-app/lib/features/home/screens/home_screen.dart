@@ -1261,12 +1261,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final target = _extractRestaurantTargetFromOrder(focusedItem?.order);
 
           final screenHeight = MediaQuery.of(context).size.height;
+          final focusedRawNotes = (focusedItem?.order['nearestLandmark']
+                      ?.toString()
+                      .trim() ??
+                  '')
+              .replaceFirst(
+                  RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+              .trim();
+          final focusedHasNotes =
+              focusedRawNotes.isNotEmpty && focusedRawNotes != 'لا يوجد';
           final cardViewportHeight = focusedItem == null
               ? 0.0
-              : (focusedItem.isPending ? 236.0 : 340.0)
-                  .clamp(210.0, screenHeight * 0.45);
+              : (focusedItem.isPending
+                      ? (focusedHasNotes ? 225.0 : 184.0)
+                      : (focusedHasNotes ? 186.0 : 138.0))
+                  .clamp(132.0, screenHeight * 0.36);
           final bottomOverlayPad =
-              hasOrderPanel ? (cardViewportHeight + 54.0) : 16.0;
+              hasOrderPanel ? (cardViewportHeight + 52.0) : 16.0;
 
           return Stack(
             children: [

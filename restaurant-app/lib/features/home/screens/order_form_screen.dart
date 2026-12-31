@@ -69,16 +69,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
 
     final notes = _notesController.text.trim();
-    final vehicleLabel = _selectedVehicle == 'car' ? 'سيارة' : 'دراجة';
-    final combinedNotes = notes.isNotEmpty
-        ? 'المركبة: $vehicleLabel | $notes'
-        : 'المركبة: $vehicleLabel';
 
     FocusScope.of(context).unfocus();
     context.read<OrderBloc>().add(OrderSubmit(
           customerPhone: 'لا يوجد',
           customerAddress: 'لا يوجد',
-          nearestLandmark: combinedNotes,
+          nearestLandmark: notes.isNotEmpty ? notes : 'لا يوجد',
           orderValue: 0,
           zoneId: defaultZoneId,
           vehicleType: _selectedVehicle,

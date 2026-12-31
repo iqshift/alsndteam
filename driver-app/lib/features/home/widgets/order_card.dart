@@ -102,6 +102,17 @@ class OrderCard extends StatelessWidget {
     );
   }
 
+  static String _extractRealNotes(dynamic raw) {
+    var text = raw?.toString().trim() ?? '';
+    if (text.isEmpty || text == 'لا يوجد') return '';
+    // إزالة بادئة "المركبة: دراجة" أو "المركبة: سيارة" لأنها ليست ملاحظة
+    text = text
+        .replaceFirst(RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+        .trim();
+    if (text.isEmpty || text == 'لا يوجد') return '';
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final restaurant = order['restaurant'] as Map<String, dynamic>?;
@@ -112,8 +123,8 @@ class OrderCard extends StatelessWidget {
     final restaurantImage = restaurant?['imageUrl']?.toString() ??
         order['restaurantImage']?.toString();
 
-    final notes = order['nearestLandmark']?.toString().trim() ?? '';
-    final hasNotes = notes.isNotEmpty && notes != 'لا يوجد';
+    final notes = _extractRealNotes(order['nearestLandmark']);
+    final hasNotes = notes.isNotEmpty;
     final zoneName = (order['zoneName'] ??
             restaurant?['restaurantZone']?['name'] ??
             order['zone']?['name'] ??
@@ -127,74 +138,80 @@ class OrderCard extends StatelessWidget {
       elevation: 0,
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: _statusColor.withValues(alpha: 0.18),
-          width: 1.5,
+          width: 1.4,
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Restaurant Info Header with Photo
+            // صف مضغوط: صورة المطعم + الاسم + المنطقة + الاتصال/واتساب
             Row(
               children: [
-                _buildRestaurantAvatar(restaurantImage, restaurantName, type),
-                const SizedBox(width: 12),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: _buildRestaurantAvatar(
+                      restaurantImage, restaurantName, type),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        restaurantName,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              restaurantName,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontFamily: 'Cairo',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '#${order['orderNumber'] ?? '—'}',
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 3),
                       Wrap(
                         spacing: 6,
-                        runSpacing: 4,
+                        runSpacing: 3,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_getBusinessIcon(type),
-                                  size: 13, color: const Color(0xFF64748B)),
-                              const SizedBox(width: 4),
-                              Text(
-                                _getStoreLabel(type),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
                           if (hasZone)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2),
+                                  horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
                                 color: Theme.of(context)
                                     .primaryColor
                                     .withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(7),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.location_on_rounded,
-                                      size: 12,
+                                      size: 11.5,
                                       color: Theme.of(context).primaryColor),
                                   const SizedBox(width: 3),
                                   Text(
@@ -208,109 +225,88 @@ class OrderCard extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                            )
+                          else
+                            Text(
+                              _getStoreLabel(type),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                         ],
                       ),
                     ],
                   ),
                 ),
-                // Contact Buttons for Restaurant
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _statusColor.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '#${order['orderNumber'] ?? '—'}',
-                        textDirection: TextDirection.ltr,
-                        semanticsLabel:
-                            'رقم الطلب ${order['orderNumber'] ?? 'غير متوفر'}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white
-                              : Colors.black,
+                    InkWell(
+                      onTap: _callRestaurant,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
+                        child: const Icon(Icons.call_rounded,
+                            color: Color(0xFF10B981), size: 17),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        InkWell(
-                          onTap: _callRestaurant,
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.call_rounded,
-                                color: Color(0xFF10B981), size: 18),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          onTap: _whatsappRestaurant,
-                          borderRadius: BorderRadius.circular(10),
-                          child: const WhatsAppIcon(size: 34),
-                        ),
-                      ],
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: _whatsappRestaurant,
+                      borderRadius: BorderRadius.circular(10),
+                      child: const WhatsAppIcon(size: 31),
                     ),
                   ],
                 ),
               ],
             ),
 
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(color: Color(0xFFF1F5F9), height: 1),
-            ),
-
-            // Restaurant Location
-            InkWell(
-              onTap: () => _openMapChooser(context),
-              borderRadius: BorderRadius.circular(12),
-              child: _buildInfoTile(
-                context,
-                Icons.location_on_rounded,
-                'موقع ${_getStoreLabel(type)}',
-                'عرض الموقع على الخريطة',
-                iconColor: const Color(0xFF5C73FF),
-                trailing: const Icon(
-                  Icons.navigation_rounded,
-                  size: 18,
-                  color: Color(0xFF5C73FF),
-                ),
-              ),
-            ),
-
-            // Notes
+            // الملاحظات الحقيقية فقط (إن وجدت)
             if (hasNotes) ...[
-              const SizedBox(height: 8),
-              _buildInfoTile(
-                context,
-                Icons.sticky_note_2_rounded,
-                'ملاحظات',
-                notes,
-                iconColor: const Color(0xFFF59E0B),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.sticky_note_2_rounded,
+                        size: 15, color: Color(0xFFF59E0B)),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        notes,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
 
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(color: Color(0xFFF1F5F9), height: 1),
-            ),
+            const SizedBox(height: 12),
 
-            // Action Buttons based on status
+            // أزرار الإجراء بشكل مضغوط في صف واحد
             _buildActionButtons(context),
           ],
         ),
@@ -373,32 +369,14 @@ class OrderCard extends StatelessWidget {
   }
 
   Widget _buildActionButtons(BuildContext context) {
-    final restaurant = order['restaurant'] as Map<String, dynamic>?;
     final status = order['status']?.toString();
 
     switch (status) {
       case 'assigned':
-        return Column(
+        return Row(
           children: [
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _openMapChooser(context),
-                icon: const Icon(Icons.navigation_rounded, size: 18),
-                label: Text(_getDestinationLabel(restaurant)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF5C73FF),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  elevation: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
+            Expanded(
+              flex: 2,
               child: ElevatedButton.icon(
                 onPressed: !canUpdate
                     ? null
@@ -408,15 +386,43 @@ class OrderCard extends StatelessWidget {
                             status: 'arrived_at_restaurant',
                           ),
                         ),
-                icon: const Icon(Icons.pin_drop_rounded, size: 20),
-                label: const Text('لقد وصلت'),
+                icon: const Icon(Icons.pin_drop_rounded, size: 18),
+                label: const Text(
+                  'لقد وصلت',
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5),
+                ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7C3AED),
+                  backgroundColor: Theme.of(context).primaryColor,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                      borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
                   elevation: 0,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 1,
+              child: OutlinedButton.icon(
+                onPressed: () => _openMapChooser(context),
+                icon: const Icon(Icons.navigation_rounded, size: 16),
+                label: const Text(
+                  'التوجه',
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF3B82F6),
+                  side: const BorderSide(color: Color(0xFF93C5FD), width: 1.3),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
                 ),
               ),
             ),
@@ -436,14 +442,20 @@ class OrderCard extends StatelessWidget {
                         status: 'heading_to_customer',
                       ),
                     ),
-            icon: const Icon(Icons.local_mall_rounded, size: 20),
-            label: const Text('تم الاستلام - في الطريق للعميل'),
+            icon: const Icon(Icons.local_mall_rounded, size: 18),
+            label: const Text(
+              'تم الاستلام - في الطريق للعميل',
+              style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF7C3AED),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-              padding: const EdgeInsets.symmetric(vertical: 16),
+                  borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               elevation: 0,
             ),
           ),
@@ -462,14 +474,20 @@ class OrderCard extends StatelessWidget {
                         status: 'delivered',
                       ),
                     ),
-            icon: const Icon(Icons.check_circle_rounded, size: 20),
-            label: const Text('تم التوصيل وتسليم الطلب'),
+            icon: const Icon(Icons.check_circle_rounded, size: 18),
+            label: const Text(
+              'تم التوصيل وتسليم الطلب',
+              style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF10B981),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-              padding: const EdgeInsets.symmetric(vertical: 16),
+                  borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               elevation: 0,
             ),
           ),

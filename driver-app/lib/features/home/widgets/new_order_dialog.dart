@@ -239,14 +239,23 @@ class _NewOrderDialogState extends State<NewOrderDialog>
               ),
             ],
             const SizedBox(height: 16),
-            if (widget.order['nearestLandmark'] != null &&
-                widget.order['nearestLandmark'].toString().trim().isNotEmpty &&
-                widget.order['nearestLandmark'].toString().trim() !=
+            if (((widget.order['nearestLandmark']?.toString().trim() ?? '')
+                    .replaceFirst(
+                        RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+                    .trim())
+                .isNotEmpty &&
+                ((widget.order['nearestLandmark']?.toString().trim() ?? '')
+                    .replaceFirst(
+                        RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+                    .trim()) !=
                     'لا يوجد') ...[
               _buildInfoRow(
                 Icons.sticky_note_2_rounded,
                 'ملاحظات',
-                widget.order['nearestLandmark'].toString().trim(),
+                (widget.order['nearestLandmark']?.toString().trim() ?? '')
+                    .replaceFirst(
+                        RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+                    .trim(),
                 iconColor: const Color(0xFFF59E0B),
               ),
               const SizedBox(height: 20),

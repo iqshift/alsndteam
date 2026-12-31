@@ -207,7 +207,9 @@ class _PendingOrderCardState extends State<PendingOrderCard>
         .toString()
         .trim();
     final hasZone = zoneName.isNotEmpty && zoneName != 'لا يوجد';
-    final rawNotes = widget.order['nearestLandmark']?.toString().trim() ?? '';
+    final rawNotes = (widget.order['nearestLandmark']?.toString().trim() ?? '')
+        .replaceFirst(RegExp(r'^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?'), '')
+        .trim();
     final hasNotes = rawNotes.isNotEmpty && rawNotes != 'لا يوجد';
 
     final isUrgent = _countdown <= 10;
