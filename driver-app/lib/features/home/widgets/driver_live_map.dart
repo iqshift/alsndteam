@@ -53,7 +53,7 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
   bool _isProgrammaticMove = false;
 
   double get _driverMarkerSize =>
-      (24.0 + (_currentZoom - 13.0) * 3.5).clamp(22.0, 42.0);
+      (26.0 + (_currentZoom - 13.0) * 4.0).clamp(24.0, 48.0);
 
   // ثيم نظيف وهادئ لخريطة OpenStreetMap مع تباين واضح للشوارع والمباني
   static const List<double> _cleanLightMatrix = <double>[
@@ -415,12 +415,13 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
                     point: _snappedDriverLocation!,
                     width: _driverMarkerSize,
                     height: _driverMarkerSize,
-                    alignment: Alignment.bottomCenter,
-                    rotate: true,
+                    alignment: Alignment.center,
+                    rotate: widget.driverVehicleType == 'car',
                     child: _DriverVehicleMarker(
                       vehicleType: widget.driverVehicleType,
                       color: primaryColor,
                       size: _driverMarkerSize,
+                      headingDeg: _navigationBearing,
                       faceRight: _shouldFaceRight,
                     ),
                   ),
@@ -530,12 +531,14 @@ class _DriverVehicleMarker extends StatelessWidget {
   final String vehicleType;
   final Color color;
   final double size;
+  final double headingDeg;
   final bool faceRight;
 
   const _DriverVehicleMarker({
     required this.vehicleType,
     required this.color,
     required this.size,
+    this.headingDeg = 0.0,
     this.faceRight = false,
   });
 
@@ -544,47 +547,39 @@ class _DriverVehicleMarker extends StatelessWidget {
     final isCar = vehicleType == 'car';
     final asset = isCar
         ? 'assets/images/vehicle_car.webp'
-        : 'assets/images/vehicle_bike.webp';
+        : 'assets/images/map_bike_marker.webp';
 
-    return Stack(
-      alignment: Alignment.bottomCenter,
-      clipBehavior: Clip.none,
-      children: [
-        // ظل أرضي خفيف جداً أسفل العجلات لإعطاء إحساس بالثبات على المسار
-        Positioned(
-          bottom: 0,
-          child: Container(
-            width: size * 0.72,
-            height: size * 0.14,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.24),
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 6,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
+    if (!isCar) {
+      // أيقونة دراجة ثلاثية الأبعاد من الأعلى تدور بدقة مع اتجاه الشارع والمسار مثل Waze
+      return Transform.rotate(
+        angle: headingDeg * math.pi / 180.0,
+        child: Image.asset(
+          asset,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Icon(
+            Icons.two_wheeler_rounded,
+            size: size * 0.7,
+            color: color,
           ),
         ),
-        // صورة المركبة مباشرة على خط المسار وتتجه تلقائياً مع اتجاه الحركة
-        Transform.flip(
-          flipX: faceRight,
-          child: Image.asset(
-            asset,
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => Icon(
-              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
-              size: size * 0.7,
-              color: color,
-            ),
-          ),
+      );
+    }
+
+    return Transform.flip(
+      flipX: faceRight,
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => Icon(
+          Icons.directions_car_rounded,
+          size: size * 0.7,
+          color: color,
         ),
-      ],
+      ),
     );
   }
 }
