@@ -4,6 +4,7 @@ import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import io from 'socket.io-client';
 import { useAuth } from '../../hooks/useAuth';
 import { useSearch } from '../../hooks/useSearch';
+import { useToast } from '../../hooks/useToast';
 import { settingsAPI, ordersAPI, driversAPI, restaurantsAPI, supportAPI, governoratesAPI, BACKEND_BASE_URL } from '../../services/api';
 import {
   PackageIcon,
@@ -28,31 +29,45 @@ import {
   XCircleIcon,
 } from './Icons';
 
+const navSections = [
+  { id: 'operations', label: 'العمليات والتوصيل', icon: PackageIcon },
+  { id: 'partners', label: 'المطاعم والاشتراكات', icon: StoreIcon },
+  { id: 'finance', label: 'المالية والتسويات', icon: WalletIcon },
+  { id: 'engagement', label: 'التواصل والمحتوى', icon: BellIcon },
+  { id: 'system', label: 'الإدارة والنظام', icon: SettingsIcon },
+] as const;
+
+type NavSectionId = (typeof navSections)[number]['id'];
+
 const navItems = [
   // ─── Super Admin Master System Controls ───
-  { path: '/', label: 'المركز الرئيسي والتقسيم الجغرافي', icon: GlobeIcon, resource: 'zones', category: 'superadmin', superAdminOnly: true },
-  { path: '/settlements', label: 'تسوية أرباح المشرفين', icon: DollarSignIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true },
-  { path: '/settlement-reports', label: 'تقارير وأرشيف التسويات', icon: ClipboardIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true },
-  { path: '/wallet', label: 'المحفظة وكروت الشحن', icon: WalletIcon, resource: 'wallet', category: 'superadmin', superAdminOnly: true },
-  { path: '/employees', label: 'وكلاء الشحن', icon: UsersIcon, resource: 'rechargeAgents', category: 'operational' },
-  { path: '/staff', label: 'الموظفون والمساعدون', icon: UsersIcon, resource: 'staff', category: 'superadmin', superAdminOnly: true },
+  { path: '/', label: 'المركز الرئيسي والتقسيم الجغرافي', icon: GlobeIcon, resource: 'zones', category: 'superadmin', superAdminOnly: true, section: 'operations' as NavSectionId },
+  { path: '/orders', label: 'الطلبات والتوصيل', icon: PackageIcon, resource: 'orders', category: 'operational', section: 'operations' as NavSectionId },
+  { path: '/drivers', label: 'السائقون', icon: TruckIcon, resource: 'drivers', category: 'operational', section: 'operations' as NavSectionId },
+  { path: '/tracking', label: 'تتبع الخريطة المباشر', icon: MapPinIcon, resource: 'drivers', category: 'operational', section: 'operations' as NavSectionId },
 
-  // ─── Operational Governorate Scope Items ───
-  { path: '/orders', label: 'الطلبات والتوصيل', icon: PackageIcon, resource: 'orders', category: 'operational' },
-  { path: '/drivers', label: 'السائقون', icon: TruckIcon, resource: 'drivers', category: 'operational' },
-  { path: '/tracking', label: 'تتبع الخريطة المباشر', icon: MapPinIcon, resource: 'drivers', category: 'operational' },
-  { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
-  { path: '/registration-requests', label: 'طلبات التسجيل الجديدة', icon: StoreIcon, resource: 'restaurants', category: 'operational' },
-  { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions', category: 'operational' },
-  { path: '/support', label: 'الدعم الفني والرسائل', icon: MessageIcon, resource: 'support', category: 'operational' },
-  { path: '/notifications', label: 'الإشعارات والتنبيهات', icon: BellIcon, resource: 'notifications', category: 'both' },
-  { path: '/banners', label: 'البانرات الإعلانية', icon: GlobeIcon, resource: 'settings', category: 'both' },
+  // ─── Partners & Subscriptions ───
+  { path: '/restaurants', label: 'المطاعم', icon: StoreIcon, resource: 'restaurants', category: 'operational', section: 'partners' as NavSectionId },
+  { path: '/registration-requests', label: 'طلبات التسجيل الجديدة', icon: StoreIcon, resource: 'restaurants', category: 'operational', section: 'partners' as NavSectionId },
+  { path: '/subscriptions', label: 'الاشتراكات', icon: CalendarIcon, resource: 'subscriptions', category: 'operational', section: 'partners' as NavSectionId },
 
-  // ─── Financial & General Bottom Items ───
-  { path: '/platform-revenue', label: 'أرباح المنصة', icon: DollarSignIcon, resource: 'reports', category: 'both' },
-  { path: '/reports', label: 'التقارير والتحليلات', icon: ChartIcon, resource: 'reports', category: 'operational' },
-  { path: '/audit', label: 'سجل التدقيق', icon: ClipboardIcon, resource: 'audit', category: 'superadmin' },
-  { path: '/settings', label: 'الإعدادات', icon: SettingsIcon, resource: 'settings', category: 'both' },
+  // ─── Finance & Settlements ───
+  { path: '/platform-revenue', label: 'أرباح المنصة', icon: DollarSignIcon, resource: 'reports', category: 'both', section: 'finance' as NavSectionId },
+  { path: '/settlements', label: 'تسوية أرباح المشرفين', icon: DollarSignIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true, section: 'finance' as NavSectionId },
+  { path: '/settlement-reports', label: 'تقارير وأرشيف التسويات', icon: ClipboardIcon, resource: 'reports', category: 'superadmin', superAdminOnly: true, section: 'finance' as NavSectionId },
+  { path: '/wallet', label: 'المحفظة وكروت الشحن', icon: WalletIcon, resource: 'wallet', category: 'superadmin', superAdminOnly: true, section: 'finance' as NavSectionId },
+  { path: '/employees', label: 'وكلاء الشحن', icon: UsersIcon, resource: 'rechargeAgents', category: 'operational', section: 'finance' as NavSectionId },
+
+  // ─── Communication & Content ───
+  { path: '/support', label: 'الدعم الفني والرسائل', icon: MessageIcon, resource: 'support', category: 'operational', section: 'engagement' as NavSectionId },
+  { path: '/notifications', label: 'الإشعارات والتنبيهات', icon: BellIcon, resource: 'notifications', category: 'both', section: 'engagement' as NavSectionId },
+  { path: '/banners', label: 'البانرات الإعلانية', icon: GlobeIcon, resource: 'settings', category: 'both', section: 'engagement' as NavSectionId },
+
+  // ─── System & Reports ───
+  { path: '/reports', label: 'التقارير والتحليلات', icon: ChartIcon, resource: 'reports', category: 'operational', section: 'system' as NavSectionId },
+  { path: '/staff', label: 'الموظفون والمساعدون', icon: UsersIcon, resource: 'staff', category: 'superadmin', superAdminOnly: true, section: 'system' as NavSectionId },
+  { path: '/audit', label: 'سجل التدقيق', icon: ClipboardIcon, resource: 'audit', category: 'superadmin', section: 'system' as NavSectionId },
+  { path: '/settings', label: 'الإعدادات', icon: SettingsIcon, resource: 'settings', category: 'both', section: 'system' as NavSectionId },
 ];
 
 // ─── Status maps ───
@@ -83,6 +98,7 @@ type SearchResult = {
 export default function Layout() {
   const navigate = useNavigate();
   const { user, logout, activeGovernorateId, setSelectedGovernorateId } = useAuth();
+  const toast = useToast();
   const isGlobalDashboard = user?.isSuperAdmin === true && activeGovernorateId === 'all';
   const { searchQuery, setSearchQuery } = useSearch();
   const location = useLocation();
@@ -91,6 +107,58 @@ export default function Layout() {
   const [unreadSupportCount, setUnreadSupportCount] = useState<number>(0);
   const [governoratesList, setGovernoratesList] = useState<any[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('sidebar_open_sections');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return { operations: true, partners: true, finance: false, engagement: false, system: false };
+  });
+
+  const isNavItemActive = useCallback(
+    (item: (typeof navItems)[number]) =>
+      item.path === '/'
+        ? location.pathname === '/' && isGlobalDashboard
+        : (item.path === '/orders' && location.pathname === '/' && !isGlobalDashboard) ||
+          location.pathname.startsWith(item.path),
+    [location.pathname, isGlobalDashboard]
+  );
+
+  // فتح القسم الذي يحتوي الصفحة الحالية تلقائياً
+  useEffect(() => {
+    const activeItem = navItems.find((item) => isNavItemActive(item));
+    if (activeItem) {
+      setOpenSections((prev) => {
+        if (prev[activeItem.section]) return prev;
+        const next = { ...prev, [activeItem.section]: true };
+        try {
+          localStorage.setItem('sidebar_open_sections', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+  }, [location.pathname, isNavItemActive]);
+
+  const toggleSection = (sectionId: string) => {
+    if (collapsed) {
+      setCollapsed(false);
+      setOpenSections((prev) => {
+        const next = { ...prev, [sectionId]: true };
+        try {
+          localStorage.setItem('sidebar_open_sections', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      return;
+    }
+    setOpenSections((prev) => {
+      const next = { ...prev, [sectionId]: !prev[sectionId] };
+      try {
+        localStorage.setItem('sidebar_open_sections', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // ─── Super Admin Governorate Selector Data Fetch ───
   useEffect(() => {
@@ -320,16 +388,35 @@ export default function Layout() {
 
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-header">
-          {!collapsed && <h2>لوحة التحكم</h2>}
-          <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)}>
-            {collapsed ? <PackageIcon size={18} /> : <XCircleIcon size={18} />}
+          {!collapsed && (
+            <div className="sidebar-brand">
+              <div className="sidebar-brand-mark">ز</div>
+              <div>
+                <h2>زون دليفري</h2>
+                <span>لوحة الإدارة المركزية</span>
+              </div>
+            </div>
+          )}
+          <button
+            className="collapse-btn"
+            onClick={() => setCollapsed(!collapsed)}
+            title={collapsed ? 'توسيع القائمة' : 'طي القائمة'}
+          >
+            {collapsed ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            )}
           </button>
         </div>
 
-        <nav className="sidebar-nav" style={{ padding: '8px 0' }}>
-
+        <nav className="sidebar-nav">
           {!collapsed && user?.isSuperAdmin && activeGovernorateId !== 'all' && (
-            <div style={{ padding: '0 12px 10px 12px' }}>
+            <div style={{ padding: '0 4px 10px 4px' }}>
               <button
                 onClick={() => {
                   setSelectedGovernorateId('all');
@@ -340,16 +427,16 @@ export default function Layout() {
                   background: 'var(--primary-gradient)',
                   color: '#ffffff',
                   border: 'none',
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  fontSize: 11.5,
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 6,
-                  boxShadow: '0 3px 10px rgba(37, 99, 235, 0.25)',
+                  boxShadow: '0 4px 12px rgba(92, 115, 255, 0.28)',
                 }}
               >
                 <GlobeIcon size={15} />
@@ -358,81 +445,130 @@ export default function Layout() {
             </div>
           )}
 
-          {navItems
-            .filter((item) => {
+          {(() => {
+            const visibleItems = navItems.filter((item) => {
               const isSuperAdmin = Boolean(user?.isSuperAdmin);
               const isGlobalMode = isSuperAdmin && activeGovernorateId === 'all';
               const isGovAdmin = user?.governorateId != null && !isSuperAdmin;
 
-              // 1. في وضع السوبر أدمن الشامل (كل المحافظات): إظهار جميع أدوات السوبر أدمن والبنود المشتركة
               if (isGlobalMode) {
                 return item.category === 'superadmin' || item.category === 'both';
               }
-
-              // 2. في وضع مشرف المحافظة: إظهار العناصر التشغيلية والبنود المشتركة الخاصة بمحافظته
               if (isGovAdmin) {
                 if ((item as any).superAdminOnly) return false;
                 return item.category === 'operational' || item.category === 'both';
               }
-
-              // 3. عند دخول السوبر أدمن لمنظار محافظة محددة: إظهار الأدوات التشغيلية والبنود المشتركة
               return item.category === 'operational' || item.category === 'both';
-            })
-            .map((item) => {
-              const isActive = item.path === '/'
-                ? location.pathname === '/' && isGlobalDashboard
-                : (item.path === '/orders' && location.pathname === '/' && !isGlobalDashboard)
-                  || location.pathname.startsWith(item.path);
-              const Icon = item.icon;
-              
-              const isLocked = user?.role === 'staff' && item.resource && user?.permissions?.[item.resource]?.read !== true;
+            });
+
+            return navSections.map((section) => {
+              const items = visibleItems.filter((i) => i.section === section.id);
+              if (items.length === 0) return null;
+
+              const SectionIcon = section.icon;
+              const hasActiveChild = items.some((i) => isNavItemActive(i));
+              const isOpen = collapsed ? false : Boolean(openSections[section.id]);
+              const showSectionBadge = section.id === 'engagement' && unreadSupportCount > 0;
 
               return (
-                <React.Fragment key={item.path}>
-                  {isLocked ? (
-                    <div
-                      className="nav-item locked"
-                      onClick={() => alert('عذراً، أنت غير مخول بالدخول إلى هذا القسم')}
-                      style={{
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '12px 16px',
-                        borderRadius: 12,
-                        margin: '4px 8px',
-                        color: '#94a3b8',
-                        transition: 'all 0.2s',
-                      }}
-                      title={collapsed ? `${item.label} (مغلق)` : undefined}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span className="nav-icon" style={{ display: 'flex', color: '#94a3b8' }}><Icon size={20} /></span>
-                        {!collapsed && <span className="nav-label" style={{ fontWeight: 600, fontSize: 13.5 }}>{item.label}</span>}
-                      </div>
-                      {!collapsed && (
-                        <span style={{ color: '#ef4444', display: 'flex' }}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                          </svg>
-                        </span>
-                      )}
+                <div
+                  key={section.id}
+                  className={`nav-section ${isOpen ? 'open' : ''} ${hasActiveChild ? 'has-active' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="nav-section-header"
+                    onClick={() => toggleSection(section.id)}
+                    title={collapsed ? section.label : undefined}
+                    aria-expanded={isOpen}
+                  >
+                    <span className="nav-section-title-wrap">
+                      <span className="nav-section-icon">
+                        <SectionIcon size={17} />
+                      </span>
+                      {!collapsed && <span className="nav-section-label">{section.label}</span>}
+                    </span>
+
+                    {!collapsed && (
+                      <span className="nav-section-meta">
+                        {showSectionBadge && (
+                          <span className="nav-badge">{unreadSupportCount}</span>
+                        )}
+                        <svg
+                          className={`nav-chevron ${isOpen ? 'rotated' : ''}`}
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </span>
+                    )}
+                  </button>
+
+                  {isOpen && !collapsed && (
+                    <div className="nav-section-items">
+                      {items.map((item) => {
+                        const isActive = isNavItemActive(item);
+                        const Icon = item.icon;
+                        const isLocked =
+                          user?.role === 'staff' &&
+                          item.resource &&
+                          user?.permissions?.[item.resource]?.read !== true;
+
+                        if (isLocked) {
+                          return (
+                            <div
+                              key={item.path}
+                              className="nav-item nav-sub-item locked"
+                              onClick={() =>
+                                toast.warning('عذراً، أنت غير مخول بالدخول إلى هذا القسم')
+                              }
+                            >
+                              <span className="nav-icon" style={{ color: '#94a3b8' }}>
+                                <Icon size={17} />
+                              </span>
+                              <span className="nav-label">{item.label}</span>
+                              <span style={{ color: '#ef4444', marginRight: 'auto', display: 'flex' }}>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                </svg>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <Link
+                            key={item.path}
+                            to={item.path}
+                            className={`nav-item nav-sub-item ${isActive ? 'active' : ''}`}
+                            onClick={() => setMobileOpen(false)}
+                          >
+                            <span className="nav-icon">
+                              <Icon size={17} />
+                            </span>
+                            <span className="nav-label">{item.label}</span>
+                            {item.path === '/support' && unreadSupportCount > 0 && (
+                              <span className="nav-badge" style={{ marginRight: 'auto' }}>
+                                {unreadSupportCount}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
                     </div>
-                  ) : (
-                    <Link
-                      to={item.path}
-                      className={`nav-item ${isActive ? 'active' : ''}`}
-                      title={collapsed ? item.label : undefined}
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      <span className="nav-icon"><Icon size={20} /></span>
-                      {!collapsed && <span>{item.label}</span>}
-                    </Link>
                   )}
-                </React.Fragment>
+                </div>
               );
-            })}
+            });
+          })()}
         </nav>
 
         <Link to="/profile" className="sidebar-user" style={{ textDecoration: 'none', cursor: 'pointer' }}>

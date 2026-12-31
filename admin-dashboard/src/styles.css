@@ -2258,3 +2258,188 @@ body {
 .table tbody tr.clickable-row:hover {
   background-color: var(--primary-bg);
 }
+
+/* ─── Modern Grouped Sidebar with Dropdown Accordion Sections ─── */
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sidebar-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--primary-gradient);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 14px -4px rgba(92, 115, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.sidebar-brand h2 {
+  font-size: 15.5px;
+  font-weight: 900;
+  margin: 0;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.sidebar-brand span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.nav-section {
+  margin-bottom: 6px;
+}
+
+.nav-section-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.nav-section-header:hover {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.nav-section.has-active > .nav-section-header {
+  color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.nav-section-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nav-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.12);
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.nav-section.has-active > .nav-section-header .nav-section-icon {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.nav-section-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-section-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nav-chevron {
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0.7;
+}
+
+.nav-chevron.rotated {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+.nav-section-items {
+  margin-top: 4px;
+  padding-right: 12px;
+  margin-right: 11px;
+  border-right: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: navSectionReveal 0.18s ease;
+}
+
+@keyframes navSectionReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nav-item.nav-sub-item {
+  padding: 9px 11px;
+  margin-bottom: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  gap: 10px;
+}
+
+.nav-item.nav-sub-item .nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item.nav-sub-item.locked {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.sidebar.collapsed .nav-section-header {
+  justify-content: center;
+  padding: 10px 6px;
+}
+
+.sidebar.collapsed .nav-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
