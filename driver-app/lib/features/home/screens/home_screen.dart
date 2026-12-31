@@ -1263,10 +1263,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final screenHeight = MediaQuery.of(context).size.height;
           final cardViewportHeight = focusedItem == null
               ? 0.0
-              : (focusedItem.isPending ? 236.0 : 318.0)
-                  .clamp(210.0, screenHeight * 0.44);
+              : (focusedItem.isPending ? 236.0 : 340.0)
+                  .clamp(210.0, screenHeight * 0.45);
           final bottomOverlayPad =
-              hasOrderPanel ? (cardViewportHeight + 44.0) : 16.0;
+              hasOrderPanel ? (cardViewportHeight + 54.0) : 16.0;
 
           return Stack(
             children: [
@@ -1277,6 +1277,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   driverVehicleType: _driverVehicleType,
                   restaurantLocation: target?.location,
                   restaurantName: target?.name,
+                  isActiveTrip: focusedItem != null && !focusedItem.isPending,
                   bottomOverlayPadding: bottomOverlayPad,
                   onRecenterPressed: _loadInitialMapPosition,
                 ),

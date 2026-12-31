@@ -9,6 +9,7 @@ class DriverLiveMap extends StatefulWidget {
   final String driverVehicleType;
   final LatLng? restaurantLocation;
   final String? restaurantName;
+  final bool isActiveTrip;
   final double bottomOverlayPadding;
   final VoidCallback? onRecenterPressed;
 
@@ -18,6 +19,7 @@ class DriverLiveMap extends StatefulWidget {
     this.driverVehicleType = 'bike',
     this.restaurantLocation,
     this.restaurantName,
+    this.isActiveTrip = false,
     this.bottomOverlayPadding = 120,
     this.onRecenterPressed,
   });
@@ -90,16 +92,18 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
       _syncRouteIfNeeded();
     }
 
+    final becameActiveTrip = !oldWidget.isActiveTrip && widget.isActiveTrip;
+
     if (_mapReady && !_hasCenteredOnce && widget.driverLocation != null) {
       _hasCenteredOnce = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _fitCameraToScene();
       });
-    } else if (_mapReady && restaurantChanged) {
+    } else if (_mapReady && (restaurantChanged || becameActiveTrip)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _fitCameraToScene();
+        _fitCameraToScene(zoomOnDriver: becameActiveTrip);
       });
     }
   }
@@ -208,27 +212,71 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
     return 2 * r * math.asin(math.min(1.0, math.sqrt(h)));
   }
 
-  void _fitCameraToScene() {
-    if (!_mapReady) return;
+  /// وضع الدراجة بدقة على نقطة المسار إذا كانت قريبة من الشارع (< 80 متر) كما في تطبيقات التوصيل
+  LatLng? get _snappedDriverLocation {
     final driver = widget.driverLocation;
+    if (driver == null) return null;
+    if (_routePoints.length >= 2) {
+      final firstRoutePt = _routePoints.first;
+      if (_haversineKm(driver, firstRoutePt) <= 0.08) {
+        return firstRoutePt;
+      }
+    }
+    return driver;
+  }
+
+  /// توجيه وجه الدراجة تلقائياً يميناً أو يساراً مع اتجاه المسار نحو المطعم
+  bool get _shouldFaceRight {
+    if (_routePoints.length >= 2) {
+      final nextIdx = _routePoints.length > 3 ? 3 : 1;
+      return _routePoints[nextIdx].longitude > _routePoints.first.longitude;
+    }
+    if (widget.driverLocation != null && widget.restaurantLocation != null) {
+      return widget.restaurantLocation!.longitude >
+          widget.driverLocation!.longitude;
+    }
+    return false;
+  }
+
+  void _fitCameraToScene({bool zoomOnDriver = false}) {
+    if (!_mapReady) return;
+    final driver = _snappedDriverLocation ?? widget.driverLocation;
     final restaurant = widget.restaurantLocation;
-    final bottomPad = widget.bottomOverlayPadding.clamp(90.0, 340.0);
+    final screenH = MediaQuery.of(context).size.height;
+    final bottomPad = widget.bottomOverlayPadding.clamp(24.0, screenH * 0.56);
 
     if (driver != null && restaurant != null) {
+      if (zoomOnDriver && widget.isActiveTrip) {
+        // تقريب مريح على الدراجة والمسار القريب منها مع إزاحة بصرية للأعلى فوق البطاقة السفلية
+        final distKm = _haversineKm(driver, restaurant);
+        if (distKm <= 1.8) {
+          final pts =
+              _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
+          final bounds = LatLngBounds.fromPoints(pts);
+          _mapController.fitCamera(
+            CameraFit.bounds(
+              bounds: bounds,
+              padding: EdgeInsets.fromLTRB(48, 86, 48, bottomPad + 28),
+              maxZoom: 17.2,
+            ),
+          );
+          return;
+        }
+      }
       final pts = _routePoints.length >= 2 ? _routePoints : [driver, restaurant];
       final bounds = LatLngBounds.fromPoints(pts);
       _mapController.fitCamera(
         CameraFit.bounds(
           bounds: bounds,
-          padding: EdgeInsets.fromLTRB(44, 90, 44, bottomPad + 28),
-          maxZoom: 16.5,
+          padding: EdgeInsets.fromLTRB(48, 86, 48, bottomPad + 28),
+          maxZoom: widget.isActiveTrip ? 17.2 : 16.5,
         ),
       );
       return;
     }
 
     final target = driver ?? restaurant ?? _baghdadFallback;
-    _mapController.move(target, driver != null ? 15.6 : 13.0);
+    _mapController.move(target, driver != null ? 16.2 : 13.0);
   }
 
   Widget _buildThemedTile(BuildContext context, Widget tileWidget, TileImage tile) {
@@ -300,16 +348,17 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
               ),
             MarkerLayer(
               markers: [
-                if (driver != null)
+                if (_snappedDriverLocation != null)
                   Marker(
-                    point: driver,
+                    point: _snappedDriverLocation!,
                     width: _driverMarkerSize,
                     height: _driverMarkerSize,
-                    alignment: Alignment.center,
+                    alignment: Alignment.bottomCenter,
                     child: _DriverVehicleMarker(
                       vehicleType: widget.driverVehicleType,
                       color: primaryColor,
                       size: _driverMarkerSize,
+                      faceRight: _shouldFaceRight,
                     ),
                   ),
                 if (restaurant != null)
@@ -412,11 +461,13 @@ class _DriverVehicleMarker extends StatelessWidget {
   final String vehicleType;
   final Color color;
   final double size;
+  final bool faceRight;
 
   const _DriverVehicleMarker({
     required this.vehicleType,
     required this.color,
     required this.size,
+    this.faceRight = false,
   });
 
   @override
@@ -427,17 +478,17 @@ class _DriverVehicleMarker extends StatelessWidget {
         : 'assets/images/vehicle_bike.webp';
 
     return Stack(
-      alignment: Alignment.center,
+      alignment: Alignment.bottomCenter,
       clipBehavior: Clip.none,
       children: [
-        // ظل أرضي خفيف جداً أسفل العجلات لإعطاء إحساس بالثبات على الشارع بدون دائرة خلفية
+        // ظل أرضي خفيف جداً أسفل العجلات لإعطاء إحساس بالثبات على المسار
         Positioned(
-          bottom: size * 0.04,
+          bottom: 0,
           child: Container(
             width: size * 0.72,
-            height: size * 0.16,
+            height: size * 0.14,
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.22),
+              color: Colors.black.withValues(alpha: 0.24),
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
                 BoxShadow(
@@ -449,16 +500,19 @@ class _DriverVehicleMarker extends StatelessWidget {
             ),
           ),
         ),
-        // صورة المركبة مباشرة بدون دائرة خلفية ومعتدلة تماماً
-        Image.asset(
-          asset,
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => Icon(
-            isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
-            size: size * 0.7,
-            color: color,
+        // صورة المركبة مباشرة على خط المسار وتتجه تلقائياً مع اتجاه الحركة
+        Transform.flip(
+          flipX: faceRight,
+          child: Image.asset(
+            asset,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(
+              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
+              size: size * 0.7,
+              color: color,
+            ),
           ),
         ),
       ],
