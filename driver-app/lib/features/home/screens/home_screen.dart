@@ -12,6 +12,8 @@ import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
 import 'package:driver_app/features/home/widgets/order_card.dart';
 import 'package:driver_app/features/home/widgets/pending_order_card.dart';
+import 'package:driver_app/features/home/widgets/driver_live_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:driver_app/features/auth/screens/login_screen.dart';
 import 'package:driver_app/features/wallet/screens/wallet_screen.dart';
 import 'package:driver_app/features/wallet/bloc/wallet_bloc.dart';
@@ -103,6 +105,63 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _updateCheckCompleted = false;
   bool _firstConfirmedOrdersFrame = false;
   String? _lastSwitchBlockReason;
+  LatLng? _driverLatLng;
+
+  Future<void> _loadInitialMapPosition() async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always &&
+          perm != LocationPermission.whileInUse) {
+        return;
+      }
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && mounted) {
+        setState(() {
+          _driverLatLng = LatLng(last.latitude, last.longitude);
+        });
+      }
+      final current = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+        timeLimit: const Duration(seconds: 8),
+      );
+      if (mounted) {
+        setState(() {
+          _driverLatLng = LatLng(current.latitude, current.longitude);
+        });
+      }
+    } catch (_) {
+      // Keep last known position or Baghdad fallback on the map
+    }
+  }
+
+  ({LatLng location, String name})? _extractRestaurantTarget(OrderActive state) {
+    Map<String, dynamic>? source;
+    if (state.activeOrders.isNotEmpty) {
+      source = state.activeOrders.first;
+    } else if (state.pendingBroadcasts.isNotEmpty) {
+      source = state.pendingBroadcasts.first;
+    }
+    if (source == null) return null;
+
+    final restaurantMap = source['restaurant'] is Map
+        ? Map<String, dynamic>.from(source['restaurant'] as Map)
+        : null;
+    final rawLat = source['restaurantLat'] ?? restaurantMap?['lat'];
+    final rawLng = source['restaurantLng'] ?? restaurantMap?['lng'];
+    final lat = rawLat is num
+        ? rawLat.toDouble()
+        : double.tryParse(rawLat?.toString() ?? '');
+    final lng = rawLng is num
+        ? rawLng.toDouble()
+        : double.tryParse(rawLng?.toString() ?? '');
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+
+    final name = (source['restaurantName'] ??
+            restaurantMap?['name'] ??
+            'المطعم')
+        .toString();
+    return (location: LatLng(lat, lng), name: name);
+  }
 
   bool _canChangeAvailability(OrderActive state) {
     final reason = state.activeOrders.isNotEmpty
@@ -209,6 +268,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _initConnectivityWatcher();
     _initServices();
+    unawaited(_loadInitialMapPosition());
     context.read<OrderBloc>().add(OrderRestoreCached());
     context.read<OrderBloc>().add(OrderLoadMyOrders());
 
@@ -609,6 +669,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unawaited(_handleLocationFailure());
         return;
       }
+      if (mounted) {
+        setState(() {
+          _driverLatLng = LatLng(position.latitude, position.longitude);
+        });
+      }
       _locationReady();
       // A failed upload does not mean the phone's location permission is broken.
       try {
@@ -653,6 +718,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       _locationSub ??= _locationService.onLocationUpdate.listen((position) {
         if (!mounted || (!_isAvailable && !_hasActiveOrder)) return;
+        setState(() {
+          _driverLatLng = LatLng(position.latitude, position.longitude);
+        });
         _locationReady();
         if (_socketService.isConnected) {
           _socketService.updateLocation(position.latitude, position.longitude);
@@ -1170,187 +1238,287 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
 
         if (state is OrderActive) {
-          return RefreshIndicator(
-            onRefresh: () async {
-              context.read<OrderBloc>().add(OrderLoadMyOrders(force: true));
-              context.read<WalletBloc>().add(WalletLoadBalance());
-            },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (state.isBusy) const LinearProgressIndicator(),
-                  if (state.isStale && _hasInternet)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          if (state.actionError == null)
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          else
-                            const Icon(Icons.sync_problem_rounded,
-                                size: 16, color: Color(0xFF64748B)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              state.actionError == null
-                                  ? 'جارٍ تحديث الطلبات تلقائياً'
-                                  : 'تعذر تأكيد حالة الطلب. ستتم إعادة المحاولة تلقائياً',
-                              style: const TextStyle(
-                                  color: Color(0xFF64748B), fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (_notificationError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(_notificationError!,
-                          style: const TextStyle(color: Colors.red)),
-                    ),
-                  LowBalanceBanner(onTapRecharge: () => _selectTab(1)),
-                  const SizedBox(height: 14),
-                  // Pending Broadcast Cards (الطلبات الواردة المتعددة)
-                  if (state.pendingBroadcasts.isNotEmpty &&
-                      state.activeOrders.length < maxAutomaticActiveOrders) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'طلبات التوصيل المتاحة حالياً',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...state.pendingBroadcasts.map((order) {
-                      return PendingOrderCard(
-                        key: ValueKey(order['orderId']),
-                        order: order,
-                        enabled: !state.isStale && !state.isBusy,
-                        onAccept: () {
-                          context.read<OrderBloc>().add(
-                                OrderAcceptRequested(orderId: order['orderId']),
-                              );
-                        },
-                        onReject: () {
-                          context.read<OrderBloc>().add(
-                                OrderRejectRequested(orderId: order['orderId']),
-                              );
-                        },
-                      );
-                    }),
-                    const SizedBox(height: 10),
-                  ],
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final target = _extractRestaurantTarget(state);
+          final hasPending = state.pendingBroadcasts.isNotEmpty &&
+              state.activeOrders.length < maxAutomaticActiveOrders;
+          final hasActive = state.activeOrder != null;
+          final hasOrderPanel = hasPending || hasActive;
+          final screenHeight = MediaQuery.of(context).size.height;
+          final panelMaxHeight = screenHeight * 0.46;
+          final bottomOverlayPad = hasOrderPanel ? (panelMaxHeight * 0.72) : 96.0;
 
-                  // Active Order
-                  if (state.activeOrder != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'طلباتي النشطة (${state.activeOrders.length})',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Theme.of(context).colorScheme.onSurface,
+          return Stack(
+            children: [
+              // 1. خريطة OpenStreetMap الحية بثيم نظيف وموقع السائق ومسار المطعم
+              Positioned.fill(
+                child: DriverLiveMap(
+                  driverLocation: _driverLatLng,
+                  restaurantLocation: target?.location,
+                  restaurantName: target?.name,
+                  bottomOverlayPadding: bottomOverlayPad,
+                  onRecenterPressed: _loadInitialMapPosition,
+                ),
+              ),
+
+              // 2. تنبيهات علوية خفيفة (رصيد منخفض / مزامنة)
+              Positioned(
+                top: target != null ? 58 : 10,
+                left: 12,
+                right: 12,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (state.isBusy)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 6),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.all(Radius.circular(99)),
+                          child: LinearProgressIndicator(minHeight: 3),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...state.activeOrders.map((order) => OrderCard(
-                          order: order,
-                          canUpdate: !state.isStale && !state.isBusy,
-                        )),
-                  ] else if (state.pendingBroadcasts.isEmpty &&
-                      state.isStale) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text(state.actionError == null
-                            ? 'جارٍ التحقق من الطلبات'
-                            : 'تعذر التحقق من الطلبات حالياً'),
+                    LowBalanceBanner(onTapRecharge: () => _selectTab(1)),
+                    if (_notificationError != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Text(
+                          _notificationError!,
+                          style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                              fontFamily: 'Cairo'),
+                        ),
                       ),
-                    ),
-                  ] else if (state.pendingBroadcasts.isEmpty &&
-                      !_isGovernorateSupported) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          children: [
-                            Text(
-                              _unsupportedGovDriverTitle ??
-                                  'سيتم تفعيل خدمة تيم السند في محافظتك قريباً!',
-                              textAlign: TextAlign.center,
+                  ],
+                ),
+              ),
+
+              // 3. اللوحة السفلية العائمة (الطلبات الواردة / النشطة أو شريط الحالة)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: hasOrderPanel
+                    ? Container(
+                        constraints: BoxConstraints(maxHeight: panelMaxHeight),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A).withValues(alpha: 0.96)
+                              : Colors.white.withValues(alpha: 0.97),
+                          borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(24)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.16),
+                              blurRadius: 20,
+                              offset: const Offset(0, -4),
                             ),
-                            if (_unsupportedGovDriverSub != null)
-                              Text(_unsupportedGovDriverSub!,
-                                  textAlign: TextAlign.center),
                           ],
                         ),
-                      ),
-                    ),
-                  ] else if (state.pendingBroadcasts.isEmpty) ...[
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 60),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(24),
+                              width: 40,
+                              height: 4,
+                              margin: const EdgeInsets.only(top: 10, bottom: 6),
                               decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .primaryColor
-                                    .withValues(alpha: 0.08),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.two_wheeler_rounded,
-                                size: 64,
-                                color: Theme.of(context).primaryColor,
+                                color: isDark
+                                    ? Colors.white24
+                                    : const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(99),
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            Text(
-                              'لا يوجد طلب نشط حالياً',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'قم بتفعيل حالة التوفر لتلقي الطلبات الجديدة فوراً',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Color(0xFF94A3B8),
-                                fontSize: 12,
-                                height: 1.5,
-                                fontFamily: 'Cairo',
+                            Flexible(
+                              child: RefreshIndicator(
+                                onRefresh: () async {
+                                  context
+                                      .read<OrderBloc>()
+                                      .add(OrderLoadMyOrders(force: true));
+                                  context
+                                      .read<WalletBloc>()
+                                      .add(WalletLoadBalance());
+                                },
+                                child: SingleChildScrollView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding:
+                                      const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (hasPending) ...[
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4),
+                                          child: Text(
+                                            'طلبات التوصيل المتاحة حالياً',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                              fontFamily: 'Cairo',
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        ...state.pendingBroadcasts.map((order) {
+                                          return PendingOrderCard(
+                                            key: ValueKey(order['orderId']),
+                                            order: order,
+                                            enabled:
+                                                !state.isStale && !state.isBusy,
+                                            onAccept: () {
+                                              context.read<OrderBloc>().add(
+                                                    OrderAcceptRequested(
+                                                        orderId:
+                                                            order['orderId']),
+                                                  );
+                                            },
+                                            onReject: () {
+                                              context.read<OrderBloc>().add(
+                                                    OrderRejectRequested(
+                                                        orderId:
+                                                            order['orderId']),
+                                                  );
+                                            },
+                                          );
+                                        }),
+                                        const SizedBox(height: 8),
+                                      ],
+                                      if (hasActive) ...[
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4),
+                                          child: Text(
+                                            'طلباتي النشطة (${state.activeOrders.length})',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                              fontFamily: 'Cairo',
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        ...state.activeOrders.map((order) =>
+                                            OrderCard(
+                                              order: order,
+                                              canUpdate: !state.isStale &&
+                                                  !state.isBusy,
+                                            )),
+                                      ],
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ],
                         ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                    .withValues(alpha: 0.94)
+                                : Colors.white.withValues(alpha: 0.96),
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.12),
+                                blurRadius: 16,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 11,
+                                height: 11,
+                                decoration: BoxDecoration(
+                                  color: !_isGovernorateSupported
+                                      ? const Color(0xFFF59E0B)
+                                      : _isAvailable
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFF94A3B8),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      !_isGovernorateSupported
+                                          ? (_unsupportedGovDriverTitle ??
+                                              'سيتم تفعيل الخدمة في محافظتك قريباً')
+                                          : state.isStale
+                                              ? 'جارٍ التحقق من الطلبات...'
+                                              : _isAvailable
+                                                  ? 'أنت متاح الآن لاستقبال الطلبات'
+                                                  : 'فترة العمل مغلقة حالياً',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      _isAvailable
+                                          ? 'سيظهر مسار الوصول للمطعم فور وصول أي طلب جديد'
+                                          : 'اضغط زر التوفر بالأسفل لفتح فترة العمل',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 11.5,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'تحديث الطلبات',
+                                icon: Icon(
+                                  Icons.refresh_rounded,
+                                  color: Theme.of(context).primaryColor,
+                                ),
+                                onPressed: () {
+                                  context
+                                      .read<OrderBloc>()
+                                      .add(OrderLoadMyOrders(force: true));
+                                  context
+                                      .read<WalletBloc>()
+                                      .add(WalletLoadBalance());
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                ],
               ),
-            ),
+            ],
           );
         }
 
