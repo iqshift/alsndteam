@@ -88,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _driverId;
   String? _driverName;
   String? _driverPhotoUrl;
+  String _driverVehicleType = 'bike';
   Timer? _locationPingTimer; // ← يُبقي الموقع محدثاً حتى عند الوقوف
   Timer? _locationRetryTimer;
   StreamSubscription? _fcmSub;
@@ -134,7 +135,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  ({LatLng location, String name})? _extractRestaurantTarget(OrderActive state) {
+  ({LatLng location, String name})? _extractRestaurantTarget(
+      OrderActive state) {
     Map<String, dynamic>? source;
     if (state.activeOrders.isNotEmpty) {
       source = state.activeOrders.first;
@@ -156,10 +158,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : double.tryParse(rawLng?.toString() ?? '');
     if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
 
-    final name = (source['restaurantName'] ??
-            restaurantMap?['name'] ??
-            'المطعم')
-        .toString();
+    final name =
+        (source['restaurantName'] ?? restaurantMap?['name'] ?? 'المطعم')
+            .toString();
     return (location: LatLng(lat, lng), name: name);
   }
 
@@ -254,6 +255,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final authState = context.read<AuthBloc>().state;
     if (authState is AuthAuthenticated) {
       _driverName = authState.user['name']?.toString();
+      final vt = authState.user['vehicleType']?.toString();
+      if (vt == 'car' || vt == 'bike') {
+        _driverVehicleType = vt!;
+      }
       final photo = authState.user['photo']?.toString();
       if (photo != null && photo.isNotEmpty) {
         _driverPhotoUrl = '${AppConstants.socketUrl}$photo';
@@ -1255,6 +1260,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Positioned.fill(
                 child: DriverLiveMap(
                   driverLocation: _driverLatLng,
+                  driverVehicleType: _driverVehicleType,
                   restaurantLocation: target?.location,
                   restaurantName: target?.name,
                   bottomOverlayPadding: bottomOverlayPad,

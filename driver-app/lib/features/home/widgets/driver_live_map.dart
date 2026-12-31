@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 class DriverLiveMap extends StatefulWidget {
   final LatLng? driverLocation;
+  final String driverVehicleType;
   final LatLng? restaurantLocation;
   final String? restaurantName;
   final double bottomOverlayPadding;
@@ -14,6 +15,7 @@ class DriverLiveMap extends StatefulWidget {
   const DriverLiveMap({
     super.key,
     required this.driverLocation,
+    this.driverVehicleType = 'bike',
     this.restaurantLocation,
     this.restaurantName,
     this.bottomOverlayPadding = 120,
@@ -42,6 +44,10 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
   String? _lastRouteKey;
   bool _hasCenteredOnce = false;
   bool _mapReady = false;
+  double _currentZoom = 15.6;
+
+  double get _driverMarkerSize =>
+      (24.0 + (_currentZoom - 13.0) * 3.5).clamp(22.0, 40.0);
 
   // ثيم نظيف وهادئ لخريطة OpenStreetMap (تخفيف تشبّع الألوان الصاخبة ورفع النقاء)
   static const List<double> _cleanLightMatrix = <double>[
@@ -255,6 +261,12 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
             ),
+            onPositionChanged: (position, _) {
+              final z = position.zoom;
+              if (z != null && (z - _currentZoom).abs() > 0.25) {
+                setState(() => _currentZoom = z);
+              }
+            },
             onMapReady: () {
               _mapReady = true;
               if (driver != null || restaurant != null) {
@@ -291,10 +303,14 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
                 if (driver != null)
                   Marker(
                     point: driver,
-                    width: 54,
-                    height: 54,
+                    width: _driverMarkerSize,
+                    height: _driverMarkerSize,
                     alignment: Alignment.center,
-                    child: _DriverLocationDot(color: primaryColor),
+                    child: _DriverVehicleMarker(
+                      vehicleType: widget.driverVehicleType,
+                      color: primaryColor,
+                      size: _driverMarkerSize,
+                    ),
                   ),
                 if (restaurant != null)
                   Marker(
@@ -392,37 +408,60 @@ class _DriverLiveMapState extends State<DriverLiveMap> {
   }
 }
 
-class _DriverLocationDot extends StatelessWidget {
+class _DriverVehicleMarker extends StatelessWidget {
+  final String vehicleType;
   final Color color;
-  const _DriverLocationDot({required this.color});
+  final double size;
+
+  const _DriverVehicleMarker({
+    required this.vehicleType,
+    required this.color,
+    required this.size,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final isCar = vehicleType == 'car';
+    final asset = isCar
+        ? 'assets/images/vehicle_car.webp'
+        : 'assets/images/vehicle_bike.webp';
+
     return Stack(
       alignment: Alignment.center,
       children: [
+        // هالة خفيفة جداً لتوضيح موقع GPS على الشارع
         Container(
-          width: 44,
-          height: 44,
+          width: size * 0.92,
+          height: size * 0.92,
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.18),
+            color: color.withValues(alpha: 0.16),
             shape: BoxShape.circle,
-          ),
-        ),
-        Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.85),
+              width: 1.5,
+            ),
             boxShadow: [
               BoxShadow(
-                color: color.withValues(alpha: 0.45),
-                blurRadius: 8,
+                color: Colors.black.withValues(alpha: 0.22),
+                blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
             ],
+          ),
+        ),
+        // أيقونة مركبة السائق (دراجة أو سيارة) بحجم مناسب لعرض الشارع
+        Padding(
+          padding: EdgeInsets.all(size * 0.08),
+          child: Image.asset(
+            asset,
+            width: size * 0.84,
+            height: size * 0.84,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(
+              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
+              size: size * 0.58,
+              color: color,
+            ),
           ),
         ),
       ],
