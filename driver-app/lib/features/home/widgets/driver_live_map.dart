@@ -449,18 +449,21 @@ class _DriverVehicleMarker extends StatelessWidget {
             ],
           ),
         ),
-        // أيقونة مركبة السائق (دراجة أو سيارة) بحجم مناسب لعرض الشارع
+        // أيقونة مركبة السائق (دراجة أو سيارة) بحجم مناسب لعرض الشارع مع تعديل ميلان الدراجة
         Padding(
           padding: EdgeInsets.all(size * 0.08),
-          child: Image.asset(
-            asset,
-            width: size * 0.84,
-            height: size * 0.84,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => Icon(
-              isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
-              size: size * 0.58,
-              color: color,
+          child: Transform.rotate(
+            angle: isCar ? 0.0 : 0.15,
+            child: Image.asset(
+              asset,
+              width: size * 0.84,
+              height: size * 0.84,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Icon(
+                isCar ? Icons.directions_car_rounded : Icons.two_wheeler_rounded,
+                size: size * 0.58,
+                color: color,
+              ),
             ),
           ),
         ),
