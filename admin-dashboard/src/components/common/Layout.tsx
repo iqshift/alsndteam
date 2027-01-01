@@ -272,9 +272,11 @@ export default function Layout() {
 
       // Search orders
       allOrders.forEach((o: any) => {
-        const notes = o.nearestLandmark && o.nearestLandmark.trim() && o.nearestLandmark.trim() !== 'لا يوجد'
-          ? o.nearestLandmark.trim()
-          : '';
+        const cleanedNotes = String(o.nearestLandmark || '')
+          .trim()
+          .replace(/^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?/, '')
+          .trim();
+        const notes = cleanedNotes && cleanedNotes !== 'لا يوجد' ? cleanedNotes : '';
         if (
           (o.restaurant?.name || '').toLowerCase().includes(lq) ||
           notes.toLowerCase().includes(lq) ||

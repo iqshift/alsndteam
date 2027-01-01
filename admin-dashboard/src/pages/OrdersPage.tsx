@@ -21,6 +21,15 @@ const formatIraqDate = (date: string) => date
       .format(new Date(`${date}T12:00:00+03:00`))
   : '';
 
+const extractRealNotes = (raw?: string | null): string => {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^المركبة\s*:\s*(دراجة|سيارة)\s*(\|\s*)?/, '')
+    .trim();
+  if (!cleaned || cleaned === 'لا يوجد') return '';
+  return cleaned;
+};
+
 export default function OrdersPage() {
   const { searchQuery } = useSearch();
   const { user } = useAuth();
@@ -411,9 +420,7 @@ export default function OrdersPage() {
             ) : (
               filtered.map((order) => {
                 const st = statusConfig[order.status] || { label: order.status, color: '#6b7280', bg: '#f3f4f6' };
-                const notes = order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد'
-                  ? order.nearestLandmark.trim()
-                  : '-';
+                const notes = extractRealNotes(order.nearestLandmark) || '-';
                 const isCar = order.vehicleType === 'car';
                 return (
                   <tr key={order.id} className="clickable-row" onClick={() => setViewOrder(order)}>
@@ -523,10 +530,10 @@ export default function OrdersPage() {
                     <span className="mobile-order-field-label">المطعم</span>
                     <span className="mobile-order-field-value">{order.restaurant?.name || '-'}</span>
                   </div>
-                  {order.nearestLandmark && order.nearestLandmark.trim() && order.nearestLandmark.trim() !== 'لا يوجد' && (
+                  {extractRealNotes(order.nearestLandmark) && (
                     <div className="mobile-order-field" style={{ gridColumn: 'span 2' }}>
                       <span className="mobile-order-field-label">الملاحظات</span>
-                      <span className="mobile-order-field-value">{order.nearestLandmark.trim()}</span>
+                      <span className="mobile-order-field-value">{extractRealNotes(order.nearestLandmark)}</span>
                     </div>
                   )}
                   {order.driver && (
@@ -761,9 +768,7 @@ export default function OrdersPage() {
               <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6, gridColumn: 'span 2' }}>
                 <div style={{ color: '#9ca3af', fontSize: 12 }}>الملاحظات</div>
                 <strong>
-                  {viewOrder.nearestLandmark && viewOrder.nearestLandmark.trim() && viewOrder.nearestLandmark.trim() !== 'لا يوجد'
-                    ? viewOrder.nearestLandmark.trim()
-                    : '-'}
+                  {extractRealNotes(viewOrder.nearestLandmark) || '-'}
                 </strong>
               </div>
               <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: 6, gridColumn: 'span 2' }}>
