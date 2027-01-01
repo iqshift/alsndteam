@@ -77,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _syncingTracking = false;
   bool _locationPromptOpen = false;
   bool _locationPromptShown = false;
+  bool _runtimePromptsChecked = false;
   String? _notificationError;
   bool _notificationsReady = false;
   Future<void> _availabilityCacheWrite = Future<void>.value();
@@ -272,6 +273,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) StartupProbe.usefulFrame('home');
       if (mounted) unawaited(_checkUpdateAfterOrders());
       if (mounted) unawaited(_checkPendingRegistrationBonus());
+      if (mounted) unawaited(_ensurePlayCompliantRuntimePermissions());
       if (mounted) context.read<WalletBloc>().add(WalletLoadBalance());
     });
     _locationService = context.read<LocationService>();
@@ -543,6 +545,183 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return state is OrderActive && state.activeOrders.isNotEmpty;
   }
 
+  Future<void> _ensurePlayCompliantRuntimePermissions() async {
+    if (_runtimePromptsChecked || !mounted) return;
+    _runtimePromptsChecked = true;
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    if (!mounted) return;
+
+    // 1. صلاحيات الإشعارات و Full-Screen Intent
+    await NotificationService.requestDeliveryRuntimePermissions(
+      includeBattery: false,
+    );
+    if (!mounted) return;
+
+    // 2. إفصاح Google Play الواضح للموقع في الخلفية (Prominent Disclosure)
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always && mounted) {
+        final prefs = await SharedPreferences.getInstance();
+        final disclosed =
+            prefs.getBool('bg_location_disclosure_seen_v1') ?? false;
+        if (!disclosed && mounted) {
+          await prefs.setBool('bg_location_disclosure_seen_v1', true);
+          final accepted = await _showBackgroundLocationDisclosureDialog();
+          if (accepted == true && mounted) {
+            if (perm == LocationPermission.denied) {
+              await Geolocator.requestPermission();
+            } else {
+              await Geolocator.openAppSettings();
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+
+    // 3. التحقق من استثناء تحسينات البطارية (Android)
+    try {
+      final ignored = await NotificationService.isBatteryOptimizationIgnored();
+      if (!ignored && mounted) {
+        final prefs = await SharedPreferences.getInstance();
+        final lastAskedMs = prefs.getInt('battery_prompt_last_ms') ?? 0;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        // لا نُزعج السائق أكثر من مرة كل 24 ساعة إذا اختار «لاحقاً»
+        if (nowMs - lastAskedMs >= const Duration(hours: 24).inMilliseconds) {
+          await prefs.setInt('battery_prompt_last_ms', nowMs);
+          final go = await _showBatteryOptimizationDialog();
+          if (go == true && mounted) {
+            await NotificationService.requestBatteryOptimizationExemption();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<bool?> _showBackgroundLocationDisclosureDialog() {
+    final primary = Theme.of(context).primaryColor;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.location_on_rounded, color: primary, size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'صلاحية الموقع في الخلفية',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'يجمع تطبيق زون كابتن بيانات موقعك الجغرافي حتى عند إغلاق التطبيق أو عدم استخدامه، وذلك لتلقي طلبات التوصيل القريبة منك وتحديث مسار الوصول للمطعم بدقة.\n\nيرجى اختيار «السماح طوال الوقت» لضمان وصول الطلبات بدون انقطاع.',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 13.5,
+            height: 1.6,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'لاحقاً',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: primary),
+            child: const Text(
+              'موافق والمتابعة',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _showBatteryOptimizationDialog() {
+    const amber = Color(0xFFD97706);
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: amber.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.battery_charging_full_rounded,
+                color: amber,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'تجاهل تحسينات البطارية',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'لضمان وصول إشعارات الطلبات الجديدة فورياً وعدم توقف تتبع الموقع عند قفل الشاشة، يُرجى استثناء «زون كابتن» من تحسينات البطارية.',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 13.5,
+            height: 1.6,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'لاحقاً',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).primaryColor,
+            ),
+            child: const Text(
+              'تفعيل الآن',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showLocationSettingsDialog(
       {bool permissionIssue = false}) async {
     if (!mounted || _locationPromptOpen || _locationPromptShown) return;
@@ -552,14 +731,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('تفعيل الموقع'),
-          content: Text(permissionIssue
-              ? 'السماح بالوصول إلى الموقع مطلوب أثناء استقبال الطلبات.'
-              : 'خدمة الموقع مغلقة. فعّلها ليتمكن التطبيق من تحديد موقعك.'),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'تفعيل الموقع',
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            permissionIssue
+                ? 'يحتاج تطبيق زون كابتن إلى صلاحية الوصول للموقع (يفضّل السماح طوال الوقت) لاستقبال الطلبات القريبة منك.'
+                : 'خدمة الموقع (GPS) مغلقة. فعّلها ليتمكن التطبيق من تحديد موقعك وإرسال الطلبات القريبة.',
+            style: const TextStyle(fontFamily: 'Cairo', height: 1.6),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('لاحقاً'),
+              child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo')),
             ),
             FilledButton(
               onPressed: () async {
@@ -570,7 +757,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   await Geolocator.openLocationSettings();
                 }
               },
-              child: const Text('فتح الإعدادات'),
+              child: const Text(
+                'فتح الإعدادات',
+                style: TextStyle(fontFamily: 'Cairo'),
+              ),
             ),
           ],
         ),

@@ -13,6 +13,7 @@ import 'package:restaurant_app/features/home/screens/order_history_screen.dart';
 import 'package:restaurant_app/features/home/screens/delivery_prices_screen.dart';
 import 'package:restaurant_app/features/home/screens/settings_screen.dart';
 import 'package:restaurant_app/core/config/constants.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/features/auth/screens/login_screen.dart';
@@ -325,23 +326,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           appBar: AppBar(
             leadingWidth: 0,
             leading: const SizedBox.shrink(),
+            titleSpacing: AppSpacing.md,
             title: Row(
               children: [
                 Container(
-                  width: 38,
-                  height: 38,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF5C6BC0).withValues(alpha: 0.3),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    color: AppColors.surface2,
+                    border: Border.all(
+                      color: AppColors.borderSubtle,
+                      width: 1,
+                    ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(19),
+                    borderRadius: BorderRadius.circular(20),
                     child: currentProfile['imageUrl'] != null &&
                             currentProfile['imageUrl'].toString().isNotEmpty
                         ? Image.network(
@@ -354,8 +354,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         : _buildLogoPlaceholder(),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Flexible(child: Column(
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -363,12 +364,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       currentProfile['name'] ?? 'زون دليفري',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E293B),
-                        fontFamily: 'Cairo',
-                      ),
+                      style: AppTypography.cardTitle,
                     ),
                     Text(
                       isPending
@@ -382,11 +378,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       : 'إعدادات الحساب والسياسات',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF64748B),
-                        fontFamily: 'Cairo',
-                      ),
+                      style: AppTypography.caption,
                     ),
                   ],
                 )),
@@ -472,28 +464,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         );
                       },
                       backgroundColor: Theme.of(context).primaryColor,
-                      elevation: 4,
+                      elevation: 0,
+                      highlightElevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
                       icon: const Icon(Icons.add_circle_outline_rounded,
                           color: Colors.white),
                       label: const Text(
                         'طلب سائق آخر',
                         style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold),
+                          fontFamily: AppTypography.fontFamily,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     );
                   },
                 ),
           bottomNavigationBar: Container(
             decoration: const BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface1,
               border: Border(
-                top: BorderSide(color: Color(0xFFEAEAEA), width: 1),
+                top: BorderSide(color: AppColors.borderSubtle, width: 1),
               ),
             ),
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xs,
+                ),
                 child: Row(
                   children: [
                     _buildNavItem(
@@ -554,34 +556,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               padding: EdgeInsets.symmetric(
-                horizontal: isSelected ? 18 : 12,
+                horizontal: isSelected ? AppSpacing.md : AppSpacing.sm,
                 vertical: 6,
               ),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? primaryColor.withValues(alpha: 0.12)
+                    ? primaryColor.withValues(alpha: 0.1)
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Icon(
                 isSelected ? activeIcon : icon,
                 size: 22,
-                color: isSelected ? primaryColor : const Color(0xFF94A3B8),
+                color: isSelected ? primaryColor : AppColors.ink3,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 11,
+              style: AppTypography.caption.copyWith(
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? primaryColor : const Color(0xFF94A3B8),
+                color: isSelected ? primaryColor : AppColors.ink3,
               ),
             ),
           ],
@@ -694,36 +694,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // قائمة جميع الطلبات النشطة
           if (state.activeOrders.isNotEmpty) {
             return Container(
-              color: const Color(0xFFF0F2FA),
+              color: AppColors.surface0,
               child: RefreshIndicator(
                 onRefresh: () async {
                   context.read<OrderBloc>().add(OrderLoadZones());
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(0, 8, 0, 100),
+                  padding: const EdgeInsets.fromLTRB(0, AppSpacing.sm, 0, 96),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                      ),
                       child: Row(
                         children: [
                           Container(
                             width: 8,
                             height: 8,
                             decoration: const BoxDecoration(
-                              color: Color(0xFF10B981),
+                              color: AppColors.success,
                               shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.xs),
                           Text(
                             'الطلبات النشطة (${state.activeOrders.length})',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFF1E293B),
-                            ),
+                            style: AppTypography.sectionTitle,
                           ),
                         ],
                       ),
@@ -1013,13 +1013,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildLogoPlaceholder() {
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF5C6BC0), Color(0xFF3F51B5)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
+      color: Theme.of(context).primaryColor,
       child: Center(
         child: Text(
           _profile?['name'] != null && _profile!['name'].toString().isNotEmpty
@@ -1027,9 +1021,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : 'R',
           style: const TextStyle(
             color: Colors.white,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w800,
             fontSize: 15,
-            fontFamily: 'Cairo',
+            fontFamily: AppTypography.fontFamily,
           ),
         ),
       ),

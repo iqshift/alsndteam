@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:intl/intl.dart';
 
@@ -32,28 +33,37 @@ class OrderHistoryScreen extends StatelessWidget {
           child: Column(
             children: [
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                margin: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                padding: const EdgeInsets.all(AppSpacing.xxs),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(14),
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: TabBar(
                   labelColor: Colors.white,
-                  unselectedLabelColor: const Color(0xFF64748B),
+                  unselectedLabelColor: AppColors.ink3,
                   indicatorSize: TabBarIndicatorSize.tab,
                   indicator: BoxDecoration(
                     color: Theme.of(context).primaryColor,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   dividerColor: Colors.transparent,
                   labelStyle: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      fontFamily: 'Cairo'),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    fontFamily: AppTypography.fontFamily,
+                  ),
                   unselectedLabelStyle: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      fontFamily: 'Cairo'),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    fontFamily: AppTypography.fontFamily,
+                  ),
                   tabs: const [
                     Tab(text: 'الحالية'),
                     Tab(text: 'مكتمل'),
@@ -198,21 +208,14 @@ class OrderHistoryScreen extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.08)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Row(
           children: [
             // أيقونة الحالة
@@ -221,67 +224,64 @@ class OrderHistoryScreen extends StatelessWidget {
               width: 48,
               decoration: BoxDecoration(
                 color: statusColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Icon(statusIcon, color: statusColor, size: 24),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.md),
             // تفاصيل الطلب
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'طلب رقم: #$orderNum',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: Color(0xFF1E293B),
-                      fontFamily: 'Cairo',
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'طلب #$orderNum',
+                          style: AppTypography.cardTitle,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Text(
+                          statusText,
+                          style: AppTypography.caption.copyWith(
+                            color: statusColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
-                      order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
-                    const SizedBox(height: 4),
+                  if ((order['nearestLandmark'] ?? '')
+                          .toString()
+                          .trim()
+                          .isNotEmpty &&
+                      order['nearestLandmark'].toString().trim() !=
+                          'لا يوجد') ...[
+                    const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      'ملاحظات: ${order['nearestLandmark'].toString().trim()}',
+                      order['nearestLandmark'].toString().trim(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF64748B),
-                        fontFamily: 'Cairo',
-                      ),
+                      style: AppTypography.body,
                     ),
                   ],
-                  const SizedBox(height: 2),
-                  if (formattedDate.isNotEmpty)
+                  if (formattedDate.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      'الوقت: $formattedDate',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF94A3B8),
-                        fontFamily: 'Cairo',
-                      ),
+                      formattedDate,
+                      style: AppTypography.caption,
                     ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      statusText,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: statusColor,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'Cairo',
-                      ),
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),

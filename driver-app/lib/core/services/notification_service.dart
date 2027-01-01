@@ -87,8 +87,22 @@ class NotificationService {
     }
   }
 
+  /// التحقق مما إذا كان التطبيق مستثنى بالفعل من تحسينات البطارية
+  static Future<bool> isBatteryOptimizationIgnored() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      const channel = MethodChannel('flutter/battery_optimization');
+      final ignored =
+          await channel.invokeMethod<bool>('isIgnoringBatteryOptimizations');
+      return ignored ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// طلب استثناء تحسين البطارية تلقائياً لضمان عمل FCM 24/7
   static Future<void> requestBatteryOptimizationExemption() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       const channel = MethodChannel('flutter/battery_optimization');
       await channel.invokeMethod('requestIgnoreBatteryOptimizations');
@@ -97,9 +111,12 @@ class NotificationService {
     }
   }
 
-  static Future<void> requestDeliveryRuntimePermissions() async {
+  static Future<void> requestDeliveryRuntimePermissions(
+      {bool includeBattery = false}) async {
     await requestPermissionExplicitly();
-    await requestBatteryOptimizationExemption();
+    if (includeBattery) {
+      await requestBatteryOptimizationExemption();
+    }
 
     try {
       final androidPlatform = FlutterLocalNotificationsPlugin()

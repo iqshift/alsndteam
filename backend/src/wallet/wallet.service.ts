@@ -1,12 +1,14 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class WalletService {
   constructor(
     private prisma: PrismaService,
     private events: EventsGateway,
+    private notifications: NotificationsService,
   ) {}
 
   // ─── Get Code Settings ───
@@ -308,6 +310,16 @@ export class WalletService {
       message: data.message,
       ...(resolvedDenomination ? { denomination: resolvedDenomination } : {}),
     });
+
+    // إرسال إشعار FCM حقيقي للسائق بالمكافأة ليصله حتى لو كان خارج التطبيق
+    try {
+      await this.notifications.notifyDriverReward(
+        data.driverId,
+        data.amount,
+        data.message,
+        resolvedDenomination,
+      );
+    } catch (_) {}
 
     // Audit log
     await this.prisma.auditLog.create({

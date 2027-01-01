@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/core/utils/price_formatter.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
@@ -200,9 +201,14 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
           },
           child: Column(
             children: [
-              // Compact Action Bar (Save Image + Search Toggle) - outside screenshot
+              // Compact Action Bar (Save Image + Search Toggle) - 8pt Grid
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -214,9 +220,11 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
                           backgroundColor: primaryColor,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xs),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
                         ),
                         icon: _isSaving
@@ -232,14 +240,14 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
                         label: Text(
                           _isSaving ? 'جاري حفظ الصورة...' : 'حفظ كصورة',
                           style: const TextStyle(
-                            fontFamily: 'Cairo',
+                            fontFamily: AppTypography.fontFamily,
                             fontSize: 13,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.xs),
                     InkWell(
                       onTap: () {
                         setState(() {
@@ -250,28 +258,26 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
                           }
                         });
                       },
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       child: Container(
-                        height: 40,
+                        height: 44,
                         width: 44,
                         decoration: BoxDecoration(
                           color: _showSearch
-                              ? primaryColor.withValues(alpha: 0.12)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                              ? primaryColor.withValues(alpha: 0.1)
+                              : AppColors.surface1,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
                             color: _showSearch
                                 ? primaryColor
-                                : const Color(0xFFE2E8F0),
+                                : AppColors.borderSubtle,
                           ),
                         ),
                         child: Icon(
                           _showSearch
                               ? Icons.close_rounded
                               : Icons.search_rounded,
-                          color: _showSearch
-                              ? primaryColor
-                              : const Color(0xFF475569),
+                          color: _showSearch ? primaryColor : AppColors.ink2,
                           size: 20,
                         ),
                       ),
@@ -282,39 +288,50 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
 
               if (_showSearch)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                  ),
                   child: SizedBox(
-                    height: 38,
+                    height: 44,
                     child: TextField(
                       controller: _searchController,
                       autofocus: true,
                       onChanged: (val) => setState(() => _searchQuery = val),
                       style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 12.5,
-                        color: Color(0xFF1E293B),
+                        fontFamily: AppTypography.fontFamily,
+                        fontSize: 13,
+                        color: AppColors.ink1,
                       ),
                       decoration: InputDecoration(
                         hintText: 'ابحث عن منطقة أو حي...',
                         hintStyle: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Color(0xFF94A3B8),
+                          fontFamily: AppTypography.fontFamily,
+                          fontSize: 12.5,
+                          color: AppColors.inkMuted,
                         ),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          size: 18,
+                          color: AppColors.ink3,
+                        ),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: AppColors.surface1,
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 0),
+                          horizontal: AppSpacing.sm,
+                          vertical: 0,
+                        ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           borderSide:
-                              const BorderSide(color: Color(0xFFE2E8F0)),
+                              const BorderSide(color: AppColors.borderSubtle),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           borderSide:
-                              const BorderSide(color: Color(0xFFE2E8F0)),
+                              const BorderSide(color: AppColors.borderSubtle),
                         ),
                       ),
                     ),
@@ -325,43 +342,35 @@ class _DeliveryPricesScreenState extends State<DeliveryPricesScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                  ),
                   child: RepaintBoundary(
                     key: _posterKey,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
+                        color: AppColors.surface1,
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
                         border: Border.all(
-                            color: primaryColor.withValues(alpha: 0.28),
-                            width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                          color: AppColors.borderSubtle,
+                          width: 1,
+                        ),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14.5),
+                        borderRadius: BorderRadius.circular(AppRadius.lg - 1),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Poster Header with Logo + Title + Date
+                            // Poster Header with Logo + Title + Date (Solid Color)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    primaryColor,
-                                    primaryColor.withValues(alpha: 0.85),
-                                  ],
-                                  begin: Alignment.centerRight,
-                                  end: Alignment.centerLeft,
-                                ),
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
                               ),
+                              color: primaryColor,
                               child: Row(
                                 children: [
                                   Container(

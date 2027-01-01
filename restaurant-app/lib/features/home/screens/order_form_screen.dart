@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/core/widgets/slide_to_confirm_button.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
@@ -87,11 +88,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     final primaryColor = Theme.of(context).primaryColor;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FE),
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
         title: const Text('طلب سائق'),
         elevation: 0,
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface1,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
@@ -149,32 +150,25 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   child: Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 20),
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.lg,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const Text(
                             'اختر نوع المركبة',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'Cairo',
-                              color: Color(0xFF0F172A),
-                            ),
+                            textAlign: TextAlign.start,
+                            style: AppTypography.pageTitle,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.xxs),
                           const Text(
                             'حدد وسيلة التوصيل المناسبة لطلبك ثم اسحب الشريط بالأسفل',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontFamily: 'Cairo',
-                              color: Color(0xFF64748B),
-                            ),
+                            textAlign: TextAlign.start,
+                            style: AppTypography.body,
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: AppSpacing.lg),
                           _buildVehicleCard(
                             id: 'bike',
                             title: 'دراجة',
@@ -183,7 +177,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             primaryColor: primaryColor,
                             enabled: !isSubmitting,
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.xs),
                           _buildVehicleCard(
                             id: 'car',
                             title: 'سيارة',
@@ -198,23 +192,22 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   ),
                 ),
 
-                // Bottom Bar: Notes field above Slide To Confirm
+                // Bottom Bar: Notes field above Slide To Confirm (Surface 1 + 1px border)
                 Container(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 14,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                    border: const Border(
-                      top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface1,
+                    border: Border(
+                      top: BorderSide(color: AppColors.borderSubtle, width: 1),
                     ),
                   ),
                   child: SafeArea(
+                    top: false,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -226,44 +219,52 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                           maxLines: 3,
                           textInputAction: TextInputAction.done,
                           style: const TextStyle(
-                            fontFamily: 'Cairo',
+                            fontFamily: AppTypography.fontFamily,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.ink1,
                           ),
                           decoration: InputDecoration(
-                            labelText: 'ملاحظات (اختياري)',
-                            hintText: 'أضف ملاحظة تظهر للسائق...',
-                            prefixIcon:
-                                const Icon(Icons.sticky_note_2_outlined),
+                            labelText: 'ملاحظات للسائق (اختياري)',
+                            hintText: 'اكتب أي ملاحظة مهمة حول الطلب...',
+                            prefixIcon: const Icon(
+                              Icons.sticky_note_2_outlined,
+                              size: 20,
+                              color: AppColors.ink3,
+                            ),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: AppColors.surface2,
                             contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              borderSide: const BorderSide(
+                                  color: AppColors.borderSubtle),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide:
-                                  const BorderSide(color: Color(0xFFE2E8F0)),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              borderSide: const BorderSide(
+                                  color: AppColors.borderSubtle),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               borderSide:
-                                  BorderSide(color: primaryColor, width: 1.8),
+                                  BorderSide(color: primaryColor, width: 1.5),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         isSubmitting
                             ? Container(
                                 height: 56,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFEAEAEA),
-                                  borderRadius: BorderRadius.circular(28),
+                                  color: AppColors.surface2,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                  border:
+                                      Border.all(color: AppColors.borderSubtle),
                                 ),
                                 child: const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -273,17 +274,17 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                                       height: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.5,
-                                        color: Color(0xFF1A1A1A),
+                                        color: AppColors.ink1,
                                       ),
                                     ),
-                                    SizedBox(width: 12),
+                                    SizedBox(width: AppSpacing.sm),
                                     Text(
                                       'جاري إرسال الطلب للسائقين...',
                                       style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 15,
+                                        fontFamily: AppTypography.fontFamily,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF1A1A1A),
+                                        color: AppColors.ink1,
                                       ),
                                     ),
                                   ],
@@ -327,45 +328,29 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             }
           : null,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: isSelected
-              ? primaryColor.withValues(alpha: 0.06)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(22),
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
-            color: isSelected ? primaryColor : const Color(0xFFE2E8F0),
-            width: isSelected ? 2.2 : 1.2,
+            color: isSelected ? primaryColor : AppColors.borderSubtle,
+            width: isSelected ? 2 : 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isSelected
-                  ? primaryColor.withValues(alpha: 0.14)
-                  : Colors.black.withValues(alpha: 0.04),
-              blurRadius: isSelected ? 18 : 10,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: Row(
           children: [
             SizedBox(
-              width: 112,
-              height: 86,
-              child: AnimatedScale(
-                scale: isSelected ? 1.06 : 0.96,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: Image.asset(
-                  imagePath,
-                  fit: BoxFit.contain,
-                  cacheWidth: 320,
-                ),
+              width: 96,
+              height: 72,
+              child: Image.asset(
+                imagePath,
+                fit: BoxFit.contain,
+                cacheWidth: 300,
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,38 +358,29 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color:
-                          isSelected ? primaryColor : const Color(0xFF0F172A),
+                    style: AppTypography.sectionTitle.copyWith(
+                      color: isSelected ? primaryColor : AppColors.ink1,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      height: 1.4,
-                      color: Color(0xFF64748B),
-                    ),
+                    style: AppTypography.caption.copyWith(fontSize: 12),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.xs),
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 26,
-              height: 26,
+              duration: const Duration(milliseconds: 160),
+              width: 24,
+              height: 24,
               decoration: BoxDecoration(
-                color: isSelected ? primaryColor : Colors.transparent,
+                color: isSelected ? primaryColor : AppColors.surface1,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? primaryColor : const Color(0xFFCBD5E1),
-                  width: 2,
+                  color: isSelected ? primaryColor : AppColors.borderStrong,
+                  width: 1.5,
                 ),
               ),
               child: isSelected

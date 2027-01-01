@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/home/screens/home_screen.dart';
 import 'package:restaurant_app/features/auth/screens/register_screen.dart';
@@ -180,27 +181,18 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SingleChildScrollView(
           child: Column(
             children: [
-              // 1. المساحة العلوية بلون الشعار مع الانحناء الأنيق
+              // 1. المساحة العلوية بلون الشعار الصلب بدون ظل
               Container(
                 width: double.infinity,
                 padding: EdgeInsets.only(
-                  top: MediaQuery.of(context).padding.top + 32,
-                  bottom: 28,
+                  top: MediaQuery.of(context).padding.top + AppSpacing.xl,
+                  bottom: AppSpacing.lg,
                 ),
                 decoration: BoxDecoration(
                   color: Theme.of(context).primaryColor,
                   borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.elliptical(300, 48),
+                    bottom: Radius.elliptical(300, 40),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Theme.of(context)
-                          .primaryColor
-                          .withValues(alpha: 0.25),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
                 ),
                 child: Center(
                   child: Column(
@@ -316,11 +308,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Theme.of(context).primaryColor,
                               foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(56),
+                              elevation: 0,
+                              minimumSize: const Size.fromHeight(52),
                               padding: EdgeInsets.zero,
                               alignment: Alignment.center,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
                               ),
                             ),
                             child: isLoading

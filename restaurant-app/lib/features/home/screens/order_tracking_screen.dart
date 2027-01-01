@@ -3,14 +3,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:restaurant_app/core/config/constants.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/core/widgets/whatsapp_icon.dart';
 
 // ── ألوان ثابتة ──────────────────────────────────
-const _success = Color(0xFF10B981);
-const _warning = Color(0xFFF59E0B);
-const _danger = Color(0xFFEF4444);
-const _dark = Color(0xFF1E293B);
-const _muted = Color(0xFF64748B);
+const _success = AppColors.success;
+const _warning = AppColors.warning;
+const _danger = AppColors.danger;
+const _dark = AppColors.ink1;
+const _muted = AppColors.ink3;
 
 // ─────────────────────────────────────────────────
 class OrderTrackingScreen extends StatelessWidget {
@@ -60,18 +61,13 @@ class _OrderCardState extends State<_OrderCard> {
 
     return Container(
       margin: widget.isFullScreen
-          ? const EdgeInsets.fromLTRB(14, 14, 14, 14)
+          ? const EdgeInsets.fromLTRB(
+              AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.xs)
           : EdgeInsets.zero,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: primaryColor.withValues(alpha: 0.03),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderSubtle, width: 1),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -87,11 +83,12 @@ class _OrderCardState extends State<_OrderCard> {
             orderValue: order['orderValue'],
             deliveryPrice: order['deliveryPrice'],
           ),
+          const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
 
           // ── شريط التقدم ──────────────────────────
           if (!isSpecialStatus) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: _HorizontalStepper(currentStatus: status),
             ),
           ] else ...[
@@ -108,13 +105,16 @@ class _OrderCardState extends State<_OrderCard> {
           // ── الملاحظات (تظهر فقط إن وُجدت) ────────
           if ((order['nearestLandmark'] ?? '').toString().trim().isNotEmpty &&
               order['nearestLandmark'].toString().trim() != 'لا يوجد') ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
+                color: AppColors.warningSoft,
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: const Color(0xFFFDE68A), width: 1),
               ),
               child: Row(
@@ -128,7 +128,7 @@ class _OrderCardState extends State<_OrderCard> {
                       color: Color(0xFFD97706),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,17 +139,17 @@ class _OrderCardState extends State<_OrderCard> {
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFFB45309),
-                            fontFamily: 'Cairo',
+                            fontFamily: AppTypography.fontFamily,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           order['nearestLandmark'].toString().trim(),
                           style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                             color: _dark,
-                            fontFamily: 'Cairo',
+                            fontFamily: AppTypography.fontFamily,
                           ),
                         ),
                       ],
@@ -158,23 +158,23 @@ class _OrderCardState extends State<_OrderCard> {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
           ],
 
           // ── معلومات السائق ───────────────────────
           if (order['driver'] != null && order['driver']['name'] != null) ...[
-            const _Divider(),
+            const SizedBox(height: AppSpacing.xs),
             _DriverRow(order: order),
           ],
 
           // ── زر الإلغاء ───────────────────────────
           if (['searching_driver', 'no_drivers_available']
               .contains(status)) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             _CancelButton(orderId: order['id']),
           ],
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
         ],
       ),
     );
@@ -245,49 +245,42 @@ class _CardHeader extends StatelessWidget {
       orderNum = orderNum.substring(0, 6);
     }
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [statusColor.withValues(alpha: 0.01), Colors.white],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: const BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppRadius.lg - 1)),
       ),
       child: Row(
         children: [
-          // أيقونة الحالة
+          // أيقونة الحالة (سطح صلب نظيف بدون تدرج)
           Container(
-            padding: const EdgeInsets.all(10),
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
+              color: statusColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Icon(statusIcon, color: statusColor, size: 22),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           // نص الحالة
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'طلب رقم: #$orderNum',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: _dark,
-                    fontFamily: 'Cairo',
+                  'طلب #$orderNum',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink2,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   statusLabel,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
+                  style: AppTypography.cardTitle.copyWith(
                     color: statusColor,
-                    fontFamily: 'Cairo',
                   ),
                 ),
               ],
@@ -325,11 +318,11 @@ class _HorizontalStepper extends StatelessWidget {
 
     return Column(
       children: [
-        const SizedBox(height: 16),
-        // البطاقات
+        const SizedBox(height: AppSpacing.md),
+        // البطاقات (Solid Surface + 8pt Grid بدون ظلال متوهجة)
         SizedBox(
-          height: 88 +
-              44 *
+          height: 76 +
+              36 *
                   (MediaQuery.textScalerOf(context).scale(1) - 1)
                       .clamp(0.0, 2.0),
           child: Row(
@@ -342,74 +335,70 @@ class _HorizontalStepper extends StatelessWidget {
                   ? _success
                   : isActive
                       ? primaryColor
-                      : const Color(0xFFCBD5E1);
+                      : AppColors.inkMuted;
               final Color bg = isCompleted
-                  ? _success.withValues(alpha: 0.07)
+                  ? AppColors.successSoft
                   : isActive
                       ? primaryColor.withValues(alpha: 0.08)
-                      : const Color(0xFFF8FAFC);
+                      : AppColors.surface2;
               final Color border = isCompleted
-                  ? _success.withValues(alpha: 0.3)
+                  ? _success.withValues(alpha: 0.35)
                   : isActive
-                      ? primaryColor.withValues(alpha: 0.5)
-                      : const Color(0xFFE8ECF4);
+                      ? primaryColor
+                      : AppColors.borderSubtle;
 
               return Expanded(
                 child: Row(
                   children: [
                     Expanded(
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 400),
-                        curve: Curves.easeInOut,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(
-                            vertical: 8, horizontal: 2),
+                          vertical: AppSpacing.xs,
+                          horizontal: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: bg,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
-                              color: border, width: isActive ? 1.8 : 1),
-                          boxShadow: isActive
-                              ? [
-                                  BoxShadow(
-                                      color:
-                                          primaryColor.withValues(alpha: 0.2),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3))
-                                ]
-                              : [],
+                            color: border,
+                            width: isActive ? 1.5 : 1,
+                          ),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 400),
-                              width: isActive ? 36 : 30,
-                              height: isActive ? 36 : 30,
+                            Container(
+                              width: 30,
+                              height: 30,
                               decoration: BoxDecoration(
-                                color: fg.withValues(
-                                  alpha: isActive ? 0.15 : 0.1,
-                                ),
+                                color: isPending
+                                    ? AppColors.surface1
+                                    : fg.withValues(alpha: 0.14),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
                                 isCompleted
                                     ? Icons.check_rounded
                                     : _steps[i]['icon'] as IconData,
-                                color: isPending ? const Color(0xFFCBD5E1) : fg,
-                                size: isActive ? 18 : 14,
+                                color: fg,
+                                size: 16,
                               ),
                             ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: AppSpacing.xxs),
                             Text(
                               _steps[i]['label'] as String,
                               textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: isActive ? 10.5 : 9,
+                                fontSize: 10,
                                 fontWeight: isActive
                                     ? FontWeight.w800
                                     : FontWeight.w600,
-                                color: isPending ? const Color(0xFFCBD5E1) : fg,
-                                fontFamily: 'Cairo',
+                                color: fg,
+                                fontFamily: AppTypography.fontFamily,
                               ),
                             ),
                           ],
@@ -417,17 +406,12 @@ class _HorizontalStepper extends StatelessWidget {
                       ),
                     ),
                     if (i < _steps.length - 1)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 400),
-                        width: 6,
+                      Container(
+                        width: 4,
                         height: 2,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          color: i < active
-                              ? _success.withValues(alpha: 0.5)
-                              : const Color(0xFFE8ECF4),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                        color: i < active
+                            ? _success.withValues(alpha: 0.5)
+                            : AppColors.borderSubtle,
                       ),
                   ],
                 ),
@@ -435,8 +419,7 @@ class _HorizontalStepper extends StatelessWidget {
             }),
           ),
         ),
-
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.xs),
       ],
     );
   }
@@ -508,45 +491,27 @@ class _DriverRow extends StatelessWidget {
         ? '${AppConstants.socketUrl}$photoPath'
         : null;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _success.withValues(alpha: 0.06),
-            primaryColor.withValues(alpha: 0.06)
-          ],
-          begin: Alignment.centerRight,
-          end: Alignment.centerLeft,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _success.withValues(alpha: 0.2)),
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Row(children: [
         Container(
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            gradient: photoUrl != null
-                ? null
-                : LinearGradient(
-                    colors: [primaryColor, _success],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+            color: photoUrl != null ? AppColors.surface1 : primaryColor,
             shape: BoxShape.circle,
+            border: Border.all(color: AppColors.borderSubtle),
             image: photoUrl != null
                 ? DecorationImage(
                     image: NetworkImage(photoUrl),
                     fit: BoxFit.cover,
                   )
                 : null,
-            boxShadow: [
-              BoxShadow(
-                  color: primaryColor.withValues(alpha: 0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3))
-            ],
           ),
           child: photoUrl == null
               ? const Icon(Icons.two_wheeler_rounded,
@@ -627,27 +592,32 @@ class _CancelButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: GestureDetector(
         onTap: () => _showDialog(context),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          height: 44,
           decoration: BoxDecoration(
-            color: _danger.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _danger.withValues(alpha: 0.2)),
+            color: AppColors.dangerSoft,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: const Color(0xFFFECACA)),
           ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.cancel_rounded,
-                color: _danger.withValues(alpha: 0.8), size: 17),
-            const SizedBox(width: 8),
-            const Text('إلغاء الطلب',
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.cancel_rounded, color: _danger, size: 18),
+              SizedBox(width: AppSpacing.xs),
+              Text(
+                'إلغاء الطلب',
                 style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: _danger,
-                    fontFamily: 'Cairo')),
-          ]),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: _danger,
+                  fontFamily: AppTypography.fontFamily,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -689,14 +659,3 @@ class _CancelButton extends StatelessWidget {
   }
 }
 
-class _Divider extends StatelessWidget {
-  const _Divider();
-
-  @override
-  Widget build(BuildContext context) => const Divider(
-      height: 1,
-      thickness: 1,
-      color: Color(0xFFF0F2FA),
-      indent: 16,
-      endIndent: 16);
-}

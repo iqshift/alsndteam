@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:driver_app/core/config/constants.dart';
 import 'package:driver_app/core/services/api_service.dart';
+import 'package:driver_app/core/services/notification_service.dart';
 import 'package:driver_app/core/utils/price_formatter.dart';
 import 'package:driver_app/features/auth/bloc/auth_bloc.dart';
 import 'package:driver_app/features/home/bloc/order_bloc.dart';
@@ -16,9 +17,11 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
   Map<String, dynamic>? _profile;
   bool _uploadingPhoto = false;
+  bool _batteryOptimizationIgnored = true;
 
   String _selectedPeriod = 'today'; // 'today', 'yesterday', 'week', 'month'
   bool _loadingStats = false;
@@ -30,8 +33,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadProfileData();
     _loadStatsData(_selectedPeriod);
+    _refreshBatteryStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshBatteryStatus();
+    }
+  }
+
+  Future<void> _refreshBatteryStatus() async {
+    final ignored = await NotificationService.isBatteryOptimizationIgnored();
+    if (mounted) {
+      setState(() => _batteryOptimizationIgnored = ignored);
+    }
   }
 
   Future<void> _loadProfileData() async {
@@ -249,81 +274,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).primaryColor;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = theme.primaryColor;
+    final surface0 = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final surface1 = isDark ? const Color(0xFF1E293B) : const Color(0xFFFFFFFF);
+    final surface2 = isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
+    final borderSubtle =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final ink1 = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final ink2 = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569);
+    final ink3 = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     final photoPath = _profile?['photo']?.toString();
     final String? photoUrl = (photoPath != null && photoPath.isNotEmpty)
         ? '${AppConstants.socketUrl}$photoPath'
         : null;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: surface0,
       appBar: AppBar(
-        title: const Text(
+        backgroundColor: surface1,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        centerTitle: false,
+        shape: Border(bottom: BorderSide(color: borderSubtle, width: 1)),
+        title: Text(
           'الملف الشخصي والتقارير',
           style: TextStyle(
             fontFamily: 'Cairo',
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
             fontSize: 18,
+            color: ink1,
           ),
         ),
-        elevation: 0,
-        centerTitle: true,
       ),
       body: RefreshIndicator(
         onRefresh: () async {
           await _loadProfileData();
           await _loadStatsData(_selectedPeriod);
+          await _refreshBatteryStatus();
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ─── كرت بطاقة الملف الشخصي ───
+              // ─── كرت بطاقة الملف الشخصي (Surface 1 + 1px Border) ───
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                  border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
+                  color: surface1,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: borderSubtle, width: 1),
                 ),
-                child: Column(
+                child: Row(
                   children: [
                     Stack(
-                      alignment: Alignment.bottomRight,
+                      alignment: Alignment.bottomLeft,
                       children: [
                         Container(
-                          width: 96,
-                          height: 96,
+                          width: 72,
+                          height: 72,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(
-                                color: primaryColor.withValues(alpha: 0.3),
-                                width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: primaryColor.withValues(alpha: 0.15),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+                            color: surface2,
+                            border: Border.all(color: borderSubtle, width: 1.5),
                           ),
                           child: ClipOval(
                             child: _uploadingPhoto
                                 ? Container(
-                                    color: Colors.white,
+                                    color: surface1,
                                     child: Center(
-                                      child: CircularProgressIndicator(
-                                        color: primaryColor,
-                                        strokeWidth: 3,
+                                      child: SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          color: primaryColor,
+                                          strokeWidth: 2.5,
+                                        ),
                                       ),
                                     ),
                                   )
@@ -335,9 +366,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             (context, error, stackTrace) =>
                                                 Icon(
                                           Icons.person_rounded,
-                                          size: 48,
-                                          color: primaryColor.withValues(
-                                              alpha: 0.6),
+                                          size: 36,
+                                          color: primaryColor,
                                         ),
                                       )
                                     : Container(
@@ -345,91 +375,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             primaryColor.withValues(alpha: 0.1),
                                         child: Icon(
                                           Icons.person_rounded,
-                                          size: 48,
+                                          size: 36,
                                           color: primaryColor,
                                         ),
                                       ),
                           ),
                         ),
-                        // زر الكاميرا للتعديل
+                        // زر الكاميرا للتعديل (صلب بدون ظل)
                         GestureDetector(
                           onTap: _uploadingPhoto ? null : _showImagePickerModal,
                           child: Container(
-                            padding: const EdgeInsets.all(8),
+                            width: 28,
+                            height: 28,
                             decoration: BoxDecoration(
                               color: primaryColor,
                               shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Colors.white, width: 2.5),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.15),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+                              border: Border.all(color: surface1, width: 2),
                             ),
                             child: const Icon(
                               Icons.camera_alt_rounded,
                               color: Colors.white,
-                              size: 16,
+                              size: 14,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      _profile?['name'] ?? 'شريك التوصيل',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.phone_rounded,
-                            size: 13, color: Color(0xFF64748B)),
-                        const SizedBox(width: 4),
-                        Text(
-                          _profile?['phone'] ?? '',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color:
-                                const Color(0xFF10B981).withValues(alpha: 0.2)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.check_circle_rounded,
-                              color: Color(0xFF10B981), size: 14),
-                          SizedBox(width: 4),
                           Text(
-                            'حساب مفعل ونشط',
+                            _profile?['name'] ?? 'شريك التوصيل',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: 'Cairo',
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF047857),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: ink1,
+                              height: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(Icons.phone_rounded, size: 13, color: ink3),
+                              const SizedBox(width: 4),
+                              Text(
+                                _profile?['phone'] ?? '',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  color: ink2,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.check_circle_rounded,
+                                    color: Color(0xFF10B981), size: 13),
+                                SizedBox(width: 4),
+                                Text(
+                                  'حساب مفعل ونشط',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF047857),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -447,20 +476,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.w800,
+                  color: ink1,
+                  height: 1.3,
                 ),
               ),
               const SizedBox(height: 12),
 
-              // ─── أزرار الفلتر الزمني ───
+              // ─── أزرار الفلتر الزمني (Surface 2 + 12px Radius) ───
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border:
-                      Border.all(color: Colors.grey.withValues(alpha: 0.15)),
+                  color: surface2,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: borderSubtle, width: 1),
                 ),
                 child: Row(
                   children: [
@@ -474,11 +503,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 16),
 
-              // ─── كروت الإحصائيات ───
+              // ─── كروت الإحصائيات (Surface 1 + 1px Border, 8pt Grid) ───
               if (_loadingStats)
                 Container(
-                  height: 140,
+                  height: 136,
                   alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: surface1,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderSubtle),
+                  ),
                   child: CircularProgressIndicator(color: primaryColor),
                 )
               else
@@ -489,34 +523,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.2)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.05),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                          color: surface1,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderSubtle, width: 1),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(10),
+                              width: 40,
+                              height: 40,
                               decoration: BoxDecoration(
                                 color: const Color(0xFF10B981)
-                                    .withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(
                                 Icons.check_circle_rounded,
                                 color: Color(0xFF10B981),
-                                size: 24,
+                                size: 22,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -524,19 +549,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               '$_completedOrdersCount',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
-                                fontSize: 24,
-                                fontWeight: FontWeight.w900,
-                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: ink1,
+                                height: 1.2,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
+                            const SizedBox(height: 4),
+                            Text(
                               'الطلبات الناجحة',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                                color: ink3,
                               ),
                             ),
                           ],
@@ -544,38 +570,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
 
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
 
                     // كارت أرباح التوصيل الصافية للسائق
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: primaryColor.withValues(alpha: 0.2)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: primaryColor.withValues(alpha: 0.05),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                          color: surface1,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderSubtle, width: 1),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(10),
+                              width: 40,
+                              height: 40,
                               decoration: BoxDecoration(
-                                color: primaryColor.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
+                                color: primaryColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
                                 Icons.account_balance_wallet_rounded,
                                 color: primaryColor,
-                                size: 24,
+                                size: 22,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -586,19 +605,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontSize: 18,
-                                  fontWeight: FontWeight.w900,
+                                  fontWeight: FontWeight.w800,
                                   color: primaryColor,
+                                  height: 1.2,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'صافي الأرباح الصافية',
+                            const SizedBox(height: 4),
+                            Text(
+                              'صافي الأرباح',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                                color: ink3,
                               ),
                             ),
                           ],
@@ -609,75 +629,149 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               const SizedBox(height: 24),
 
-              // قسم السياسات والشروط الخاصة بالسائق
+              // ─── عنوان قسم الإعدادات والسياسات ───
+              Text(
+                'الإعدادات والسياسات',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: ink1,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // ─── قائمة الإعدادات والسياسات (Surface 1 + 1px Border) ───
               Container(
-                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                  border:
-                      Border.all(color: Colors.grey.withValues(alpha: 0.12)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+                  color: surface1,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: borderSubtle, width: 1),
                 ),
                 child: Column(
                   children: [
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      onTap: () async {
+                        await NotificationService
+                            .requestBatteryOptimizationExemption();
+                        await Future<void>.delayed(
+                            const Duration(milliseconds: 500));
+                        await _refreshBatteryStatus();
+                      },
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: (_batteryOptimizationIgnored
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFFF59E0B))
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.battery_charging_full_rounded,
+                          color: _batteryOptimizationIgnored
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFD97706),
+                          size: 20,
+                        ),
+                      ),
+                      title: Text(
+                        'تجاهل تحسينات البطارية',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: ink1,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _batteryOptimizationIgnored
+                            ? 'مفعّل — الإشعارات والـ GPS يعملان بالخلفية'
+                            : 'اضغط هنا لضمان وصول الطلبات عند قفل الشاشة',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          color: _batteryOptimizationIgnored
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFD97706),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: _batteryOptimizationIgnored
+                          ? const Icon(Icons.check_circle_rounded,
+                              size: 20, color: Color(0xFF10B981))
+                          : Icon(Icons.arrow_forward_ios_rounded,
+                              size: 16, color: ink3),
+                    ),
+                    Divider(height: 1, thickness: 1, color: borderSubtle),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       onTap: () => _showPolicyModal(true),
                       leading: Container(
-                        padding: const EdgeInsets.all(8),
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
+                          color: primaryColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(Icons.description_outlined,
                             color: primaryColor, size: 20),
                       ),
-                      title: const Text(
+                      title: Text(
                         'شروط وأحكام الاستخدام',
                         style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14),
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: ink1,
+                        ),
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                          size: 16, color: Color(0xFF94A3B8)),
+                      trailing: Icon(Icons.arrow_forward_ios_rounded,
+                          size: 16, color: ink3),
                     ),
-                    const Divider(height: 1),
+                    Divider(height: 1, thickness: 1, color: borderSubtle),
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       onTap: () => _showPolicyModal(false),
                       leading: Container(
-                        padding: const EdgeInsets.all(8),
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
+                          color: primaryColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(Icons.privacy_tip_outlined,
                             color: primaryColor, size: 20),
                       ),
-                      title: const Text(
+                      title: Text(
                         'سياسة الخصوصية وحماية البيانات',
                         style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14),
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: ink1,
+                        ),
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                          size: 16, color: Color(0xFF94A3B8)),
+                      trailing: Icon(Icons.arrow_forward_ios_rounded,
+                          size: 16, color: ink3),
                     ),
-                    const Divider(height: 1),
+                    Divider(height: 1, thickness: 1, color: borderSubtle),
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       onTap: () => _showDeleteAccountDialog(),
                       leading: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFFEF2F2),
-                          shape: BoxShape.circle,
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(Icons.delete_forever_outlined,
                             color: Color(0xFFEF4444), size: 20),
@@ -685,35 +779,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       title: const Text(
                         'طلب حذف الحساب',
                         style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: Color(0xFFEF4444)),
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Color(0xFFEF4444),
+                        ),
                       ),
-                      subtitle: const Text(
+                      subtitle: Text(
                         'تقديم طلب لإلغاء وتصفير بيانات حسابك نهائياً',
                         style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8)),
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          color: ink3,
+                        ),
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                          size: 16, color: Color(0xFF94A3B8)),
+                      trailing: Icon(Icons.arrow_forward_ios_rounded,
+                          size: 16, color: ink3),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.logout_rounded,
-                      color: Color(0xFFEF4444)),
-                  title: const Text('تسجيل الخروج',
-                      style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFEF4444))),
-                  onTap: () {
+              const SizedBox(height: 24),
+
+              // ─── زر تسجيل الخروج (زر صلب متسق بدون ظل) ───
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () {
                     final orders = context.read<OrderBloc>().state;
                     if (orders is OrderActive &&
                         orders.activeOrders.isNotEmpty) {
@@ -723,8 +816,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                     context.read<AuthBloc>().add(AuthLogoutRequested());
                   },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark
+                        ? const Color(0xFFEF4444).withValues(alpha: 0.15)
+                        : const Color(0xFFFEF2F2),
+                    foregroundColor: const Color(0xFFEF4444),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.25),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 20),
+                  label: const Text(
+                    'تسجيل الخروج',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -758,11 +874,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: GestureDetector(
         onTap: () => _loadStatsData(periodKey),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: isSelected ? primaryColor : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             title,
@@ -770,7 +886,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 11,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
               color: isSelected ? Colors.white : const Color(0xFF64748B),
             ),
           ),

@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { WalletController } from './wallet.controller';
 import { EventsModule } from '../events/events.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [EventsModule],
+  imports: [EventsModule, NotificationsModule],
   controllers: [WalletController],
   providers: [WalletService],
   exports: [WalletService],

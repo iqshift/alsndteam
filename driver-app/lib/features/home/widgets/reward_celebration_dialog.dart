@@ -54,45 +54,40 @@ class RewardCelebrationDialog extends StatelessWidget {
   }
 
   Widget _buildBanknoteStack(
-      int denom, int count, Color primaryColor, bool singleType) {
+    int denom,
+    int count,
+    Color primaryColor,
+    Color surface1,
+    bool singleType,
+  ) {
     final asset = 'assets/images/iqd/iqd_$denom.webp';
     final stackCount = count.clamp(1, 4);
-    final cardWidth = singleType ? 236.0 : 138.0;
-    final cardHeight = singleType ? 114.0 : 68.0;
+    final cardWidth = singleType ? 232.0 : 136.0;
+    final cardHeight = singleType ? 112.0 : 68.0;
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Padding(
           padding: EdgeInsets.only(
-            top: (stackCount - 1) * 5.0,
+            top: (stackCount - 1) * 4.0,
             right: (stackCount - 1) * 6.0,
           ),
           child: Stack(
             clipBehavior: Clip.none,
             children: List.generate(stackCount, (idx) {
               final isTop = idx == stackCount - 1;
-              final img = Container(
+              final img = SizedBox(
                 width: cardWidth,
                 height: cardHeight,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.16),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                   child: Image.asset(asset, fit: BoxFit.contain),
                 ),
               );
               if (isTop) return img;
               return Positioned(
-                top: -(stackCount - 1 - idx) * 5.0,
+                top: -(stackCount - 1 - idx) * 4.0,
                 right: -(stackCount - 1 - idx) * 6.0,
                 child: img,
               );
@@ -101,27 +96,22 @@ class RewardCelebrationDialog extends StatelessWidget {
         ),
         if (count > 1)
           Positioned(
-            top: -6,
+            top: -8,
             left: -8,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: primaryColor,
                 borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 6,
-                  ),
-                ],
+                border: Border.all(color: surface1, width: 2),
               ),
               child: Text(
                 '×$count',
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
                   fontFamily: 'Cairo',
                 ),
               ),
@@ -135,29 +125,46 @@ class RewardCelebrationDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface1 = isDark ? const Color(0xFF1E293B) : const Color(0xFFFFFFFF);
+    final borderSubtle =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final ink1 = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final ink2 = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569);
     final banknotes = _decomposeBanknotes();
 
     return PopScope(
       canPop: false,
       child: Dialog(
-        backgroundColor: isDark ? const Color(0xFF111827) : Colors.white,
-        elevation: 18,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        backgroundColor: surface1,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: borderSubtle, width: 1),
+        ),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // عنوان أنيق مع أيقونة الهدية
+              // عنوان واضح بهرمية طباعية متزنة
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.card_giftcard_rounded,
-                    color: primaryColor,
-                    size: 24,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: primaryColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.card_giftcard_rounded,
+                      color: primaryColor,
+                      size: 20,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -168,16 +175,17 @@ class RewardCelebrationDialog extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 19,
-                        color: Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        color: ink1,
+                        height: 1.3,
                       ),
                     ),
                   ),
                 ],
               ),
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 24),
 
               // صورة العملة مباشرة بدون أي خلفية أو إطار محيط
               if (banknotes.isNotEmpty) ...[
@@ -190,36 +198,63 @@ class RewardCelebrationDialog extends StatelessWidget {
                             b.denom,
                             b.count,
                             primaryColor,
+                            surface1,
                             banknotes.length == 1,
                           ))
                       .toList(),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 24),
               ],
 
-              // شارة المبلغ المضاف بتصميم كبسولي نظيف
+              // شارة المبلغ المضاف بتصميم صلب نظيف ومنسّق بدون انقلاب RTL
               Container(
                 padding:
-                    const EdgeInsets.symmetric(vertical: 8, horizontal: 20),
+                    const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                 decoration: BoxDecoration(
                   color: const Color(0xFF10B981).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                    width: 1,
+                  ),
                 ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    '+${PriceFormatter.formatWithCurrency(amount)}',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 20,
-                      color: Color(0xFF059669),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          '+${PriceFormatter.format(amount)}',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
+                            color: Color(0xFF059669),
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'د.ع',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Color(0xFF059669),
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
               // نص الرسالة
               Text(
@@ -227,27 +262,27 @@ class RewardCelebrationDialog extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 14,
-                  height: 1.55,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white70 : const Color(0xFF475569),
+                  fontSize: 13.5,
+                  height: 1.6,
+                  fontWeight: FontWeight.w500,
+                  color: ink2,
                 ),
               ),
 
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
 
-              // زر التأكيد
+              // زر التأكيد الموحّد (48px، زاوية 12px، صلب بدون ظل)
               SizedBox(
                 width: double.infinity,
+                height: 48,
                 child: ElevatedButton(
                   onPressed: onConfirm,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   child: const Text(
@@ -255,7 +290,7 @@ class RewardCelebrationDialog extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

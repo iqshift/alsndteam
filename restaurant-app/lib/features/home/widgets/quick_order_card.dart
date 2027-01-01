@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/core/widgets/slide_to_confirm_button.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
 
@@ -59,16 +60,12 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
     }
 
     final notes = _notesController.text.trim();
-    final vehicleLabel = _selectedVehicle == 'car' ? 'سيارة' : 'دراجة';
-    final combinedNotes = notes.isNotEmpty
-        ? 'المركبة: $vehicleLabel | $notes'
-        : 'المركبة: $vehicleLabel';
 
     FocusScope.of(context).unfocus();
     context.read<OrderBloc>().add(OrderSubmit(
           customerPhone: 'لا يوجد',
           customerAddress: 'لا يوجد',
-          nearestLandmark: combinedNotes,
+          nearestLandmark: notes.isNotEmpty ? notes : 'لا يوجد',
           orderValue: 0,
           zoneId: defaultZoneId,
           vehicleType: _selectedVehicle,
@@ -82,33 +79,30 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
     final primaryColor = Theme.of(context).primaryColor;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Header with clear typographic hierarchy & negative space
           const Text(
             'طلب سائق مباشر',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF0F172A),
-            ),
+            textAlign: TextAlign.start,
+            style: AppTypography.pageTitle,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           const Text(
             'اختر المركبة المناسبة ثم اسحب الشريط بالأسفل',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              color: Color(0xFF64748B),
-            ),
+            textAlign: TextAlign.start,
+            style: AppTypography.body,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
 
-          // Bike (top) / Car (bottom) Selector
+          // Surface 1 Container grouping vehicle selection cleanly
           _buildVehicleOption(
             id: 'bike',
             title: 'دراجة',
@@ -116,7 +110,7 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
             imagePath: 'assets/images/vehicle_bike.webp',
             primaryColor: primaryColor,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.xs),
           _buildVehicleOption(
             id: 'car',
             title: 'سيارة',
@@ -124,51 +118,58 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
             imagePath: 'assets/images/vehicle_car.webp',
             primaryColor: primaryColor,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
 
-          // Notes input above Slide button
+          // Notes input (Surface 1 with consistent 12px radius & 1px border)
           TextField(
             controller: _notesController,
             minLines: 1,
             maxLines: 3,
             textInputAction: TextInputAction.done,
             style: const TextStyle(
-              fontFamily: 'Cairo',
+              fontFamily: AppTypography.fontFamily,
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF1E293B),
+              color: AppColors.ink1,
             ),
             decoration: InputDecoration(
-              labelText: 'ملاحظات (اختياري)',
-              hintText: 'أضف ملاحظة تظهر للسائق...',
-              prefixIcon: const Icon(Icons.sticky_note_2_outlined, size: 20),
+              labelText: 'ملاحظات للسائق (اختياري)',
+              hintText: 'اكتب أي ملاحظة مهمة حول الطلب...',
+              prefixIcon: const Icon(
+                Icons.sticky_note_2_outlined,
+                size: 20,
+                color: AppColors.ink3,
+              ),
               filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              fillColor: AppColors.surface1,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.borderSubtle),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.borderSubtle),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: primaryColor, width: 1.8),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: BorderSide(color: primaryColor, width: 1.5),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
 
           // Slide to confirm (keeps full screen visible while submitting)
           widget.isSubmitting
               ? Container(
                   height: 56,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAEAEA),
-                    borderRadius: BorderRadius.circular(28),
+                    color: AppColors.surface2,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: AppColors.borderSubtle),
                   ),
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -178,17 +179,17 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
-                          color: Color(0xFF1A1A1A),
+                          color: AppColors.ink1,
                         ),
                       ),
-                      SizedBox(width: 12),
+                      SizedBox(width: AppSpacing.sm),
                       Text(
                         'جاري إرسال الطلب للسائقين...',
                         style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 15,
+                          fontFamily: AppTypography.fontFamily,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1A1A1A),
+                          color: AppColors.ink1,
                         ),
                       ),
                     ],
@@ -220,35 +221,32 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
         setState(() => _selectedVehicle = id);
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
         decoration: BoxDecoration(
-          color: isSelected
-              ? primaryColor.withValues(alpha: 0.06)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
-            color: isSelected ? primaryColor : const Color(0xFFE2E8F0),
-            width: isSelected ? 2 : 1.2,
+            color: isSelected ? primaryColor : AppColors.borderSubtle,
+            width: isSelected ? 2 : 1,
           ),
         ),
         child: Row(
           children: [
             SizedBox(
-              width: 92,
-              height: 68,
-              child: AnimatedScale(
-                scale: isSelected ? 1.06 : 0.96,
-                duration: const Duration(milliseconds: 200),
-                child: Image.asset(
-                  imagePath,
-                  fit: BoxFit.contain,
-                  cacheWidth: 300,
-                ),
+              width: 88,
+              height: 64,
+              child: Image.asset(
+                imagePath,
+                fit: BoxFit.contain,
+                cacheWidth: 280,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,42 +254,34 @@ class _QuickOrderCardState extends State<QuickOrderCard> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color:
-                          isSelected ? primaryColor : const Color(0xFF1E293B),
+                    style: AppTypography.cardTitle.copyWith(
+                      color: isSelected ? primaryColor : AppColors.ink1,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11.5,
-                      color: Color(0xFF64748B),
-                    ),
+                    style: AppTypography.caption.copyWith(fontSize: 12),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
             AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 22,
-              height: 22,
+              duration: const Duration(milliseconds: 160),
+              width: 24,
+              height: 24,
               decoration: BoxDecoration(
-                color: isSelected ? primaryColor : Colors.transparent,
+                color: isSelected ? primaryColor : AppColors.surface1,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? primaryColor : const Color(0xFFCBD5E1),
-                  width: 1.8,
+                  color: isSelected ? primaryColor : AppColors.borderStrong,
+                  width: 1.5,
                 ),
               ),
               child: isSelected
                   ? const Icon(Icons.check_rounded,
-                      size: 14, color: Colors.white)
+                      size: 16, color: Colors.white)
                   : null,
             ),
           ],

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:restaurant_app/core/config/constants.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class BannerCarouselWidget extends StatefulWidget {
@@ -87,31 +88,49 @@ class _BannerCarouselWidgetState extends State<BannerCarouselWidget> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _banners.isEmpty) {
+    if (_loading) {
+      return Container(
+        height: 168,
+        margin: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          0,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.borderSubtle, width: 1),
+        ),
+      );
+    }
+
+    if (_banners.isEmpty) {
       return const SizedBox.shrink();
     }
+
+    final primaryColor = Theme.of(context).primaryColor;
 
     return Column(
       children: [
         Container(
-          height: 175,
-          margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          height: 168,
+          margin: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            0,
+          ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
-              color: Theme.of(context).primaryColor,
-              width: 1.2,
+              color: AppColors.borderSubtle,
+              width: 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Theme.of(context).primaryColor.withValues(alpha: 0.12),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.lg - 1),
             child: PageView.builder(
               controller: _pageController,
               itemCount: _banners.length,
@@ -135,29 +154,52 @@ class _BannerCarouselWidgetState extends State<BannerCarouselWidget> {
                       Image.network(
                         fullImg,
                         fit: BoxFit.cover,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(color: AppColors.surface2);
+                        },
                         errorBuilder: (_, __, ___) => Container(
-                          color: const Color(0xFFF1F5F9),
+                          color: AppColors.surface2,
                           child: const Icon(
                             Icons.image_not_supported_rounded,
-                            color: Color(0xFF94A3B8),
-                            size: 40,
+                            color: AppColors.inkMuted,
+                            size: 36,
                           ),
                         ),
                       ),
                       if (linkUrl != null && linkUrl.isNotEmpty)
                         Positioned(
-                          bottom: 8,
-                          left: 8,
+                          bottom: AppSpacing.xs,
+                          left: AppSpacing.xs,
                           child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.5),
-                              shape: BoxShape.circle,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: AppSpacing.xxs,
                             ),
-                            child: const Icon(
-                              Icons.touch_app_rounded,
-                              color: Colors.white,
-                              size: 14,
+                            decoration: BoxDecoration(
+                              color: AppColors.ink1.withValues(alpha: 0.72),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.open_in_new_rounded,
+                                  color: Colors.white,
+                                  size: 12,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'التفاصيل',
+                                  style: TextStyle(
+                                    fontFamily: AppTypography.fontFamily,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -169,24 +211,24 @@ class _BannerCarouselWidgetState extends State<BannerCarouselWidget> {
           ),
         ),
 
-        // Dot Indicators
+        // Dot Indicators (8pt grid + solid primary color)
         if (_banners.length > 1)
           Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
                 _banners.length,
                 (index) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
+                  duration: const Duration(milliseconds: 240),
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: _currentPage == index ? 16 : 6,
+                  width: _currentPage == index ? 20 : 6,
                   height: 6,
                   decoration: BoxDecoration(
                     color: _currentPage == index
-                        ? const Color(0xFF5C73FF)
-                        : const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(3),
+                        ? primaryColor
+                        : AppColors.borderStrong,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                 ),
               ),

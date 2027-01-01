@@ -470,6 +470,33 @@ export class NotificationsService implements OnModuleInit {
     return { success: true };
   }
 
+  async notifyDriverReward(
+    driverId: string,
+    amount: number,
+    message?: string,
+    denomination?: number,
+  ) {
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+      select: { fcmToken: true },
+    });
+    if (!driver?.fcmToken) return;
+
+    const formattedAmount = Number(amount).toLocaleString('en-US');
+    const title = 'مكافأة جديدة! 🎁';
+    const body =
+      message && message.trim().length > 0
+        ? `تم إضافة ${formattedAmount} د.ع إلى محفظتك — ${message.trim()}`
+        : `تم إضافة مكافأة بقيمة ${formattedAmount} د.ع إلى محفظتك`;
+
+    await this.sendToToken(driver.fcmToken, title, body, undefined, {
+      type: 'wallet_reward',
+      amount: String(amount),
+      message: message?.trim() || body,
+      ...(denomination ? { denomination: String(denomination) } : {}),
+    });
+  }
+
   async sendCustomNotification(payload: {
     target: 'drivers' | 'restaurants' | 'zone_restaurants';
     ids?: string[];

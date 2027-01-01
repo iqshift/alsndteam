@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:restaurant_app/core/services/api_service.dart';
 import 'package:restaurant_app/core/services/socket_service.dart';
 import 'package:restaurant_app/core/services/notification_service.dart';
+import 'package:restaurant_app/core/theme/app_design_system.dart';
 import 'package:restaurant_app/features/auth/bloc/auth_bloc.dart';
 import 'package:restaurant_app/features/auth/screens/splash_screen.dart';
 import 'package:restaurant_app/features/home/bloc/order_bloc.dart';
@@ -115,76 +116,94 @@ class RestaurantApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
-            fontFamily: 'Cairo',
+            fontFamily: AppTypography.fontFamily,
             primaryColor: initialPrimaryColor,
-            scaffoldBackgroundColor: const Color(0xFFF4F7FE),
+            scaffoldBackgroundColor: AppColors.surface0,
             colorScheme: ColorScheme.light(
               primary: initialPrimaryColor,
-              secondary: const Color(0xFF10B981),
-              error: const Color(0xFFEF4444),
-              surface: Colors.white,
+              secondary: AppColors.success,
+              error: AppColors.danger,
+              surface: AppColors.surface1,
+              outline: AppColors.borderSubtle,
             ),
             cardTheme: CardThemeData(
               elevation: 0,
-              color: Colors.white,
+              color: AppColors.surface1,
+              margin: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(
-                    color: Colors.grey.withValues(alpha: 0.08), width: 1),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                side: const BorderSide(color: AppColors.borderSubtle, width: 1),
               ),
             ),
             appBarTheme: const AppBarTheme(
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.surface1,
+              surfaceTintColor: Colors.transparent,
               elevation: 0,
-              centerTitle: true,
-              iconTheme: IconThemeData(color: Color(0xFF1E293B)),
-              titleTextStyle: TextStyle(
-                fontFamily: 'Cairo',
-                color: Color(0xFF1E293B),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+              scrolledUnderElevation: 0,
+              centerTitle: false,
+              shape: Border(
+                bottom: BorderSide(color: AppColors.borderSubtle, width: 1),
               ),
+              iconTheme: IconThemeData(color: AppColors.ink1),
+              titleTextStyle: AppTypography.pageTitle,
             ),
             inputDecorationTheme: InputDecorationTheme(
               filled: true,
-              fillColor: Colors.white,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              fillColor: AppColors.surface1,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide:
-                    BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.borderSubtle),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide:
-                    BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.borderSubtle),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: initialPrimaryColor, width: 2),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: BorderSide(color: initialPrimaryColor, width: 1.5),
               ),
-              labelStyle:
-                  const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+              labelStyle: const TextStyle(
+                fontFamily: AppTypography.fontFamily,
+                color: AppColors.ink3,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+              hintStyle: const TextStyle(
+                fontFamily: AppTypography.fontFamily,
+                color: AppColors.inkMuted,
+                fontSize: 13,
+              ),
             ),
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
                 backgroundColor: initialPrimaryColor,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppSpacing.sm,
+                  horizontal: AppSpacing.md,
+                ),
                 alignment: Alignment.center,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 textStyle: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                  fontFamily: AppTypography.fontFamily,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                   height: 1.2,
                 ),
               ),
+            ),
+            dividerTheme: const DividerThemeData(
+              color: AppColors.borderSubtle,
+              thickness: 1,
+              space: 1,
             ),
           ),
           locale: const Locale('ar', 'AE'),
